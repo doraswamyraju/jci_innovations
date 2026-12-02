@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Sparkles, 
-  Menu, 
-  X, 
-  Phone, 
-  Award, 
-  LogIn, 
-  LogOut, 
+import {
+  Sparkles,
+  Menu,
+  X,
+  Phone,
+  Award,
+  LogIn,
+  LogOut,
   ChevronRight,
   Users,
   Briefcase,
@@ -25,12 +25,12 @@ const NAV_ITEMS = [
   { id: 'contact', label: 'Contact', href: '#contact', icon: Mail }
 ];
 
-export default function Navbar({ 
+export default function Navbar({
   currentUser,
   onOpenAuth,
   onLogout,
-  onOpenRegister, 
-  onOpenJayceePortal 
+  onOpenRegister,
+  onOpenJayceePortal
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeLink, setActiveLink] = useState('about-us');
@@ -107,8 +107,8 @@ export default function Navbar({
 
           {/* Right Utility Strip */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '18px' }} className="top-bar-right">
-            <a 
-              href="#connect-tracker" 
+            <a
+              href="#connect-tracker"
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -133,8 +133,8 @@ export default function Navbar({
               <span style={{ color: '#bae6fd', fontSize: '0.72rem' }}>B2B Trade</span>
             </a>
 
-            <a 
-              href="#our-members" 
+            <a
+              href="#our-members"
               style={{
                 display: 'flex',
                 alignItems: 'center',
