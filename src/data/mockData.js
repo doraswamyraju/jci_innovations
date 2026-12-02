@@ -513,6 +513,17 @@ export const DEMO_USERS = [
     memberDiscount: 'Complimentary Soil & Structural Audit + 10% on Commercial Layouts',
     tenantEnabled: true,
     cardTheme: 'executive-gold',
+    jciJourney: {
+      memberSince: '2019',
+      bio: 'Passionate structural engineer committed to building resilient community infrastructure and mentoring young entrepreneurs across Tirupati Zone XXVI (26).',
+      milestones: [
+        { year: '2026', role: 'Chapter President (LO President)', highlight: 'Leading JCI Tirupati Innovations 4th LO Vision 2026 & ₹1.18+ Cr B2B Connect Drive' },
+        { year: '2024 - 2025', role: 'Vice President (Business Development)', highlight: 'Launched Tirupati Jaycee Business Directory & Monthly Trade Mixers' },
+        { year: '2021 - 2023', role: 'Director (Community Development)', highlight: 'Spearheaded Mega Blood Donation & School Infrastructure Camps' },
+        { year: '2019', role: 'Inducted as Jaycee Member', highlight: 'Completed JCI Effective Public Speaking (EPS) & Zone Orientation' }
+      ],
+      awards: ['Best Emerging Leader Award (Zone XXVI)', '100% Efficiency President Nominee', 'JCI Senator Track']
+    },
     products: [
       { name: 'Structural Engineering & Stability Testing', price: '₹ 35,000', desc: 'Certified structural drawings for commercial & multi-story apartments' },
       { name: 'Turnkey Residential Villa Construction', price: '₹ 2,400/sqft', desc: 'Premium materials, earthquake-resistant design, 5-year guarantee' },
@@ -543,6 +554,16 @@ export const DEMO_USERS = [
     memberDiscount: 'Zero Initial Consultation Fee for all Jaycees in Tirupati',
     tenantEnabled: false,
     cardTheme: 'minimal-slate',
+    jciJourney: {
+      memberSince: '2020',
+      bio: 'Corporate advocate dedicated to transparent chapter governance, constitutional compliance, and legal literacy workshops for Tirupati startups.',
+      milestones: [
+        { year: '2026', role: 'Chapter Secretary (PST)', highlight: 'Maintaining 100% Zone XXVI (26) reporting & General Body records' },
+        { year: '2023 - 2025', role: 'Director (Individual Development)', highlight: 'Organized Parliamentary Procedure & Legal Awareness Clinics' },
+        { year: '2020', role: 'Inducted as Jaycee Member', highlight: 'Active participant in JCI Tirupati Legal Aid Cell' }
+      ],
+      awards: ['Outstanding Chapter Secretary Award', 'Zone Legal Advisor Commendation']
+    },
     products: [
       { name: 'Property Title Verification & Legal Opinion', price: '₹ 7,500', desc: '30-year search report with encumbrance verification' },
       { name: 'Commercial Contract & Partnership Drafting', price: '₹ 10,000', desc: 'NDAs, shareholder agreements, MoUs & vendor terms' },
@@ -573,10 +594,97 @@ export const DEMO_USERS = [
     memberDiscount: 'Complimentary Financial Health Checkup & 20% on Annual Retainership',
     tenantEnabled: true,
     cardTheme: 'royal-blue',
+    jciJourney: {
+      memberSince: '2020',
+      bio: 'Fellow Chartered Accountant championing dual-signoff financial transparency, MSME growth clinics, and women entrepreneurship in JCI.',
+      milestones: [
+        { year: '2026', role: 'Chapter Treasurer (PST)', highlight: 'Implemented real-time Digital Dual-Signoff Treasury & Audit Ledger' },
+        { year: '2024 - 2025', role: 'Chairperson (Women Empowerment Wing)', highlight: 'Mentored 40+ women-led micro-enterprises in Tirupati' },
+        { year: '2020', role: 'Joined JCI Tirupati Innovations', highlight: 'Charter team member supporting Zone quota & CSR grants' }
+      ],
+      awards: ['Best Chapter Treasurer (Zone XXVI)', 'JCI Dawn Excellence Recognition']
+    },
     products: [
       { name: 'Statutory & Tax Audit', price: '₹ 30,000+', desc: 'Income tax audits, international taxation, and compliance' },
       { name: 'Company & LLP Incorporation', price: '₹ 12,000', desc: 'Startup India registration, DPIIT recognition, MSME certification' },
       { name: 'Project Financing & Loan Syndication DPR', price: '₹ 25,000', desc: 'Detailed Project Reports for bank credit facilities' }
+    ]
+  },
+  {
+    id: 'user-vp-fellowship',
+    role: 'officer',
+    roleTitle: 'Chapter Officer',
+    fullName: 'Jc. G. Harish Naidu',
+    membershipId: 'JCI-TI-2026-VPF',
+    designation: 'Vice President (Fellowship & Events)',
+    chapter: 'JCI Tirupati Innovations',
+    phone: '+91 98480 98765',
+    email: 'harish@grandtirupati.example.com',
+    password: 'Officer@2027',
+    whatsapp: '919848098765',
+    avatar: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=200&auto=format&fit=crop&q=80',
+    bloodGroup: 'A+ve',
+    birthday: '09 July',
+    anniversary: '14 February',
+    businessName: 'Grand Tirupati Hospitality & Banquets',
+    businessCategory: 'Hospitality & Events',
+    businessTagline: 'Luxury AC Banquet Halls, Catering & Tirumala Pilgrim Assistance Suites',
+    businessAddress: 'Near Alipiri Tollgate, Bypass Road, Tirupati',
+    website: 'https://grandtirupati.example.com',
+    memberDiscount: '20% off on Hall Rental & Free AV Equipment setup for JCI LO Events',
+    tenantEnabled: true,
+    cardTheme: 'executive-gold',
+    jciJourney: {
+      memberSince: '2021',
+      bio: 'Hospitality entrepreneur fostering warm Jaycee fellowship, Zone conclaves, and memorable family get-togethers.',
+      milestones: [
+        { year: '2026', role: 'Vice President (Fellowship & Events)', highlight: 'Hosted Zone XXVI Business Expo & Annual Family Gala' },
+        { year: '2023 - 2025', role: 'Director (Hospitality & Protocol)', highlight: 'Managed hospitality for visiting National & Zone officers' }
+      ],
+      awards: ['Best Hospitality Host LO Award', 'Star Jaycee Fellowship Contributor']
+    },
+    products: [
+      { name: 'Grand AC Banquet Hall (800 Pax)', price: '₹ 85,000', desc: 'Acoustic sound, stage lighting, and central air conditioning' },
+      { name: 'Authentic South Indian Catering', price: '₹ 450/plate', desc: 'Pure vegetarian traditional festive & wedding menus' },
+      { name: 'VIP Suite Accommodation', price: '₹ 3,800/night', desc: 'Pilgrim family suites with 24/7 Tirumala travel guidance' }
+    ]
+  },
+  {
+    id: 'user-dir-youth',
+    role: 'officer',
+    roleTitle: 'Chapter Officer',
+    fullName: 'Jc. B. Naveen Kumar',
+    membershipId: 'JCI-TI-2026-DIRY',
+    designation: 'Director (Youth & Sports)',
+    chapter: 'JCI Tirupati Innovations',
+    phone: '+91 99491 77665',
+    email: 'naveen@innovations.com',
+    password: 'Officer@2027',
+    whatsapp: '919949177665',
+    avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=200&auto=format&fit=crop&q=80',
+    bloodGroup: 'B+ve',
+    birthday: '02 October',
+    anniversary: '11 November',
+    businessName: 'FitPulse Arena & Sports Academy',
+    businessCategory: 'Healthcare & Clinics',
+    businessTagline: 'Youth Athletic Training, Corporate Fitness & Boxing Conditioning',
+    businessAddress: 'SVU Stadium Road, Tirupati',
+    website: 'https://fitpulsetirupati.example.com',
+    memberDiscount: '30% Corporate Membership Discount for Jaycees & Families',
+    tenantEnabled: true,
+    cardTheme: 'modern-dark',
+    jciJourney: {
+      memberSince: '2022',
+      bio: 'Sports organizer and fitness mentor leading Walk the Talk 5K runs, youth boxing camps, and active lifestyle drives across Tirupati.',
+      milestones: [
+        { year: '2026', role: 'Director (Youth & Sports)', highlight: 'Organizing Walk the Talk 5K & Youth Boxing Fitness Championship' },
+        { year: '2024', role: 'Coordinator (Junior Jaycee Wing)', highlight: 'Mentored 120+ college students in leadership & fitness' }
+      ],
+      awards: ['Best Youth Empowerment Project (Zone XXVI)']
+    },
+    products: [
+      { name: 'Corporate Wellness & Team Fitness Camp', price: '₹ 18,000', desc: 'Monthly weekend outdoor bootcamp for corporate teams' },
+      { name: 'Personal Athletic & Boxing Coaching', price: '₹ 4,500/mo', desc: 'Certified strength, agility & boxing conditioning' }
     ]
   },
   {
@@ -603,10 +711,58 @@ export const DEMO_USERS = [
     memberDiscount: '15% Discount on Custom Web & App Development for all Tirupati Jaycees',
     tenantEnabled: true,
     cardTheme: 'modern-dark',
+    jciJourney: {
+      memberSince: '2023',
+      bio: 'Technology founder driving digital transformation for Tirupati SMBs and building B2B referral automation within the JCI community.',
+      milestones: [
+        { year: '2026', role: 'Active Member & Digital Tech Contributor', highlight: 'Generated ₹18.5L+ B2B connects across 4 Tirupati LOs' },
+        { year: '2023', role: 'Inducted into JCI Tirupati Innovations', highlight: 'Winner of Chapter Startup Pitch Showcase' }
+      ],
+      awards: ['Top B2B Connect Generator 2025', 'Innovation Excellence Pin']
+    },
     products: [
       { name: 'Custom ERP & Business Portals', price: '₹ 60,000+', desc: 'Multi-branch operations, invoicing, inventory & analytics' },
       { name: 'Full-Stack Mobile Apps (Android/iOS)', price: '₹ 80,000+', desc: 'React Native & Flutter mobile applications' },
       { name: 'E-commerce & WhatsApp Ordering Bots', price: '₹ 35,000', desc: 'Automated catalog ordering and UPI payment integration' }
+    ]
+  },
+  {
+    id: 'user-member-dr',
+    role: 'member',
+    roleTitle: 'Member - Entrepreneur',
+    fullName: 'Dr. Jc. K. Sumanth Reddy, MS',
+    membershipId: 'JCI-TI-2026-M056',
+    designation: 'Active Member / Orthopedic Surgeon',
+    chapter: 'JCI Tirupati Innovations',
+    phone: '+91 94400 56789',
+    email: 'dr.sumanth@balajiortho.example.com',
+    password: 'Member@2027',
+    whatsapp: '919440056789',
+    avatar: 'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?w=200&auto=format&fit=crop&q=80',
+    bloodGroup: 'O+ve',
+    birthday: '15 May',
+    anniversary: '09 December',
+    businessName: 'Balaji Ortho & Trauma Care Clinic',
+    businessCategory: 'Healthcare & Clinics',
+    businessTagline: 'Advanced Joint Replacement, Sports Injury Care & Physiotherapy',
+    businessAddress: 'Near Ramanuja Circle, Renigunta Road, Tirupati',
+    website: 'https://balajiortho.example.com',
+    memberDiscount: 'Free Initial Consultation & 20% off on Physiotherapy packages for Jaycee Families',
+    tenantEnabled: true,
+    cardTheme: 'royal-blue',
+    jciJourney: {
+      memberSince: '2022',
+      bio: 'Orthopedic surgeon actively contributing free medical screening camps and bone-health awareness drives under JCI Community Impact.',
+      milestones: [
+        { year: '2025 - 2026', role: 'Active Member & Medical Camp Lead', highlight: 'Conducted 8 free Orthopedic & Bone Density screening camps in Tirupati' },
+        { year: '2022', role: 'Inducted as Jaycee Member', highlight: 'Healthcare partner for JCI Tirupati Innovations' }
+      ],
+      awards: ['Community Health Hero Recognition']
+    },
+    products: [
+      { name: 'Joint Replacement & Arthroscopy Consultation', price: 'Free for Jaycees', desc: 'Minimally invasive knee and hip surgical assessment' },
+      { name: 'Sports Rehabilitation Package', price: '₹ 4,000', desc: 'Targeted recovery for athletes, runners, and martial artists' },
+      { name: 'Bone Density & Arthritis Clinic', price: '₹ 1,200', desc: 'Preventative DEXA screening and pain management' }
     ]
   }
 ];

@@ -577,18 +577,38 @@ export default function JayceeDashboard({
     showToast('✓ New lead added to your CRM pipeline!');
   };
 
+  // Persist current member's product/service catalog changes across usersList, session, and DatabaseService
+  const syncProductsToDirectory = (nextProducts) => {
+    setUserProducts(nextProducts);
+    const updatedCurrent = { ...currentUser, products: nextProducts };
+    setCurrentUser(updatedCurrent);
+    saveStoredData('jci_auth_user', updatedCurrent);
+    setUsersList(prev => {
+      const updated = prev.map(u =>
+        (u.id === currentUser.id || (currentUser.email && u.email?.toLowerCase() === currentUser.email.toLowerCase()))
+          ? { ...u, products: nextProducts }
+          : u
+      );
+      saveStoredData('jci_users', updated);
+      DatabaseService.updateUser(updatedCurrent, prev);
+      return updated;
+    });
+  };
+
   const handleAddProduct = (e) => {
     e.preventDefault();
     if (!newProductForm.name) return;
-    setUserProducts([...userProducts, newProductForm]);
+    const nextProducts = [...userProducts, newProductForm];
+    syncProductsToDirectory(nextProducts);
     setShowAddProductModal(false);
     setNewProductForm({ name: '', price: '', desc: '' });
-    showToast('✓ Product / Service added to your catalog!');
+    showToast('✓ Product / Service added & synced to your public Digital Card profile!');
   };
 
   const handleDeleteProduct = (index) => {
-    setUserProducts(userProducts.filter((_, i) => i !== index));
-    showToast('Product removed.');
+    const nextProducts = userProducts.filter((_, i) => i !== index);
+    syncProductsToDirectory(nextProducts);
+    showToast('Product removed from your catalog & public profile.');
   };
 
   // Edit User Handler
@@ -2139,25 +2159,49 @@ END:VCARD`;
                   </div>
                 </div>
 
-                <button
-                  onClick={() => setShowAddProductModal(true)}
-                  style={{
-                    background: '#005696',
-                    color: '#ffffff',
-                    border: 'none',
-                    padding: '9px 16px',
-                    borderRadius: '8px',
-                    fontSize: '0.82rem',
-                    fontWeight: '700',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px'
-                  }}
-                >
-                  <PlusCircle size={16} />
-                  <span>Add Product / Service</span>
-                </button>
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                  <button
+                    onClick={() => {
+                      window.location.hash = `#profile/${currentUser.id}`;
+                      if (onExitToWebsite) onExitToWebsite();
+                    }}
+                    style={{
+                      background: '#f1f5f9',
+                      color: '#005696',
+                      border: '1px solid #cbd5e1',
+                      padding: '9px 14px',
+                      borderRadius: '8px',
+                      fontSize: '0.82rem',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px'
+                    }}
+                  >
+                    <ExternalLink size={15} />
+                    <span>View Live Profile</span>
+                  </button>
+                  <button
+                    onClick={() => setShowAddProductModal(true)}
+                    style={{
+                      background: '#005696',
+                      color: '#ffffff',
+                      border: 'none',
+                      padding: '9px 16px',
+                      borderRadius: '8px',
+                      fontSize: '0.82rem',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px'
+                    }}
+                  >
+                    <PlusCircle size={16} />
+                    <span>Add Product / Service</span>
+                  </button>
+                </div>
               </div>
 
               {/* Offer Banner */}
@@ -2486,6 +2530,33 @@ END:VCARD`;
                       <span>Save QR</span>
                     </a>
                   </div>
+
+                  <button
+                    onClick={() => {
+                      window.location.hash = `#profile/${currentUser.id}`;
+                      if (onExitToWebsite) onExitToWebsite();
+                    }}
+                    style={{
+                      width: '100%',
+                      maxWidth: '280px',
+                      marginTop: '10px',
+                      background: '#e0f2fe',
+                      color: '#0369a1',
+                      border: '1px solid #bae6fd',
+                      padding: '8px 12px',
+                      borderRadius: '8px',
+                      fontSize: '0.78rem',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '6px'
+                    }}
+                  >
+                    <ExternalLink size={14} />
+                    <span>Open Public Profile & Business Page</span>
+                  </button>
                 </div>
 
                 {/* Letstrack Multi-Tenant Suite */}

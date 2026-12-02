@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import DailyHighlights from './components/DailyHighlights';
@@ -8,6 +8,8 @@ import PillarsSection from './components/PillarsSection';
 import EventsSection from './components/EventsSection';
 import PartnerBenefits from './components/PartnerBenefits';
 import Footer from './components/Footer';
+import MembersDirectoryPage from './components/MembersDirectoryPage';
+import MemberProfilePage from './components/MemberProfilePage';
 
 import BusinessShowcaseModal from './components/BusinessShowcaseModal';
 import JayceeRegistrationModal from './components/JayceeRegistrationModal';
@@ -19,8 +21,23 @@ import AuthModal from './components/AuthModal';
 
 import { PENDING_JAYCEE_APPLICATIONS, RECENT_CONNECT_FEED, BUSINESSES } from './data/mockData';
 import { loadStoredData, saveStoredData } from './utils/storage';
+import { findMemberById } from './utils/memberData';
+
+function parseHashRoute() {
+  if (typeof window === 'undefined') return { view: 'home', profileId: null };
+  const hash = window.location.hash || '';
+  if (hash === '#members' || hash === '#/members') {
+    return { view: 'members', profileId: null };
+  }
+  if (hash.startsWith('#profile/')) {
+    const id = decodeURIComponent(hash.replace('#profile/', '').split('?')[0]);
+    return { view: 'profile', profileId: id };
+  }
+  return { view: 'home', profileId: null };
+}
 
 export default function App() {
+  const [routeState, setRouteState] = useState(() => parseHashRoute());
   const [selectedBusiness, setSelectedBusiness] = useState(null);
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
   const [isAdminQueueOpen, setIsAdminQueueOpen] = useState(false);
@@ -28,6 +45,21 @@ export default function App() {
   const [isJayceePortalOpen, setIsJayceePortalOpen] = useState(false);
   const [isLogConnectOpen, setIsLogConnectOpen] = useState(false);
   const [logConnectTargetBiz, setLogConnectTargetBiz] = useState(null);
+
+  // Sync URL hash routing (#members and #profile/<id> for Digital Card links)
+  useEffect(() => {
+    const handleHashChange = () => {
+      const next = parseHashRoute();
+      setRouteState(next);
+      if (next.view === 'members' || next.view === 'profile') {
+        setIsJayceePortalOpen(false);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    };
+
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
 
   // Authentication State with Persistence
   const [authenticatedUser, setAuthenticatedUser] = useState(() => {
@@ -46,6 +78,46 @@ export default function App() {
   });
 
   const businessOfTheDay = customBizOfTheDay || BUSINESSES.find(b => b.isBusinessOfTheDay) || BUSINESSES[0];
+
+  const handleNavigateMembers = () => {
+    window.location.hash = '#members';
+    setRouteState({ view: 'members', profileId: null });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleNavigateProfile = (member) => {
+    const targetId = member?.id;
+    if (!targetId) return;
+    window.location.hash = `#profile/${encodeURIComponent(targetId)}`;
+    setRouteState({ view: 'profile', profileId: targetId });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleNavigateHomeSection = (sectionId) => {
+    if (routeState.view !== 'home') {
+      if (sectionId === 'top') {
+        window.location.hash = '';
+      } else {
+        window.location.hash = `#${sectionId}`;
+      }
+      setRouteState({ view: 'home', profileId: null });
+      setTimeout(() => {
+        if (sectionId === 'top') {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else {
+          const el = document.getElementById(sectionId);
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 60);
+    } else {
+      if (sectionId === 'top') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        const el = document.getElementById(sectionId);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+  };
 
   const handleLoginSuccess = (user) => {
     setAuthenticatedUser(user);
@@ -90,12 +162,15 @@ export default function App() {
 
   const pendingCount = applications.filter(a => a.status === 'PENDING').length;
 
-  // SPA Full-Page Dedicated Dashboard Mode (Light Mode, Dedicated Sidebar & Topbar)
+  // SPA Full-Page Dedicated Dashboard Mode
   if (isJayceePortalOpen) {
     return (
       <JayceeDashboard
         authenticatedUser={authenticatedUser}
-        onExitToWebsite={() => setIsJayceePortalOpen(false)}
+        onExitToWebsite={() => {
+          setIsJayceePortalOpen(false);
+          setRouteState(parseHashRoute());
+        }}
         onLogout={handleLogout}
         onSetBusinessOfTheDay={handleSetLiveSpotlight}
         onPublishCelebrationToWebsite={handleSetLiveFlyer}
@@ -103,11 +178,16 @@ export default function App() {
     );
   }
 
+  const activeProfileMember = routeState.view === 'profile' ? findMemberById(routeState.profileId) : null;
+
   return (
     <div className="app-root">
-      {/* Navigation Bar */}
+      {/* Floating Capsule Glassmorphism Navigation Bar */}
       <Navbar
         currentUser={authenticatedUser}
+        currentRoute={routeState.view}
+        onNavigateHomeSection={handleNavigateHomeSection}
+        onNavigateMembers={handleNavigateMembers}
         onOpenAuth={() => setIsAuthOpen(true)}
         onLogout={handleLogout}
         onOpenRegister={() => setIsRegisterOpen(true)}
@@ -123,51 +203,69 @@ export default function App() {
         pendingCount={pendingCount}
       />
 
-      {/* Redesigned Hero Banner with 4 LOs Branding & Live Card */}
-      <Hero
-        onOpenRegister={() => setIsRegisterOpen(true)}
-        onOpenLogConnect={() => {
-          setLogConnectTargetBiz(null);
-          setIsLogConnectOpen(true);
-        }}
-        onSelectBusiness={(biz) => setSelectedBusiness(biz)}
-        businessOfTheDay={businessOfTheDay}
-      />
+      {routeState.view === 'members' ? (
+        <MembersDirectoryPage
+          onSelectMember={handleNavigateProfile}
+          onBackHome={() => handleNavigateHomeSection('top')}
+          onOpenRegister={() => setIsRegisterOpen(true)}
+        />
+      ) : routeState.view === 'profile' ? (
+        <MemberProfilePage
+          member={activeProfileMember}
+          onBackToMembers={handleNavigateMembers}
+          onBackHome={() => handleNavigateHomeSection('top')}
+          onOpenLogConnect={(biz) => {
+            setLogConnectTargetBiz(biz || null);
+            setIsLogConnectOpen(true);
+          }}
+        />
+      ) : (
+        <>
+          {/* Hero Banner with 4 LOs Branding & Live Card */}
+          <Hero
+            onOpenRegister={() => setIsRegisterOpen(true)}
+            onOpenLogConnect={() => {
+              setLogConnectTargetBiz(null);
+              setIsLogConnectOpen(true);
+            }}
+            onSelectBusiness={(biz) => setSelectedBusiness(biz)}
+            businessOfTheDay={businessOfTheDay}
+          />
 
-      {/* Daily Highlights: Business of the Day, Birthdays & Anniversaries */}
-      <DailyHighlights
-        onSelectBusiness={(biz) => setSelectedBusiness(biz)}
-        customBusinessOfTheDay={customBizOfTheDay}
-        liveCelebrationFlyer={liveCelebrationFlyer}
-      />
+          {/* Daily Highlights: Business of the Day, Birthdays & Anniversaries */}
+          <DailyHighlights
+            onSelectBusiness={(biz) => setSelectedBusiness(biz)}
+            customBusinessOfTheDay={customBizOfTheDay}
+            liveCelebrationFlyer={liveCelebrationFlyer}
+          />
 
-      {/* Live Business Connect & Value Tracker (₹) */}
-      <ConnectTrackerSection
-        onOpenLogConnect={() => {
-          setLogConnectTargetBiz(null);
-          setIsLogConnectOpen(true);
-        }}
-      />
+          {/* Live Business Connect & Value Tracker (₹) */}
+          <ConnectTrackerSection
+            onOpenLogConnect={() => {
+              setLogConnectTargetBiz(null);
+              setIsLogConnectOpen(true);
+            }}
+          />
 
-      {/* Member-Owned Business Directory (Search, Filters, Dedicated Pages) */}
-      <BusinessDirectory
-        onSelectBusiness={(biz) => setSelectedBusiness(biz)}
-        onOpenRegister={() => setIsRegisterOpen(true)}
-      />
+          {/* Member-Owned Business Directory */}
+          <BusinessDirectory
+            onSelectBusiness={(biz) => setSelectedBusiness(biz)}
+            onOpenRegister={() => setIsRegisterOpen(true)}
+          />
 
-      {/* 10 Organizational Pillars */}
-      <PillarsSection />
+          {/* 10 Organizational Pillars (About Us) */}
+          <PillarsSection />
 
-      {/* Upcoming Events & Digital Pass RSVP */}
-      <EventsSection />
+          {/* Upcoming Events & Digital Pass RSVP (Activities) */}
+          <EventsSection />
 
-      {/* Partner Perks */}
-      <PartnerBenefits />
+          {/* Partner Perks */}
+          <PartnerBenefits />
+        </>
+      )}
 
-      {/* Footer */}
-      <Footer
-        onOpenRegister={() => setIsRegisterOpen(true)}
-      />
+      {/* Footer (Contact) */}
+      <Footer onOpenRegister={() => setIsRegisterOpen(true)} />
 
       {/* Dedicated Business Page Modal */}
       {selectedBusiness && (
@@ -181,7 +279,7 @@ export default function App() {
         />
       )}
 
-      {/* Registration Modal for All 4 Tirupati Jaycees Chapters */}
+      {/* Registration Modal */}
       {isRegisterOpen && (
         <JayceeRegistrationModal
           onClose={() => setIsRegisterOpen(false)}
@@ -219,7 +317,7 @@ export default function App() {
         />
       )}
 
-      {/* User Login & Signup Modal with Google OAuth 2.0 & Role Detection */}
+      {/* User Login & Signup Modal */}
       {isAuthOpen && (
         <AuthModal
           onClose={() => setIsAuthOpen(false)}

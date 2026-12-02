@@ -18,8 +18,8 @@ export default function Hero({ onOpenRegister, onOpenLogConnect, onSelectBusines
       position: 'relative',
       background: 'radial-gradient(ellipse at top, #0f2b5c 0%, #08162f 50%, #040a17 100%)',
       color: 'white',
-      paddingTop: '60px',
-      paddingBottom: '70px',
+      paddingTop: '165px',
+      paddingBottom: '75px',
       overflow: 'hidden'
     }}>
       {/* Background Ambient Glows */}
