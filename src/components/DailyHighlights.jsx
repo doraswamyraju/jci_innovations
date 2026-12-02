@@ -33,7 +33,8 @@ export default function DailyHighlights({ onSelectBusiness, customBusinessOfTheD
   };
 
   return (
-    <section id="highlights" className="section-padding" style={{ background: '#ffffff' }}>
+    <section id="highlights" className="section-padding" style={{ background: '#ffffff', position: 'relative' }}>
+      <div id="our-members" data-nav-anchor style={{ position: 'absolute', top: 0 }} />
       <div className="container">
         {/* Section Heading */}
         <div className="section-header">

@@ -313,7 +313,7 @@ END:VCARD`;
                         JCI Tirupati Innovations
                       </div>
                       <div style={{ fontSize: '0.68rem', color: currentTheme.textSecondary }}>
-                        Zone IV • JCI India
+                        Zone XXVI (26) • JCI India
                       </div>
                     </div>
                   </div>

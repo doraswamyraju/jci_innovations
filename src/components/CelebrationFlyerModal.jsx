@@ -513,7 +513,7 @@ export default function CelebrationFlyerModal({
                   JCI Tirupati Innovations
                 </div>
                 <div style={{ fontSize: '0.68rem', color: template.subtitleColor }}>
-                  Zone IV • JCI India
+                  Zone XXVI (26) • JCI India
                 </div>
               </div>
 

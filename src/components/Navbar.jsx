@@ -1,23 +1,29 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
-  Building2, 
   Sparkles, 
-  UserCheck, 
   Menu, 
   X, 
-  TrendingUp, 
-  Calendar, 
-  Cake, 
   Phone, 
   Award, 
   LogIn, 
   LogOut, 
   ChevronRight,
-  ShieldCheck,
-  User,
-  ArrowUpRight
+  Users,
+  Briefcase,
+  Calendar,
+  Mail,
+  Info,
+  Cake
 } from 'lucide-react';
 import JciLogo from './JciLogo';
+
+const NAV_ITEMS = [
+  { id: 'about-us', label: 'About Us', href: '#about-us', icon: Info },
+  { id: 'our-members', label: 'Our Members', href: '#our-members', icon: Users },
+  { id: 'business-network', label: 'Business Network', href: '#business-network', icon: Briefcase },
+  { id: 'activities', label: 'Activities', href: '#activities', icon: Calendar },
+  { id: 'contact', label: 'Contact', href: '#contact', icon: Mail }
+];
 
 export default function Navbar({ 
   currentUser,
@@ -27,19 +33,47 @@ export default function Navbar({
   onOpenJayceePortal 
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [activeLink, setActiveLink] = useState('about-us');
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      setScrolled(window.scrollY > 18);
+
+      // Update active pill based on actual viewport position
+      let bestId = NAV_ITEMS[0].id;
+      let bestTop = -Infinity;
+      for (const item of NAV_ITEMS) {
+        const el = document.getElementById(item.id);
+        if (el) {
+          const rectTop = el.getBoundingClientRect().top;
+          if (rectTop <= 200 && rectTop > bestTop) {
+            bestTop = rectTop;
+            bestId = item.id;
+          }
+        }
+      }
+      setActiveLink(bestId);
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
 
   return (
-    <header style={{ position: 'sticky', top: 0, zIndex: 900, backdropFilter: 'blur(16px)' }}>
+    <header style={{ position: 'sticky', top: 0, zIndex: 900 }}>
       {/* =========================================================================
-          ROW 1: CREATIVE IMPACT & UTILITY TICKER STRIP
+          ROW 1: FROSTED DARK-SAPPHIRE GLASS UTILITY BAR (ZONE XXVI (26))
          ========================================================================= */}
       <div style={{
-        background: 'linear-gradient(90deg, #003761 0%, #005696 50%, #0284c7 100%)',
+        background: 'linear-gradient(90deg, rgba(6, 20, 46, 0.94) 0%, rgba(0, 74, 134, 0.92) 50%, rgba(2, 112, 176, 0.92) 100%)',
+        backdropFilter: 'blur(16px)',
+        WebkitBackdropFilter: 'blur(16px)',
         color: '#ffffff',
-        fontSize: '0.8rem',
+        fontSize: '0.78rem',
         fontWeight: '600',
         padding: '6px 0',
-        borderBottom: '1px solid rgba(255, 255, 255, 0.12)'
+        borderBottom: '1px solid rgba(255, 255, 255, 0.14)'
       }}>
         <div className="container" style={{
           display: 'flex',
@@ -48,28 +82,31 @@ export default function Navbar({
           flexWrap: 'wrap',
           gap: '8px'
         }}>
-          {/* Organization Tag with Emblem */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          {/* Organization Tag with Zone XXVI (26) Glass Emblem */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <div style={{
-              background: 'rgba(245, 158, 11, 0.25)',
-              border: '1px solid rgba(245, 158, 11, 0.5)',
-              padding: '2px 6px',
-              borderRadius: '6px',
+              background: 'rgba(245, 158, 11, 0.2)',
+              backdropFilter: 'blur(8px)',
+              border: '1px solid rgba(251, 191, 36, 0.48)',
+              padding: '2px 9px',
+              borderRadius: '999px',
               display: 'flex',
               alignItems: 'center',
-              gap: '4px'
+              gap: '5px',
+              boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.25)'
             }}>
               <Award size={12} color="#fbbf24" />
-              <span style={{ fontSize: '0.72rem', fontWeight: '800', color: '#fef3c7' }}>ZONE IV</span>
+              <span style={{ fontSize: '0.71rem', fontWeight: '800', color: '#fef3c7', letterSpacing: '0.04em' }}>
+                ZONE XXVI (26)
+              </span>
             </div>
             <span style={{ color: '#e0f2fe', letterSpacing: '0.01em' }}>
               JCI India | <strong>JCI Tirupati Innovations</strong>
             </span>
           </div>
 
-          {/* Right Live Metrics with Pulsing Dot */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }} className="top-bar-right">
-            {/* Live B2B Commerce Pulse */}
+          {/* Right Utility Strip */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '18px' }} className="top-bar-right">
             <a 
               href="#connect-tracker" 
               style={{
@@ -78,9 +115,9 @@ export default function Navbar({
                 gap: '6px',
                 color: '#fef08a',
                 textDecoration: 'none',
-                background: 'rgba(0, 0, 0, 0.15)',
+                background: 'rgba(255, 255, 255, 0.08)',
                 padding: '2px 10px',
-                borderRadius: '12px',
+                borderRadius: '999px',
                 border: '1px solid rgba(254, 240, 138, 0.25)'
               }}
             >
@@ -93,12 +130,11 @@ export default function Navbar({
                 display: 'inline-block'
               }} />
               <span style={{ fontWeight: '700' }}>₹1.18+ Cr</span>
-              <span style={{ color: '#bae6fd', fontSize: '0.74rem' }}>B2B Trade</span>
+              <span style={{ color: '#bae6fd', fontSize: '0.72rem' }}>B2B Trade</span>
             </a>
 
-            {/* Celebrations */}
             <a 
-              href="#highlights" 
+              href="#our-members" 
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -111,7 +147,6 @@ export default function Navbar({
               <span>Today's Milestones</span>
             </a>
 
-            {/* Helpline */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#cbd5e1' }}>
               <Phone size={12} />
               <span>+91 98490 12345</span>
@@ -121,69 +156,59 @@ export default function Navbar({
       </div>
 
       {/* =========================================================================
-          ROW 2: CREATIVE FROSTED GLASS NAVIGATION BAR
+          ROW 2: MODERN GLASSMORPHISM NAVIGATION BAR
          ========================================================================= */}
       <div style={{
-        background: 'rgba(255, 255, 255, 0.94)',
-        borderBottom: '1px solid #e2e8f0',
+        background: scrolled
+          ? 'linear-gradient(135deg, rgba(255, 255, 255, 0.84) 0%, rgba(240, 249, 255, 0.78) 100%)'
+          : 'linear-gradient(135deg, rgba(255, 255, 255, 0.74) 0%, rgba(248, 250, 252, 0.68) 100%)',
+        backdropFilter: 'blur(22px) saturate(190%)',
+        WebkitBackdropFilter: 'blur(22px) saturate(190%)',
+        borderBottom: '1px solid rgba(255, 255, 255, 0.65)',
+        boxShadow: scrolled
+          ? '0 12px 36px -6px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.9)'
+          : '0 6px 24px -4px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.8)',
         height: '78px',
         display: 'flex',
         alignItems: 'center',
-        boxShadow: '0 4px 20px -2px rgba(0, 0, 0, 0.04)'
+        transition: 'all 0.28s cubic-bezier(0.16, 1, 0.3, 1)'
       }}>
         <div className="container" style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          gap: '16px',
           width: '100%'
         }}>
-          {/* Logo with Creative Hover Glow */}
-          <a href="#" style={{ display: 'flex', alignItems: 'center', textDecoration: 'none' }} title="JCI Tirupati Innovations">
-            <JciLogo height={50} />
+          {/* Logo */}
+          <a href="#" style={{ display: 'flex', alignItems: 'center', textDecoration: 'none', flexShrink: 0 }} title="JCI Tirupati Innovations">
+            <JciLogo height={48} />
           </a>
 
-          {/* Creative Centered Nav Links with Hover Pills */}
-          <nav style={{ display: 'none', alignItems: 'center', gap: '6px' }} className="main-nav-links">
-            <a href="#highlights" className="nav-pill-link">
-              Daily Spotlight
-            </a>
-            <a href="#directory" className="nav-pill-link">
-              Business Directory
-            </a>
-            <a href="#connect-tracker" className="nav-pill-link" style={{ color: '#d97706', fontWeight: '700' }}>
-              <TrendingUp size={15} style={{ display: 'inline', marginRight: '4px', verticalAlign: '-2px' }} />
-              Connect Tracker
-            </a>
-            <a href="#pillars" className="nav-pill-link">
-              10 Pillars
-            </a>
-            <a href="#events" className="nav-pill-link">
-              Events
-            </a>
-            <a href="#partners" className="nav-pill-link">
-              Partner Perks
-            </a>
+          {/* Center: Floating Glass Pill Menu Dock */}
+          <nav className="main-nav-links glass-nav-dock" aria-label="Main navigation">
+            {NAV_ITEMS.map((item) => {
+              const isActive = activeLink === item.id;
+              return (
+                <a
+                  key={item.id}
+                  href={item.href}
+                  onClick={() => setActiveLink(item.id)}
+                  className={`glass-nav-item ${isActive ? 'active' : ''}`}
+                >
+                  <span>{item.label}</span>
+                </a>
+              );
+            })}
           </nav>
 
-          {/* Right: Clean & Creative Action Hub */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          {/* Right: Member Login & Join Jaycee Buttons (or Authenticated Pill) */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
             {currentUser ? (
-              /* LOGGED IN: Modern User Pill & Dashboard Access */
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <button
                   onClick={onOpenJayceePortal}
-                  style={{
-                    background: '#ffffff',
-                    border: '1.5px solid #0284c7',
-                    borderRadius: '12px',
-                    padding: '6px 14px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '10px',
-                    cursor: 'pointer',
-                    boxShadow: '0 2px 8px rgba(2, 132, 199, 0.15)',
-                    transition: 'all 0.2s'
-                  }}
+                  className="glass-user-pill"
                   title="Open Your Jaycee Dashboard"
                 >
                   <img
@@ -194,7 +219,7 @@ export default function Navbar({
                       height: '32px',
                       borderRadius: '50%',
                       objectFit: 'cover',
-                      border: '2px solid #005696'
+                      border: '2px solid #0284c7'
                     }}
                   />
                   <div style={{ textAlign: 'left', lineHeight: '1.2' }}>
@@ -210,68 +235,28 @@ export default function Navbar({
 
                 <button
                   onClick={onLogout}
-                  style={{
-                    background: '#f8fafc',
-                    color: '#dc2626',
-                    border: '1px solid #fee2e2',
-                    padding: '9px 11px',
-                    borderRadius: '10px',
-                    fontSize: '0.78rem',
-                    fontWeight: '700',
-                    cursor: 'pointer'
-                  }}
+                  className="glass-logout-btn"
                   title="Sign out"
                 >
                   <LogOut size={15} />
                 </button>
               </div>
             ) : (
-              /* NOT LOGGED IN: Sleek Creative Sign In & Register Buttons */
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                {/* Creative Member Sign In Button */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }} className="desktop-auth-buttons">
                 <button
                   onClick={onOpenAuth}
-                  style={{
-                    background: '#ffffff',
-                    color: '#005696',
-                    border: '1.5px solid #005696',
-                    padding: '9px 18px',
-                    borderRadius: '24px',
-                    fontSize: '0.84rem',
-                    fontWeight: '700',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    cursor: 'pointer',
-                    boxShadow: '0 1px 3px rgba(0, 86, 150, 0.08)',
-                    transition: 'all 0.2s'
-                  }}
+                  className="glass-login-btn"
                 >
-                  <LogIn size={15} color="#005696" />
+                  <LogIn size={15} />
                   <span>Member Login</span>
                 </button>
 
-                {/* Creative High-Conversion Register Button with Shimmer */}
                 <button
                   onClick={onOpenRegister}
-                  style={{
-                    background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
-                    color: '#1a0e00',
-                    border: 'none',
-                    padding: '10px 20px',
-                    borderRadius: '24px',
-                    fontSize: '0.85rem',
-                    fontWeight: '800',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    cursor: 'pointer',
-                    boxShadow: '0 4px 14px rgba(245, 158, 11, 0.35)',
-                    transition: 'all 0.2s'
-                  }}
+                  className="glass-join-btn"
                 >
                   <Sparkles size={15} />
-                  <span>Join Jaycees</span>
+                  <span>Join Jaycee</span>
                 </button>
               </div>
             )}
@@ -279,88 +264,86 @@ export default function Navbar({
             {/* Mobile Hamburger Toggle */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              style={{ color: '#0f172a', padding: '6px', background: 'none', border: 'none', cursor: 'pointer' }}
-              className="mobile-nav-toggle"
+              className="mobile-nav-toggle glass-hamburger-btn"
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
             >
-              {mobileMenuOpen ? <X size={26} /> : <Menu size={26} />}
+              {mobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
             </button>
           </div>
         </div>
       </div>
 
       {/* =========================================================================
-          MOBILE SLIDE-DOWN DRAWER
+          MOBILE GLASSMORPHISM SLIDE-DOWN DRAWER
          ========================================================================= */}
       {mobileMenuOpen && (
-        <div style={{
-          background: '#ffffff',
-          borderBottom: '2px solid #005696',
-          padding: '20px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '12px',
-          boxShadow: '0 10px 25px rgba(0,0,0,0.1)'
-        }}>
-          <a onClick={() => setMobileMenuOpen(false)} href="#highlights" style={{ color: '#0f172a', fontSize: '0.96rem', fontWeight: '600', textDecoration: 'none' }}>Daily Spotlight</a>
-          <a onClick={() => setMobileMenuOpen(false)} href="#directory" style={{ color: '#0f172a', fontSize: '0.96rem', fontWeight: '600', textDecoration: 'none' }}>Business Directory</a>
-          <a onClick={() => setMobileMenuOpen(false)} href="#connect-tracker" style={{ color: '#d97706', fontSize: '0.96rem', fontWeight: '700', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <TrendingUp size={16} /> Connect Tracker (₹ Deals)
-          </a>
-          <a onClick={() => setMobileMenuOpen(false)} href="#pillars" style={{ color: '#0f172a', fontSize: '0.96rem', fontWeight: '600', textDecoration: 'none' }}>10 Pillars</a>
-          <a onClick={() => setMobileMenuOpen(false)} href="#events" style={{ color: '#0f172a', fontSize: '0.96rem', fontWeight: '600', textDecoration: 'none' }}>Events</a>
-          <a onClick={() => setMobileMenuOpen(false)} href="#partners" style={{ color: '#0f172a', fontSize: '0.96rem', fontWeight: '600', textDecoration: 'none' }}>Partner Perks</a>
+        <div className="mobile-glass-drawer">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            {NAV_ITEMS.map((item) => {
+              const IconComp = item.icon;
+              const isActive = activeLink === item.id;
+              return (
+                <a
+                  key={item.id}
+                  href={item.href}
+                  onClick={() => {
+                    setActiveLink(item.id);
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`mobile-glass-link ${isActive ? 'active' : ''}`}
+                >
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <span className="mobile-glass-icon">
+                      <IconComp size={16} />
+                    </span>
+                    <span>{item.label}</span>
+                  </span>
+                  <ChevronRight size={16} style={{ opacity: 0.55 }} />
+                </a>
+              );
+            })}
+          </div>
 
           {/* Auth Action in Mobile Drawer */}
-          <div style={{ paddingTop: '10px', borderTop: '1px solid #f1f5f9', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div style={{ paddingTop: '12px', borderTop: '1px solid rgba(15, 23, 42, 0.08)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
             {currentUser ? (
               <button
                 onClick={() => { setMobileMenuOpen(false); onOpenJayceePortal(); }}
                 style={{
                   padding: '12px',
-                  borderRadius: '10px',
+                  borderRadius: '14px',
                   background: 'linear-gradient(135deg, #005696, #0284c7)',
                   color: '#ffffff',
                   fontWeight: '700',
-                  border: 'none',
+                  border: '1px solid rgba(255, 255, 255, 0.25)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: '8px',
-                  cursor: 'pointer'
+                  cursor: 'pointer',
+                  boxShadow: '0 8px 20px rgba(2, 132, 199, 0.25)'
                 }}
               >
-                <span>Go to My Dashboard ({currentUser.roleTitle.split('-')[0]})</span>
+                <span>Go to My Dashboard ({currentUser.roleTitle?.split('-')[0] || 'Member'})</span>
                 <ChevronRight size={16} />
               </button>
             ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <button
                   onClick={() => { setMobileMenuOpen(false); onOpenAuth(); }}
-                  style={{
-                    padding: '10px',
-                    borderRadius: '8px',
-                    border: '1.5px solid #005696',
-                    background: '#ffffff',
-                    color: '#005696',
-                    fontWeight: '700',
-                    cursor: 'pointer'
-                  }}
+                  className="glass-login-btn"
+                  style={{ justifyContent: 'center', width: '100%' }}
                 >
-                  Member Login
+                  <LogIn size={15} />
+                  <span>Member Login</span>
                 </button>
                 <button
                   onClick={() => { setMobileMenuOpen(false); onOpenRegister(); }}
-                  style={{
-                    padding: '10px',
-                    borderRadius: '8px',
-                    border: 'none',
-                    background: 'linear-gradient(135deg, #f59e0b, #d97706)',
-                    color: '#1a0e00',
-                    fontWeight: '800',
-                    cursor: 'pointer'
-                  }}
+                  className="glass-join-btn"
+                  style={{ justifyContent: 'center', width: '100%' }}
                 >
-                  Join Jaycees
+                  <Sparkles size={15} />
+                  <span>Join Jaycee</span>
                 </button>
               </div>
             )}
@@ -368,26 +351,214 @@ export default function Navbar({
         </div>
       )}
 
-      {/* Modern Pill Hover Styles */}
+      {/* Glassmorphism Navigation & Pill Styles */}
       <style>{`
-        .nav-pill-link {
+        .glass-nav-dock {
+          display: none;
+          align-items: center;
+          gap: 4px;
+          padding: 5px;
+          border-radius: 9999px;
+          background: rgba(255, 255, 255, 0.55);
+          backdrop-filter: blur(16px);
+          -webkit-backdrop-filter: blur(16px);
+          border: 1px solid rgba(255, 255, 255, 0.85);
+          box-shadow:
+            0 4px 20px rgba(15, 23, 42, 0.05),
+            inset 0 1px 2px rgba(255, 255, 255, 0.9);
+        }
+
+        .glass-nav-item {
+          position: relative;
           font-size: 0.86rem;
           font-weight: 600;
           color: #334155;
           text-decoration: none;
-          padding: 8px 14px;
-          border-radius: 20px;
+          padding: 8px 16px;
+          border-radius: 9999px;
+          border: 1px solid transparent;
+          transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+          white-space: nowrap;
+        }
+
+        .glass-nav-item:hover {
+          color: #005696;
+          background: rgba(255, 255, 255, 0.82);
+          border-color: rgba(2, 132, 199, 0.16);
+          box-shadow: 0 4px 12px rgba(2, 132, 199, 0.08);
+          transform: translateY(-1px);
+        }
+
+        .glass-nav-item.active {
+          color: #005696;
+          font-weight: 700;
+          background: linear-gradient(135deg, rgba(255, 255, 255, 0.96) 0%, rgba(224, 242, 254, 0.85) 100%);
+          border-color: rgba(2, 132, 199, 0.25);
+          box-shadow:
+            0 4px 14px rgba(0, 86, 150, 0.12),
+            inset 0 1px 0 rgba(255, 255, 255, 1);
+        }
+
+        .glass-login-btn {
+          background: rgba(255, 255, 255, 0.72);
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
+          color: #005696;
+          border: 1.5px solid rgba(0, 86, 150, 0.32);
+          padding: 9px 18px;
+          border-radius: 9999px;
+          font-size: 0.84rem;
+          font-weight: 700;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          cursor: pointer;
+          box-shadow: 0 4px 14px rgba(0, 86, 150, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+          transition: all 0.22s ease;
+          white-space: nowrap;
+        }
+
+        .glass-login-btn:hover {
+          background: rgba(255, 255, 255, 0.96);
+          border-color: #005696;
+          box-shadow: 0 6px 20px rgba(0, 86, 150, 0.16);
+          transform: translateY(-1px);
+        }
+
+        .glass-join-btn {
+          background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 55%, #d97706 100%);
+          color: #1a0e00;
+          border: 1px solid rgba(255, 255, 255, 0.55);
+          padding: 10px 20px;
+          border-radius: 9999px;
+          font-size: 0.85rem;
+          font-weight: 800;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          cursor: pointer;
+          box-shadow:
+            0 6px 20px rgba(245, 158, 11, 0.35),
+            inset 0 1px 1px rgba(255, 255, 255, 0.65);
+          transition: all 0.22s ease;
+          white-space: nowrap;
+        }
+
+        .glass-join-btn:hover {
+          box-shadow:
+            0 10px 26px rgba(245, 158, 11, 0.48),
+            inset 0 1px 1px rgba(255, 255, 255, 0.8);
+          transform: translateY(-1px);
+        }
+
+        .glass-user-pill {
+          background: rgba(255, 255, 255, 0.82);
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
+          border: 1.5px solid rgba(2, 132, 199, 0.4);
+          border-radius: 9999px;
+          padding: 5px 14px 5px 6px;
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          cursor: pointer;
+          box-shadow: 0 4px 16px rgba(2, 132, 199, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9);
           transition: all 0.2s ease;
         }
-        .nav-pill-link:hover {
-          color: #005696;
-          background: rgba(0, 86, 150, 0.06);
+
+        .glass-user-pill:hover {
+          background: rgba(255, 255, 255, 0.98);
+          transform: translateY(-1px);
         }
+
+        .glass-logout-btn {
+          background: rgba(254, 226, 226, 0.72);
+          backdrop-filter: blur(10px);
+          color: #dc2626;
+          border: 1px solid rgba(252, 165, 165, 0.65);
+          padding: 9px 11px;
+          border-radius: 9999px;
+          cursor: pointer;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          transition: all 0.2s ease;
+        }
+
+        .glass-logout-btn:hover {
+          background: rgba(254, 202, 202, 0.9);
+        }
+
+        .glass-hamburger-btn {
+          color: #0f172a;
+          padding: 8px;
+          border-radius: 12px;
+          background: rgba(255, 255, 255, 0.75);
+          backdrop-filter: blur(10px);
+          border: 1px solid rgba(226, 232, 240, 0.9);
+          cursor: pointer;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .mobile-glass-drawer {
+          background: rgba(255, 255, 255, 0.86);
+          backdrop-filter: blur(24px) saturate(190%);
+          -webkit-backdrop-filter: blur(24px) saturate(190%);
+          border-bottom: 1px solid rgba(2, 132, 199, 0.22);
+          border-bottom-left-radius: 22px;
+          border-bottom-right-radius: 22px;
+          padding: 16px 20px 20px;
+          display: flex;
+          flex-direction: column;
+          gap: 14px;
+          box-shadow: 0 20px 40px -10px rgba(15, 23, 42, 0.16);
+        }
+
+        .mobile-glass-link {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 10px 14px;
+          border-radius: 14px;
+          color: #0f172a;
+          font-size: 0.94rem;
+          font-weight: 600;
+          text-decoration: none;
+          background: rgba(255, 255, 255, 0.55);
+          border: 1px solid rgba(226, 232, 240, 0.8);
+          transition: all 0.2s ease;
+        }
+
+        .mobile-glass-link.active,
+        .mobile-glass-link:hover {
+          color: #005696;
+          background: rgba(224, 242, 254, 0.75);
+          border-color: rgba(2, 132, 199, 0.3);
+        }
+
+        .mobile-glass-icon {
+          width: 30px;
+          height: 30px;
+          border-radius: 9px;
+          background: rgba(0, 86, 150, 0.08);
+          color: #005696;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+
         @media (max-width: 900px) {
           .top-bar-right { display: none !important; }
         }
+
+        @media (max-width: 560px) {
+          .desktop-auth-buttons { display: none !important; }
+        }
+
         @media (min-width: 1024px) {
-          .main-nav-links { display: flex !important; }
+          .glass-nav-dock { display: flex !important; }
           .mobile-nav-toggle { display: none !important; }
         }
       `}</style>

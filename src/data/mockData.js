@@ -694,7 +694,7 @@ export const INITIAL_ACCOUNTS_LEDGER = [
     date: '2026-10-02',
     type: 'INCOME',
     category: 'Annual Membership Dues',
-    description: 'Annual membership renewal - 12 Jaycees batch (Zone IV quota cleared)',
+    description: 'Annual membership renewal - 12 Jaycees batch (Zone XXVI (26) quota cleared)',
     amountINR: 72000,
     initiatedBy: 'Jc. CA M. Swathi Rao (Treasurer)',
     approvedBy: 'Jc. Er. P. Ramachandra Raju (President)',

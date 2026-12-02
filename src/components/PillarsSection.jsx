@@ -29,7 +29,8 @@ export default function PillarsSection() {
   const [activePillar, setActivePillar] = useState(PILLARS[0]);
 
   return (
-    <section id="pillars" className="section-padding" style={{ background: '#ffffff' }}>
+    <section id="pillars" className="section-padding" style={{ background: '#ffffff', position: 'relative' }}>
+      <div id="about-us" data-nav-anchor style={{ position: 'absolute', top: 0 }} />
       <div className="container">
         {/* Section Header */}
         <div className="section-header">

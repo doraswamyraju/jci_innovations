@@ -39,7 +39,8 @@ export default function BusinessDirectory({ onSelectBusiness, onOpenRegister }) 
   }, [searchQuery, selectedCategory, selectedChapter]);
 
   return (
-    <section id="directory" className="section-padding" style={{ background: '#f8fafc' }}>
+    <section id="directory" className="section-padding" style={{ background: '#f8fafc', position: 'relative' }}>
+      <div id="business-network" data-nav-anchor style={{ position: 'absolute', top: 0 }} />
       <div className="container">
         {/* Section Header */}
         <div className="section-header">

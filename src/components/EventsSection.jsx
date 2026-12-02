@@ -30,7 +30,8 @@ export default function EventsSection() {
   };
 
   return (
-    <section id="events" className="section-padding" style={{ background: '#f8fafc' }}>
+    <section id="events" className="section-padding" style={{ background: '#f8fafc', position: 'relative' }}>
+      <div id="activities" data-nav-anchor style={{ position: 'absolute', top: 0 }} />
       <div className="container">
         {/* Section Header */}
         <div className="section-header">

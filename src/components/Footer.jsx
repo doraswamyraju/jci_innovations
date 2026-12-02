@@ -13,7 +13,7 @@ import { TIRUPATI_CHAPTERS } from '../data/mockData';
 
 export default function Footer({ onOpenRegister }) {
   return (
-    <footer style={{
+    <footer id="contact" style={{
       background: '#071022',
       color: '#cbd5e1',
       borderTop: '1px solid #1e293b',
@@ -37,7 +37,7 @@ export default function Footer({ onOpenRegister }) {
               Pioneering young leaders, high-impact community programs, and B2B trade facilitation for Jaycees across all 4 Local Organizations in the holy city of Tirupati.
             </p>
             <div style={{ fontSize: '0.82rem', color: '#f59e0b', fontWeight: '700' }}>
-              Affiliated with JCI India • Zone IV
+              Affiliated with JCI India • Zone XXVI (26)
             </div>
           </div>
 
