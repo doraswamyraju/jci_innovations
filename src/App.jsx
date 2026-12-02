@@ -265,7 +265,20 @@ export default function App() {
       )}
 
       {/* Footer (Contact) */}
-      <Footer onOpenRegister={() => setIsRegisterOpen(true)} />
+      <Footer
+        currentUser={authenticatedUser}
+        onOpenRegister={() => setIsRegisterOpen(true)}
+        onOpenAuth={() => setIsAuthOpen(true)}
+        onOpenJayceePortal={() => {
+          if (!authenticatedUser) {
+            setIsAuthOpen(true);
+          } else {
+            setIsJayceePortalOpen(true);
+          }
+        }}
+        onNavigateHomeSection={handleNavigateHomeSection}
+        onNavigateMembers={handleNavigateMembers}
+      />
 
       {/* Dedicated Business Page Modal */}
       {selectedBusiness && (
