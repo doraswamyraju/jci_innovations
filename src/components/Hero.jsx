@@ -1,283 +1,737 @@
-import React from 'react';
-import { 
-  Building2, 
-  TrendingUp, 
-  Users, 
-  ArrowRight, 
-  Sparkles, 
-  Coins, 
-  CheckCircle2, 
-  HeartHandshake, 
-  Award 
+import React, { useState } from 'react';
+import {
+  Users,
+  Rocket,
+  Handshake,
+  Sprout,
+  HeartPulse,
+  GraduationCap,
+  ArrowRight,
+  Sparkles,
+  TrendingUp,
+  Coins,
+  CheckCircle2,
+  Building2,
+  Play,
+  Award,
+  MapPin
 } from 'lucide-react';
 import { LIVE_CONNECT_STATS } from '../data/mockData';
 
-export default function Hero({ onOpenRegister, onOpenLogConnect, onSelectBusiness, businessOfTheDay }) {
+const HERO_FOCUS_PILLARS = [
+  {
+    id: 'leadership',
+    title: 'Leadership Development',
+    icon: Users,
+    accent: '#38bdf8',
+    summary: 'Effective Public Speaking (EPS), parliamentary procedures, and Zone XXVI leadership conclaves.',
+    targetHref: '#about-us',
+    cta: 'Explore Pillars'
+  },
+  {
+    id: 'entrepreneurship',
+    title: 'Entrepreneurship & Innovation',
+    icon: Rocket,
+    accent: '#60a5fa',
+    summary: 'Empowering Tirupati founders with digital visiting cards, startup showcases, and growth mentorship.',
+    targetHref: '#business-network',
+    cta: 'Browse Enterprises'
+  },
+  {
+    id: 'networking',
+    title: 'Business Networking',
+    icon: Handshake,
+    accent: '#fbbf24',
+    summary: 'High-trust B2B referrals across 4 Tirupati chapters generating ₹1.18+ Crore in verified trade.',
+    targetHref: '#connect-tracker',
+    cta: 'View B2B Tracker'
+  },
+  {
+    id: 'community',
+    title: 'Community Impact',
+    icon: Sprout,
+    accent: '#34d399',
+    summary: 'Sustainable civic drives, school infrastructure support, and social welfare across Tirupati.',
+    targetHref: '#activities',
+    cta: 'See Activities'
+  },
+  {
+    id: 'health',
+    title: 'Health & Wellness',
+    icon: HeartPulse,
+    accent: '#f472b6',
+    summary: 'Walk the Talk 5K runs, Mega Blood Donation camps, and preventive orthopedic screenings.',
+    targetHref: '#activities',
+    cta: 'Upcoming Camps'
+  },
+  {
+    id: 'youth',
+    title: 'Youth & Education',
+    icon: GraduationCap,
+    accent: '#a78bfa',
+    summary: 'Campus leadership workshops, skill bootcamps, and Junior Jaycee career mentoring.',
+    targetHref: '#about-us',
+    cta: 'Youth Programs'
+  }
+];
+
+export default function Hero({
+  onOpenRegister,
+  onOpenLogConnect,
+  onSelectBusiness,
+  onNavigateMembers,
+  businessOfTheDay
+}) {
+  const [activeWidgetTab, setActiveWidgetTab] = useState('impact'); // 'impact' | 'spotlight' | 'chapter'
+  const [activeFocusId, setActiveFocusId] = useState('networking');
+
+  const selectedFocus = HERO_FOCUS_PILLARS.find(p => p.id === activeFocusId) || HERO_FOCUS_PILLARS[0];
+
   return (
-    <section style={{
-      position: 'relative',
-      background: 'radial-gradient(ellipse at top, #0f2b5c 0%, #08162f 50%, #040a17 100%)',
-      color: 'white',
-      paddingTop: '165px',
-      paddingBottom: '75px',
-      overflow: 'hidden'
-    }}>
-      {/* Background Ambient Glows */}
-      <div style={{
-        position: 'absolute',
-        top: '-15%',
-        right: '5%',
-        width: '550px',
-        height: '550px',
-        borderRadius: '50%',
-        background: 'radial-gradient(circle, rgba(2, 132, 199, 0.28) 0%, transparent 65%)',
-        pointerEvents: 'none'
-      }} />
-      <div style={{
-        position: 'absolute',
-        bottom: '-10%',
-        left: '0%',
-        width: '500px',
-        height: '500px',
-        borderRadius: '50%',
-        background: 'radial-gradient(circle, rgba(245, 158, 11, 0.2) 0%, transparent 65%)',
-        pointerEvents: 'none'
-      }} />
+    <section
+      style={{
+        position: 'relative',
+        backgroundColor: '#06122c',
+        color: '#ffffff',
+        paddingTop: '162px',
+        paddingBottom: '0px',
+        overflow: 'hidden'
+      }}
+    >
+      {/* =====================================================================
+          AUTHENTIC TIRUPATI SUNRISE & TEMPLE BACKDROP + ATMOSPHERIC OVERLAY
+         ===================================================================== */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          backgroundImage: `url('/tirupati-hero.jpg')`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'right center',
+          backgroundRepeat: 'no-repeat',
+          transform: 'scale(1.02)'
+        }}
+      />
+
+      {/* Directional Deep Sapphire Vignette preserving the Temple & Seven Hills on the right */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background:
+            'linear-gradient(100deg, rgba(5, 14, 38, 0.96) 0%, rgba(7, 22, 56, 0.89) 40%, rgba(8, 25, 62, 0.56) 66%, rgba(6, 17, 42, 0.24) 100%)'
+        }}
+      />
+
+      {/* Bottom Atmospheric Blend so the 6-Pillar Strip is crisp and readable */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: '250px',
+          background:
+            'linear-gradient(180deg, rgba(6, 17, 42, 0) 0%, rgba(6, 17, 44, 0.86) 58%, rgba(5, 14, 36, 0.96) 100%)'
+        }}
+      />
 
       <div className="container" style={{ position: 'relative', zIndex: 2 }}>
-        {/* Main 2-Column Hero Grid */}
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1.25fr) minmax(0, 1fr)',
-          gap: '48px',
-          alignItems: 'center',
-          marginBottom: '20px'
-        }} className="hero-main-grid">
-          
-          {/* Left Column: Vision & Calls to Action */}
+        {/* ===================================================================
+            MAIN 2-COLUMN HERO LAYOUT
+           =================================================================== */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 1.2fr) minmax(0, 0.85fr)',
+            gap: '36px',
+            alignItems: 'center',
+            marginBottom: '42px'
+          }}
+          className="hero-main-grid"
+        >
+          {/* LEFT COLUMN: Editorial Copy & Action Buttons */}
           <div>
-            {/* Top Tag */}
-            <div style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '6px 14px',
-              borderRadius: '99px',
-              background: 'rgba(255, 255, 255, 0.08)',
-              border: '1px solid rgba(255, 255, 255, 0.15)',
-              backdropFilter: 'blur(10px)',
-              marginBottom: '22px',
-              fontSize: '0.85rem'
-            }}>
-              <Sparkles size={15} color="#f59e0b" />
-              <span style={{ color: '#f8fafc', fontWeight: '700' }}>
-                Developing Leaders • Empowering Communities
-              </span>
+            {/* Eyebrow Pill */}
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '6px 14px',
+                borderRadius: '999px',
+                background: 'rgba(255, 255, 255, 0.1)',
+                border: '1px solid rgba(125, 211, 252, 0.35)',
+                backdropFilter: 'blur(12px)',
+                marginBottom: '18px',
+                fontSize: '0.76rem',
+                letterSpacing: '0.12em',
+                fontWeight: '800',
+                color: '#e0f2fe',
+                textTransform: 'uppercase'
+              }}
+            >
+              <MapPin size={13} color="#fbbf24" />
+              <span>JCI Tirupati Innovations • Zone XXVI (26)</span>
             </div>
 
-            {/* Main Headline */}
-            <h1 style={{
-              fontSize: 'clamp(2.4rem, 4.5vw, 3.6rem)',
-              fontWeight: '800',
-              lineHeight: '1.15',
-              letterSpacing: '-0.025em',
-              marginBottom: '20px',
-              color: '#ffffff'
-            }}>
-              Developing Leaders. <br />
-              <span style={{
-                background: 'linear-gradient(135deg, #38bdf8 0%, #60a5fa 40%, #f59e0b 100%)',
-                WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent'
-              }}>
-                Accelerating Local Business Trade & Impact.
+            {/* Authentic Bold Editorial Headline */}
+            <h1
+              style={{
+                fontSize: 'clamp(2.45rem, 4.7vw, 3.85rem)',
+                fontWeight: '900',
+                fontStyle: 'italic',
+                lineHeight: '1.08',
+                letterSpacing: '-0.02em',
+                marginBottom: '12px',
+                color: '#ffffff',
+                textShadow: '0 6px 24px rgba(4, 10, 23, 0.45)'
+              }}
+            >
+              Tirupati’s <br />
+              Next Generation <br />
+              <span
+                style={{
+                  background: 'linear-gradient(90deg, #38bdf8 0%, #22d3ee 60%, #7dd3fc 100%)',
+                  WebkitBackgroundClip: 'text',
+                  WebkitTextFillColor: 'transparent',
+                  display: 'inline-block'
+                }}
+              >
+                JCI Chapter
               </span>
             </h1>
 
+            {/* Hand-crafted Golden Underline Accent */}
+            <svg
+              width="210"
+              height="14"
+              viewBox="0 0 210 14"
+              fill="none"
+              style={{ display: 'block', marginBottom: '20px' }}
+              aria-hidden="true"
+            >
+              <path
+                d="M3 10.5C52 3.5 138 2 206 7.5"
+                stroke="#fbbf24"
+                strokeWidth="4.5"
+                strokeLinecap="round"
+              />
+            </svg>
+
             {/* Subtext */}
-            <p style={{
-              fontSize: '1.1rem',
-              color: '#cbd5e1',
-              lineHeight: '1.7',
-              marginBottom: '32px',
-              maxWidth: '600px'
-            }}>
-              The official digital ecosystem for <strong>JCI Tirupati Innovations</strong>. Discover verified member-owned enterprises, pass high-trust business connects, celebrate milestones, and participate in transformative community initiatives.
+            <p
+              style={{
+                fontSize: '1.06rem',
+                color: '#e2e8f0',
+                lineHeight: '1.68',
+                marginBottom: '28px',
+                maxWidth: '550px',
+                textShadow: '0 2px 12px rgba(4, 10, 23, 0.6)'
+              }}
+            >
+              A leadership and innovation platform for young leaders, entrepreneurs and professionals to connect, grow and create a meaningful impact in Tirupati.
             </p>
 
-            {/* CTAs */}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px' }}>
-              <a href="#directory" className="btn btn-primary" style={{ padding: '14px 26px', fontSize: '0.98rem' }}>
-                <Building2 size={18} />
-                <span>Explore Member Businesses</span>
-              </a>
-
-              <button 
+            {/* Action Buttons */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center' }}>
+              <button
                 onClick={onOpenRegister}
                 className="btn btn-gold"
-                style={{ padding: '14px 26px', fontSize: '0.98rem' }}
+                style={{
+                  padding: '13px 26px',
+                  fontSize: '0.95rem',
+                  borderRadius: '999px',
+                  fontWeight: '800',
+                  boxShadow: '0 10px 28px rgba(245, 158, 11, 0.42)'
+                }}
               >
-                <Users size={18} />
-                <span>Register as Jaycee</span>
+                <Users size={17} />
+                <span>Be a Charter Member</span>
+                <ArrowRight size={16} />
               </button>
 
-              <button 
+              <a
+                href="#about-us"
+                className="btn btn-outline-white"
+                style={{
+                  padding: '12px 22px',
+                  fontSize: '0.92rem',
+                  borderRadius: '999px',
+                  background: 'rgba(8, 22, 47, 0.55)',
+                  borderColor: 'rgba(255, 255, 255, 0.38)'
+                }}
+              >
+                <span
+                  style={{
+                    width: '20px',
+                    height: '20px',
+                    borderRadius: '50%',
+                    background: '#fbbf24',
+                    color: '#1a0e00',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center'
+                  }}
+                >
+                  <Play size={10} fill="#1a0e00" />
+                </span>
+                <span>Know More</span>
+              </a>
+
+              <button
                 onClick={onOpenLogConnect}
                 className="btn btn-outline-white"
-                style={{ padding: '14px 22px', fontSize: '0.92rem' }}
+                style={{
+                  padding: '12px 18px',
+                  fontSize: '0.86rem',
+                  borderRadius: '999px',
+                  background: 'rgba(255, 255, 255, 0.08)'
+                }}
               >
-                <TrendingUp size={16} color="#f59e0b" />
-                <span>Pass Connect / Log Deal</span>
+                <TrendingUp size={15} color="#fbbf24" />
+                <span>Pass Connect</span>
               </button>
             </div>
           </div>
 
-          {/* Right Column: Live Ecosystem Interactive Card */}
-          <div style={{
-            background: 'linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.03) 100%)',
-            border: '1px solid rgba(255, 255, 255, 0.16)',
-            borderRadius: '24px',
-            padding: '28px',
-            backdropFilter: 'blur(20px)',
-            boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.6)'
-          }}>
-            {/* Card Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div style={{
-                  width: '38px',
-                  height: '38px',
-                  borderRadius: '10px',
-                  background: 'rgba(245, 158, 11, 0.2)',
-                  color: '#f59e0b',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center'
-                }}>
-                  <Coins size={20} />
-                </div>
-                <div>
-                  <div style={{ fontSize: '0.78rem', color: '#94a3b8', textTransform: 'uppercase', fontWeight: '800' }}>
-                    Live Economic Impact
-                  </div>
-                  <div style={{ fontSize: '1.6rem', fontWeight: '900', color: '#ffffff' }}>
-                    ₹ 1.18+ Crore
-                  </div>
-                </div>
+          {/* RIGHT COLUMN: Compact Interactive Glass Dock Positioned Cleanly Over Scenic Backdrop */}
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '14px' }} className="hero-right-col">
+            {/* Tilted Golden Chapter Heritage Stamp */}
+            <div
+              style={{
+                background: 'linear-gradient(135deg, #fde047 0%, #f59e0b 100%)',
+                color: '#1e1200',
+                padding: '7px 16px',
+                borderRadius: '14px',
+                fontSize: '0.78rem',
+                fontWeight: '900',
+                letterSpacing: '0.03em',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '7px',
+                boxShadow: '0 10px 25px rgba(245, 158, 11, 0.38)',
+                transform: 'rotate(-2deg)',
+                border: '1px solid rgba(255, 255, 255, 0.6)'
+              }}
+            >
+              <Sparkles size={14} />
+              <span>Tirupati’s 4th LO • Zone XXVI (26)</span>
+            </div>
+
+            {/* Interactive Tabbed Glass Card */}
+            <div
+              style={{
+                width: '100%',
+                maxWidth: '400px',
+                background: 'rgba(7, 20, 48, 0.64)',
+                border: '1px solid rgba(255, 255, 255, 0.22)',
+                borderRadius: '24px',
+                padding: '20px',
+                backdropFilter: 'blur(22px) saturate(180%)',
+                WebkitBackdropFilter: 'blur(22px) saturate(180%)',
+                boxShadow: '0 24px 48px -12px rgba(4, 10, 23, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.22)'
+              }}
+            >
+              {/* Interactive Tab Switcher */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(3, 1fr)',
+                  gap: '4px',
+                  background: 'rgba(255, 255, 255, 0.08)',
+                  padding: '4px',
+                  borderRadius: '999px',
+                  marginBottom: '16px',
+                  border: '1px solid rgba(255, 255, 255, 0.1)'
+                }}
+              >
+                {[
+                  { id: 'impact', label: 'Live Impact' },
+                  { id: 'spotlight', label: 'Spotlight' },
+                  { id: 'chapter', label: 'Chapter PST' }
+                ].map((tab) => {
+                  const isActive = activeWidgetTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      onClick={() => setActiveWidgetTab(tab.id)}
+                      style={{
+                        padding: '6px 8px',
+                        borderRadius: '999px',
+                        fontSize: '0.73rem',
+                        fontWeight: isActive ? '800' : '600',
+                        color: isActive ? '#06122c' : '#cbd5e1',
+                        background: isActive ? '#38bdf8' : 'transparent',
+                        cursor: 'pointer',
+                        transition: 'all 0.2s ease'
+                      }}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
               </div>
 
-              <span style={{
-                background: '#10b981',
-                color: '#022c22',
-                fontSize: '0.7rem',
-                fontWeight: '900',
-                padding: '4px 10px',
-                borderRadius: '99px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '4px'
-              }}>
-                <CheckCircle2 size={12} />
-                VERIFIED
+              {/* TAB 1: LIVE ECONOMIC IMPACT */}
+              {activeWidgetTab === 'impact' && (
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <div
+                        style={{
+                          width: '36px',
+                          height: '36px',
+                          borderRadius: '10px',
+                          background: 'rgba(245, 158, 11, 0.22)',
+                          color: '#fbbf24',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}
+                      >
+                        <Coins size={18} />
+                      </div>
+                      <div>
+                        <div style={{ fontSize: '0.68rem', color: '#94a3b8', textTransform: 'uppercase', fontWeight: '800' }}>
+                          Verified B2B Trade
+                        </div>
+                        <div style={{ fontSize: '1.45rem', fontWeight: '900', color: '#ffffff', lineHeight: 1.1 }}>
+                          ₹ 1.18+ Cr
+                        </div>
+                      </div>
+                    </div>
+
+                    <span
+                      style={{
+                        background: '#10b981',
+                        color: '#022c22',
+                        fontSize: '0.66rem',
+                        fontWeight: '900',
+                        padding: '3px 9px',
+                        borderRadius: '99px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}
+                    >
+                      <CheckCircle2 size={11} />
+                      LIVE
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px' }}>
+                    <div style={{ background: 'rgba(0, 0, 0, 0.28)', border: '1px solid rgba(255, 255, 255, 0.1)', padding: '10px 12px', borderRadius: '14px' }}>
+                      <div style={{ fontSize: '0.7rem', color: '#94a3b8' }}>Connects Passed</div>
+                      <div style={{ fontSize: '1.25rem', fontWeight: '800', color: '#38bdf8' }}>
+                        {LIVE_CONNECT_STATS.totalConnectsPassed}+
+                      </div>
+                    </div>
+                    <div style={{ background: 'rgba(0, 0, 0, 0.28)', border: '1px solid rgba(255, 255, 255, 0.1)', padding: '10px 12px', borderRadius: '14px' }}>
+                      <div style={{ fontSize: '0.7rem', color: '#94a3b8' }}>Listed Businesses</div>
+                      <div style={{ fontSize: '1.25rem', fontWeight: '800', color: '#34d399' }}>
+                        {LIVE_CONNECT_STATS.approvedBusinesses}+
+                      </div>
+                    </div>
+                  </div>
+
+                  <a
+                    href="#directory"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '6px',
+                      width: '100%',
+                      padding: '9px 14px',
+                      borderRadius: '12px',
+                      background: 'rgba(56, 189, 248, 0.16)',
+                      border: '1px solid rgba(56, 189, 248, 0.35)',
+                      color: '#bae6fd',
+                      fontSize: '0.8rem',
+                      fontWeight: '700',
+                      textDecoration: 'none'
+                    }}
+                  >
+                    <Building2 size={14} />
+                    <span>Explore Member Businesses</span>
+                    <ArrowRight size={14} />
+                  </a>
+                </div>
+              )}
+
+              {/* TAB 2: TODAY'S BUSINESS SPOTLIGHT */}
+              {activeWidgetTab === 'spotlight' && businessOfTheDay && (
+                <div>
+                  <div style={{ fontSize: '0.7rem', fontWeight: '800', color: '#fbbf24', textTransform: 'uppercase', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                    <Sparkles size={12} />
+                    <span>Today’s Business of the Day</span>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px' }}>
+                    <img
+                      src={businessOfTheDay.logo}
+                      alt={businessOfTheDay.name}
+                      style={{ width: '52px', height: '52px', borderRadius: '14px', objectFit: 'cover', border: '1px solid rgba(255,255,255,0.25)' }}
+                    />
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: '800', fontSize: '0.96rem', color: '#ffffff' }}>
+                        {businessOfTheDay.name}
+                      </div>
+                      <div style={{ fontSize: '0.78rem', color: '#bae6fd' }}>
+                        {businessOfTheDay.ownerName}
+                      </div>
+                      <div style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
+                        {businessOfTheDay.category}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={() => onSelectBusiness(businessOfTheDay)}
+                    className="btn btn-gold btn-sm"
+                    style={{ width: '100%', borderRadius: '12px', justifyContent: 'center' }}
+                  >
+                    <span>View Enterprise & Offer</span>
+                    <ArrowRight size={14} />
+                  </button>
+                </div>
+              )}
+
+              {/* TAB 3: CHAPTER PST & ROSTER */}
+              {activeWidgetTab === 'chapter' && (
+                <div>
+                  <div style={{ fontSize: '0.7rem', fontWeight: '800', color: '#7dd3fc', textTransform: 'uppercase', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                    <Award size={12} color="#fbbf24" />
+                    <span>2026 PST Executive Cabinet</span>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '7px', marginBottom: '12px' }}>
+                    {[
+                      { role: 'President', name: 'Jc. Er. P. Ramachandra Raju' },
+                      { role: 'Secretary', name: 'Jc. Adv. S. Venkat Reddy' },
+                      { role: 'Treasurer', name: 'Jc. CA M. Swathi Rao, FCA' }
+                    ].map((leader, idx) => (
+                      <div
+                        key={idx}
+                        style={{
+                          background: 'rgba(255, 255, 255, 0.06)',
+                          border: '1px solid rgba(255, 255, 255, 0.1)',
+                          borderRadius: '10px',
+                          padding: '6px 10px',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          fontSize: '0.76rem'
+                        }}
+                      >
+                        <span style={{ color: '#fbbf24', fontWeight: '800' }}>{leader.role}</span>
+                        <span style={{ color: '#f8fafc', fontWeight: '600' }}>{leader.name}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <button
+                    onClick={onNavigateMembers}
+                    className="btn btn-primary btn-sm"
+                    style={{ width: '100%', borderRadius: '12px', justifyContent: 'center' }}
+                  >
+                    <Users size={14} />
+                    <span>Meet PST, Officers & Members</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* ===================================================================
+            INTERACTIVE 6-PILLAR GLASS DOCK BAR (Directly matching mockup)
+           =================================================================== */}
+        <div
+          style={{
+            background: 'rgba(6, 17, 44, 0.65)',
+            backdropFilter: 'blur(20px) saturate(180%)',
+            WebkitBackdropFilter: 'blur(20px) saturate(180%)',
+            border: '1px solid rgba(255, 255, 255, 0.16)',
+            borderRadius: '22px',
+            padding: '16px 12px 14px',
+            boxShadow: '0 16px 40px rgba(4, 10, 23, 0.5)',
+            marginBottom: '16px'
+          }}
+        >
+          <div className="hero-pillars-strip">
+            {HERO_FOCUS_PILLARS.map((pillar, index) => {
+              const IconComp = pillar.icon;
+              const isSelected = activeFocusId === pillar.id;
+              return (
+                <button
+                  key={pillar.id}
+                  onClick={() => setActiveFocusId(pillar.id)}
+                  onMouseEnter={() => setActiveFocusId(pillar.id)}
+                  className={`hero-pillar-tile ${isSelected ? 'active' : ''}`}
+                  style={{
+                    borderRight: index < HERO_FOCUS_PILLARS.length - 1 ? '1px solid rgba(255, 255, 255, 0.12)' : 'none'
+                  }}
+                >
+                  <div
+                    className="hero-pillar-icon"
+                    style={{
+                      background: isSelected
+                        ? `linear-gradient(135deg, ${pillar.accent} 0%, #0284c7 100%)`
+                        : 'rgba(255, 255, 255, 0.09)',
+                      borderColor: isSelected ? 'rgba(255, 255, 255, 0.65)' : 'rgba(255, 255, 255, 0.16)',
+                      boxShadow: isSelected ? `0 8px 22px ${pillar.accent}55` : 'none'
+                    }}
+                  >
+                    <IconComp size={20} color="#ffffff" />
+                  </div>
+                  <div className="hero-pillar-label">{pillar.title}</div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Interactive Detail Strip for Selected Pillar */}
+          <div
+            style={{
+              marginTop: '12px',
+              paddingTop: '12px',
+              borderTop: '1px solid rgba(255, 255, 255, 0.1)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '10px',
+              paddingLeft: '10px',
+              paddingRight: '10px'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', color: '#e2e8f0' }}>
+              <span
+                style={{
+                  width: '8px',
+                  height: '8px',
+                  borderRadius: '50%',
+                  background: selectedFocus.accent,
+                  boxShadow: `0 0 10px ${selectedFocus.accent}`,
+                  flexShrink: 0
+                }}
+              />
+              <span>
+                <strong style={{ color: '#ffffff' }}>{selectedFocus.title}:</strong> {selectedFocus.summary}
               </span>
             </div>
 
-            {/* Quick Stats 2x2 Grid */}
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: '12px',
-              marginBottom: '20px'
-            }}>
-              <div style={{
-                background: 'rgba(0, 0, 0, 0.25)',
-                border: '1px solid rgba(255, 255, 255, 0.08)',
-                padding: '14px',
-                borderRadius: '14px'
-              }}>
-                <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Connects Passed</div>
-                <div style={{ fontSize: '1.35rem', fontWeight: '800', color: '#38bdf8', marginTop: '2px' }}>
-                  {LIVE_CONNECT_STATS.totalConnectsPassed}+
-                </div>
-                <div style={{ fontSize: '0.7rem', color: '#64748b' }}>Qualified Referrals</div>
-              </div>
-
-              <div style={{
-                background: 'rgba(0, 0, 0, 0.25)',
-                border: '1px solid rgba(255, 255, 255, 0.08)',
-                padding: '14px',
-                borderRadius: '14px'
-              }}>
-                <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Listed Businesses</div>
-                <div style={{ fontSize: '1.35rem', fontWeight: '800', color: '#34d399', marginTop: '2px' }}>
-                  {LIVE_CONNECT_STATS.approvedBusinesses}+
-                </div>
-                <div style={{ fontSize: '0.7rem', color: '#64748b' }}>Verified Enterprises</div>
-              </div>
-            </div>
-
-            {/* Spotlight Showcase Preview inside Hero Card */}
-            {businessOfTheDay && (
-              <div style={{
-                background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(217, 119, 6, 0.06) 100%)',
-                border: '1px solid rgba(245, 158, 11, 0.3)',
-                borderRadius: '16px',
-                padding: '16px',
-                marginBottom: '16px'
-              }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                  <span style={{ fontSize: '0.72rem', fontWeight: '800', color: '#f59e0b', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <Sparkles size={12} />
-                    Today's Business Spotlight
-                  </span>
-                  <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
-                    {businessOfTheDay.chapter}
-                  </span>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <img 
-                    src={businessOfTheDay.logo} 
-                    alt={businessOfTheDay.name} 
-                    style={{ width: '48px', height: '48px', borderRadius: '12px', objectFit: 'cover' }}
-                  />
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontWeight: '800', fontSize: '0.98rem', color: '#ffffff' }}>
-                      {businessOfTheDay.name}
-                    </div>
-                    <div style={{ fontSize: '0.78rem', color: '#cbd5e1' }}>
-                      {businessOfTheDay.ownerName}
-                    </div>
-                  </div>
-                  <button 
-                    onClick={() => onSelectBusiness(businessOfTheDay)}
-                    className="btn btn-gold btn-sm"
-                    style={{ padding: '6px 12px', fontSize: '0.78rem' }}
-                  >
-                    View Page
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Quick Action Link */}
-            <div style={{ textAlign: 'center' }}>
-              <a 
-                href="#connect-tracker" 
-                style={{ fontSize: '0.82rem', color: '#38bdf8', fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-              >
-                <span>View Full B2B Trade & Referral Pipeline</span>
-                <ArrowRight size={14} />
-              </a>
-            </div>
+            <a
+              href={selectedFocus.targetHref}
+              style={{
+                fontSize: '0.8rem',
+                fontWeight: '800',
+                color: '#fbbf24',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                textDecoration: 'none',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              <span>{selectedFocus.cta}</span>
+              <ArrowRight size={14} />
+            </a>
           </div>
         </div>
       </div>
 
+      {/* =====================================================================
+          FLOWING CYAN-TO-WHITE CURVED WAVE TRANSITION
+         ===================================================================== */}
+      <div style={{ position: 'relative', zIndex: 2, lineHeight: 0, marginTop: '6px' }}>
+        <svg
+          viewBox="0 0 1440 84"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          preserveAspectRatio="none"
+          style={{ width: '100%', height: '64px', display: 'block' }}
+        >
+          <defs>
+            <linearGradient id="heroWaveGlow" x1="0" y1="0" x2="1440" y2="0" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#8b5cf6" stopOpacity="0.6" />
+              <stop offset="50%" stopColor="#0ea5e9" stopOpacity="0.7" />
+              <stop offset="100%" stopColor="#22d3ee" stopOpacity="0.8" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M0 44C260 4 490 74 790 42C1050 14 1260 64 1440 28V84H0V44Z"
+            fill="url(#heroWaveGlow)"
+          />
+          <path
+            d="M0 56C290 18 540 82 860 48C1130 20 1300 66 1440 38V84H0V56Z"
+            fill="#ffffff"
+          />
+        </svg>
+      </div>
+
       <style>{`
-        @media (max-width: 900px) {
+        .hero-pillars-strip {
+          display: grid;
+          grid-template-columns: repeat(6, minmax(0, 1fr));
+          gap: 4px;
+        }
+        .hero-pillar-tile {
+          background: transparent;
+          border: none;
+          padding: 8px 6px;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 8px;
+          cursor: pointer;
+          text-align: center;
+          transition: transform 0.2s ease;
+        }
+        .hero-pillar-tile:hover {
+          transform: translateY(-2px);
+        }
+        .hero-pillar-icon {
+          width: 46px;
+          height: 46px;
+          border-radius: 14px;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          transition: all 0.22s ease;
+        }
+        .hero-pillar-label {
+          font-size: 0.76rem;
+          font-weight: 700;
+          color: #cbd5e1;
+          line-height: 1.25;
+        }
+        .hero-pillar-tile.active .hero-pillar-label {
+          color: #ffffff;
+        }
+
+        @media (max-width: 980px) {
           .hero-main-grid {
             grid-template-columns: 1fr !important;
+          }
+          .hero-right-col {
+            align-items: flex-start !important;
+          }
+          .hero-pillars-strip {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px;
+          }
+          .hero-pillar-tile {
+            border-right: none !important;
+          }
+        }
+        @media (max-width: 560px) {
+          .hero-pillars-strip {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
           }
         }
       `}</style>

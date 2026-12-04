@@ -221,7 +221,7 @@ export default function App() {
         />
       ) : (
         <>
-          {/* Hero Banner with 4 LOs Branding & Live Card */}
+          {/* Hero Banner with Tirupati Backdrop & Interactive Focus Hub */}
           <Hero
             onOpenRegister={() => setIsRegisterOpen(true)}
             onOpenLogConnect={() => {
@@ -229,6 +229,7 @@ export default function App() {
               setIsLogConnectOpen(true);
             }}
             onSelectBusiness={(biz) => setSelectedBusiness(biz)}
+            onNavigateMembers={handleNavigateMembers}
             businessOfTheDay={businessOfTheDay}
           />
 
