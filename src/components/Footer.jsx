@@ -13,6 +13,7 @@ import {
   X
 } from 'lucide-react';
 import JciLogo from './JciLogo';
+import SocialLinksRow from './SocialLinksRow';
 import { TIRUPATI_CHAPTERS } from '../data/mockData';
 
 export default function Footer({
@@ -223,11 +224,20 @@ export default function Footer({
                 padding: '5px 12px',
                 borderRadius: '999px',
                 fontSize: '0.78rem',
-                fontWeight: '700'
+                fontWeight: '700',
+                marginBottom: '18px'
               }}
             >
               <ShieldCheck size={14} />
               <span>Affiliated with JCI India • Zone XXVI (26)</span>
+            </div>
+
+            {/* Official Social Media Handles */}
+            <div>
+              <div style={{ fontSize: '0.72rem', fontWeight: '800', color: '#7dd3fc', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '10px' }}>
+                Follow JCI Tirupati Innovations
+              </div>
+              <SocialLinksRow variant="footer" />
             </div>
           </div>
 
@@ -366,8 +376,22 @@ export default function Footer({
             color: '#94a3b8'
           }}
         >
-          <div>
-            © 2026–2027 <strong style={{ color: '#e2e8f0' }}>JCI Tirupati Innovations</strong> (4th LO • Zone XXVI (26)). All Rights Reserved.
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+            <span>
+              © 2026–2027 <strong style={{ color: '#e2e8f0' }}>JCI Tirupati Innovations</strong> (4th LO • Zone XXVI (26)). All Rights Reserved.
+            </span>
+            <span style={{ color: '#475569' }}>•</span>
+            <span>
+              Built with ❤️ by{' '}
+              <a
+                href="https://www.rajugariventures.com"
+                target="_blank"
+                rel="noreferrer"
+                style={{ color: '#fbbf24', fontWeight: '700', textDecoration: 'underline' }}
+              >
+                Rajugari Ventures
+              </a>
+            </span>
           </div>
 
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>

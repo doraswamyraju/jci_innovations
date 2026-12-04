@@ -16,6 +16,7 @@ import {
   Cake
 } from 'lucide-react';
 import JciLogo from './JciLogo';
+import SocialLinksRow from './SocialLinksRow';
 
 const NAV_ITEMS = [
   { id: 'about-us', label: 'About Us', href: '#about-us', route: 'about-us', icon: Info },
@@ -171,6 +172,9 @@ export default function Navbar({
               <Phone size={12} />
               <span>+91 98490 12345</span>
             </div>
+
+            <div style={{ width: '1px', height: '14px', background: 'rgba(255, 255, 255, 0.18)' }} />
+            <SocialLinksRow variant="topbar" />
           </div>
         </div>
       </div>
