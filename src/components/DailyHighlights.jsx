@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { CELEBRATIONS, BUSINESSES } from '../data/mockData';
 
-export default function DailyHighlights({ onSelectBusiness, customBusinessOfTheDay, liveCelebrationFlyer }) {
+export default function DailyHighlights({ onSelectBusiness, customBusinessOfTheDay, liveCelebrationFlyer, onNavigateMembers }) {
   const businessOfTheDay = customBusinessOfTheDay || BUSINESSES.find(b => b.isBusinessOfTheDay) || BUSINESSES[0];
   const [wishedIds, setWishedIds] = useState([]);
 
@@ -113,12 +113,7 @@ export default function DailyHighlights({ onSelectBusiness, customBusinessOfTheD
         )}
 
         {/* 3-Column / 2-Column Responsive Layout */}
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr)',
-          gap: '30px',
-          alignItems: 'start'
-        }}>
+        <div className="responsive-split-wide">
           {/* Card 1: Business of the Day */}
           <div className="glass-card" style={{
             padding: '30px',
@@ -415,6 +410,19 @@ export default function DailyHighlights({ onSelectBusiness, customBusinessOfTheD
             </div>
           </div>
         </div>
+
+        {onNavigateMembers && (
+          <div style={{ textAlign: 'center', marginTop: '38px' }}>
+            <button
+              onClick={onNavigateMembers}
+              className="btn btn-primary"
+              style={{ borderRadius: '999px', padding: '13px 28px' }}
+            >
+              <span>Meet Full Chapter PST, LO Officers & Members</span>
+              <ArrowUpRight size={17} />
+            </button>
+          </div>
+        )}
       </div>
     </section>
   );

@@ -130,7 +130,7 @@ export default function LogConnectModal({ preselectedBusiness, onClose, onAddCon
 
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               {/* Common: From Jaycee */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div className="responsive-grid-2">
                 <div>
                   <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
                     Referring Jaycee Name *
@@ -180,7 +180,7 @@ export default function LogConnectModal({ preselectedBusiness, onClose, onAddCon
 
               {activeTab === 'REFERRAL' ? (
                 <>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div className="responsive-grid-2">
                     <div>
                       <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
                         Client / Prospect Name *

@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { LIVE_CONNECT_STATS, RECENT_CONNECT_FEED } from '../data/mockData';
 
-export default function ConnectTrackerSection({ onOpenLogConnect }) {
+export default function ConnectTrackerSection({ onOpenLogConnect, onOpenBusinessNetworkPage, hidePageCta = false }) {
   return (
     <section id="connect-tracker" className="section-padding" style={{
       background: 'linear-gradient(180deg, #090e17 0%, #0d1b33 100%)',
@@ -218,6 +218,19 @@ export default function ConnectTrackerSection({ onOpenLogConnect }) {
             ))}
           </div>
         </div>
+
+        {!hidePageCta && onOpenBusinessNetworkPage && (
+          <div style={{ textAlign: 'center', marginTop: '34px' }}>
+            <button
+              onClick={onOpenBusinessNetworkPage}
+              className="btn btn-gold"
+              style={{ borderRadius: '999px', padding: '13px 28px' }}
+            >
+              <span>Open Full Business Network & Trade Exchange Page</span>
+              <ArrowRight size={17} />
+            </button>
+          </div>
+        )}
       </div>
     </section>
   );

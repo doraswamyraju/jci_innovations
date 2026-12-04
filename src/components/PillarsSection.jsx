@@ -25,7 +25,7 @@ const iconMap = {
   Laptop
 };
 
-export default function PillarsSection() {
+export default function PillarsSection({ onOpenAboutPage, hidePageCta = false }) {
   const [activePillar, setActivePillar] = useState(PILLARS[0]);
 
   return (
@@ -132,6 +132,19 @@ export default function PillarsSection() {
             <div style={{ fontSize: '1.3rem', fontWeight: '900', color: '#f59e0b' }}>{activePillar.stats}</div>
           </div>
         </div>
+
+        {!hidePageCta && onOpenAboutPage && (
+          <div style={{ textAlign: 'center', marginTop: '36px' }}>
+            <button
+              onClick={onOpenAboutPage}
+              className="btn btn-primary"
+              style={{ borderRadius: '999px', padding: '13px 28px' }}
+            >
+              <span>Explore Full About Us, Heritage & 10 Pillars Page</span>
+              <ArrowRight size={17} />
+            </button>
+          </div>
+        )}
       </div>
     </section>
   );

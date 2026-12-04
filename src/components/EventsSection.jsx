@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { UPCOMING_EVENTS } from '../data/mockData';
 
-export default function EventsSection() {
+export default function EventsSection({ onOpenActivitiesPage, hidePageCta = false }) {
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [registered, setRegistered] = useState(false);
   const [attendeeName, setAttendeeName] = useState('');
@@ -139,6 +139,19 @@ export default function EventsSection() {
             </div>
           ))}
         </div>
+
+        {!hidePageCta && onOpenActivitiesPage && (
+          <div style={{ textAlign: 'center', marginTop: '38px' }}>
+            <button
+              onClick={onOpenActivitiesPage}
+              className="btn btn-primary"
+              style={{ borderRadius: '999px', padding: '13px 28px' }}
+            >
+              <span>View Full Activities, Chapter Calendar & Partner Perks</span>
+              <ArrowRight size={17} />
+            </button>
+          </div>
+        )}
 
         {/* Event RSVP Modal */}
         {selectedEvent && (

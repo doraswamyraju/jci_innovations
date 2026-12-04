@@ -232,9 +232,7 @@ export default function BusinessShowcaseModal({ business, onClose, onOpenLogConn
           )}
 
           {/* Owner Info & Impact Ticker */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr)',
+          <div className="responsive-split-wide" style={{
             gap: '16px',
             background: '#f8fafc',
             border: '1px solid #e2e8f0',

@@ -179,11 +179,9 @@ export default function CelebrationFlyerModal({
 
         {/* Studio Workspace: Controls on Left, Live Canvas on Right */}
         <div style={{
-          display: 'grid',
-          gridTemplateColumns: '360px 1fr',
           flex: 1,
           overflowY: 'auto'
-        }} className="flyer-studio-grid">
+        }} className="responsive-flyer-grid">
           {/* Left Controls Panel */}
           <div style={{
             background: '#111c30',

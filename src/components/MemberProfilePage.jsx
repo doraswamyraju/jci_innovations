@@ -25,6 +25,7 @@ import { findMatchingBusiness } from '../utils/memberData';
 
 export default function MemberProfilePage({
   member,
+  profileStatus = 'approved',
   onBackToMembers,
   onBackHome,
   onOpenLogConnect
@@ -32,17 +33,23 @@ export default function MemberProfilePage({
   const [copiedUrl, setCopiedUrl] = useState(false);
 
   if (!member) {
+    const isPending = profileStatus === 'pending_hidden';
     return (
-      <div style={{ minHeight: '70vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px 20px', background: '#f8fafc' }}>
-        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '20px', padding: '40px', textAlign: 'center', maxWidth: '460px' }}>
+      <div style={{ minHeight: '75vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '160px 20px 60px', background: '#f8fafc' }}>
+        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '22px', padding: '40px 28px', textAlign: 'center', maxWidth: '480px', boxShadow: '0 10px 30px rgba(15, 23, 42, 0.06)' }}>
+          <div style={{ width: '56px', height: '56px', margin: '0 auto 14px', borderRadius: '50%', background: isPending ? '#fef3c7' : '#e0f2fe', color: isPending ? '#b45309' : '#005696', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <ShieldCheck size={28} />
+          </div>
           <h2 style={{ fontSize: '1.4rem', fontWeight: '800', color: '#0b1f44', marginBottom: '10px' }}>
-            Member Profile Not Found
+            {isPending ? 'Profile Awaiting Chapter Admin Approval' : 'Member Profile Not Found'}
           </h2>
-          <p style={{ color: '#64748b', fontSize: '0.92rem', marginBottom: '24px' }}>
-            The digital card link may have expired or belongs to another chapter roster.
+          <p style={{ color: '#64748b', fontSize: '0.92rem', marginBottom: '24px', lineHeight: '1.6' }}>
+            {isPending
+              ? 'This Jaycee member has signed up and is preparing their digital profile. It will appear live at this Digital Card URL once accepted by the Chapter Admin / President.'
+              : 'The digital card link may have expired or belongs to another chapter roster.'}
           </p>
-          <button onClick={onBackToMembers} className="btn btn-primary">
-            View All Chapter Members
+          <button onClick={onBackToMembers} className="btn btn-primary" style={{ borderRadius: '999px' }}>
+            View Approved Chapter Members
           </button>
         </div>
       </div>
@@ -300,6 +307,27 @@ END:VCARD`;
 
       {/* Main Content Cards Overlapping Hero */}
       <div className="container" style={{ marginTop: '-48px', position: 'relative', zIndex: 5 }}>
+        {profileStatus === 'pending_preview' && (
+          <div style={{
+            background: '#fffbeb',
+            border: '1.5px solid #f59e0b',
+            color: '#92400e',
+            borderRadius: '16px',
+            padding: '14px 20px',
+            marginBottom: '18px',
+            fontSize: '0.86rem',
+            fontWeight: '700',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            boxShadow: '0 8px 20px rgba(245, 158, 11, 0.14)'
+          }}>
+            <ShieldCheck size={18} color="#d97706" style={{ flexShrink: 0 }} />
+            <span>
+              Draft Preview Mode — Your profile is pending Admin/Super Admin approval and is hidden from public visitors until approved.
+            </span>
+          </div>
+        )}
         {/* Contact Quick Actions Ribbon */}
         <div style={{
           background: '#ffffff',

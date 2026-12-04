@@ -108,7 +108,7 @@ export default function JayceeRegistrationModal({ onClose, onSubmitApplication }
                 1. Member & Chapter Details
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
+              <div className="responsive-grid-2">
                 <div>
                   <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
                     Full Name (with Jc. title) *
@@ -140,7 +140,7 @@ export default function JayceeRegistrationModal({ onClose, onSubmitApplication }
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: '14px' }}>
+              <div className="responsive-grid-2">
                 <div>
                   <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
                     Select Your JCI Chapter in Tirupati *
@@ -173,7 +173,7 @@ export default function JayceeRegistrationModal({ onClose, onSubmitApplication }
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
+              <div className="responsive-grid-2">
                 <div>
                   <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
                     Email Address *
@@ -232,7 +232,7 @@ export default function JayceeRegistrationModal({ onClose, onSubmitApplication }
                   flexDirection: 'column',
                   gap: '14px'
                 }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '14px' }}>
+                  <div className="responsive-grid-2">
                     <div>
                       <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
                         Business / Enterprise Name *

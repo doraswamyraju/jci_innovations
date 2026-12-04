@@ -51,6 +51,8 @@ import confetti from 'canvas-confetti';
 import JciLogo from './JciLogo';
 import { loadStoredData, saveStoredData, exportToCSV, formatINR } from '../utils/storage';
 import { DatabaseService } from '../services/databaseService';
+import { getAllMembersRaw } from '../utils/memberData';
+import { generateInviteToken, buildAccountSetupUrl, sendMemberSetupInviteEmail } from '../utils/inviteService';
 
 import { 
   DEMO_USERS, 
@@ -168,21 +170,7 @@ export default function JayceeDashboard({
   const [scheduleList, setScheduleList] = useState(() => loadStoredData('jci_showcase', SHOWCASE_SCHEDULE));
   const [userProducts, setUserProducts] = useState(currentUser.products || []);
   const [usersList, setUsersList] = useState(() => {
-    const raw = loadStoredData('jci_users', null);
-    let list = Array.isArray(raw) && raw.length > 0 ? raw : [...DEMO_USERS];
-
-    // Normalize any google user that was temporarily marked as super_admin so they are primarily members
-    list = list.map(u => {
-      if ((u.id?.startsWith('google-') || u.email?.includes('rajugariventures')) && u.role === 'super_admin') {
-        return {
-          ...u,
-          role: 'member',
-          roleTitle: 'Member - Entrepreneur',
-          designation: 'Active Member / Entrepreneur'
-        };
-      }
-      return u;
-    });
+    let list = getAllMembersRaw();
 
     const sessionUser = authenticatedUser || loadStoredData('jci_auth_user', null);
     if (sessionUser && sessionUser.email) {
@@ -193,14 +181,9 @@ export default function JayceeDashboard({
         ...sessionUser,
         role: existing?.role || sessionUser.role || 'member',
         roleTitle: existing?.roleTitle || sessionUser.roleTitle || 'Member - Entrepreneur',
-        designation: existing?.designation || sessionUser.designation || 'Active Member / Entrepreneur'
+        designation: existing?.designation || sessionUser.designation || 'Active Member / Entrepreneur',
+        approvalStatus: existing?.approvalStatus || sessionUser.approvalStatus || 'APPROVED'
       };
-
-      if ((normalizedSessionUser.id?.startsWith('google-') || normalizedSessionUser.email?.includes('rajugariventures')) && normalizedSessionUser.role === 'super_admin') {
-        normalizedSessionUser.role = 'member';
-        normalizedSessionUser.roleTitle = 'Member - Entrepreneur';
-        normalizedSessionUser.designation = 'Active Member / Entrepreneur';
-      }
 
       const idx = list.findIndex(u => (u.email && u.email.toLowerCase() === emailLower) || u.id === sessionUser.id);
       if (idx >= 0) {
@@ -216,6 +199,8 @@ export default function JayceeDashboard({
 
   // Chapter Roster excludes platform Super Admin from the Admin Panel
   const chapterMembersList = usersList.filter(user => user.role !== 'super_admin');
+  const pendingApprovalMembers = chapterMembersList.filter(user => user.approvalStatus === 'PENDING_APPROVAL');
+  const [inviteBanner, setInviteBanner] = useState(null); // { fullName, email, setupUrl, message, delivered }
 
   // Sync state changes to localStorage
   useEffect(() => { saveStoredData('jci_leads', leadsList); }, [leadsList]);
@@ -239,7 +224,8 @@ export default function JayceeDashboard({
         ...authenticatedUser,
         role: existingInList?.role || authenticatedUser.role || 'member',
         roleTitle: existingInList?.roleTitle || authenticatedUser.roleTitle || 'Member - Entrepreneur',
-        designation: existingInList?.designation || authenticatedUser.designation || 'Active Member / Entrepreneur'
+        designation: existingInList?.designation || authenticatedUser.designation || 'Active Member / Entrepreneur',
+        approvalStatus: existingInList?.approvalStatus || authenticatedUser.approvalStatus || 'APPROVED'
       };
 
       if ((resolvedUser.id?.startsWith('google-') || resolvedUser.email?.includes('rajugariventures')) && resolvedUser.role === 'super_admin') {
@@ -413,9 +399,12 @@ export default function JayceeDashboard({
   };
 
   // User Management Handlers (Admin & Super Admin)
-  const handleCreateUser = (e) => {
+  const handleCreateUser = async (e) => {
     e.preventDefault();
     if (!newUserForm.fullName || !newUserForm.email) return;
+
+    const inviteToken = generateInviteToken();
+    const setupUrl = buildAccountSetupUrl(newUserForm.email, inviteToken);
 
     const createdUser = {
       id: `user-${Date.now()}`,
@@ -446,12 +435,20 @@ export default function JayceeDashboard({
       tenantEnabled: false,
       cardTheme: 'royal-blue',
       status: 'Active',
+      approvalStatus: 'APPROVED',
+      accountStatus: 'INVITED',
+      inviteToken,
+      source: 'Admin Created',
       products: [
         { name: 'Initial Business Consultation', price: 'Complimentary', desc: 'B2B discussion and matchmaking' }
       ]
     };
 
-    setUsersList([createdUser, ...usersList]);
+    const nextUsers = [createdUser, ...usersList];
+    setUsersList(nextUsers);
+    saveStoredData('jci_users', nextUsers);
+    DatabaseService.saveUser(createdUser, usersList);
+
     setShowCreateUserModal(false);
     setNewUserForm({
       fullName: '',
@@ -463,7 +460,102 @@ export default function JayceeDashboard({
       businessName: '',
       businessCategory: 'Technology & Software'
     });
-    showToast(`✓ Added new user: ${createdUser.fullName} (${createdUser.roleTitle})`);
+
+    const inviteRes = await sendMemberSetupInviteEmail({
+      toEmail: createdUser.email,
+      fullName: createdUser.fullName,
+      designation: createdUser.designation,
+      membershipId: createdUser.membershipId,
+      setupUrl,
+      type: 'INVITE'
+    });
+
+    setInviteBanner({
+      fullName: createdUser.fullName,
+      email: createdUser.email,
+      setupUrl: inviteRes.setupUrl,
+      delivered: inviteRes.delivered,
+      message: inviteRes.message
+    });
+    showToast(`✓ Added ${createdUser.fullName} & generated account setup invite!`);
+  };
+
+  const handleSendMemberInvite = async (user, type = 'INVITE') => {
+    const inviteToken = user.inviteToken || generateInviteToken();
+    const setupUrl = buildAccountSetupUrl(user.email, inviteToken);
+
+    const updatedUsers = usersList.map((u) =>
+      u.id === user.id ? { ...u, inviteToken, accountStatus: u.accountStatus === 'ACTIVE' ? 'ACTIVE' : 'INVITED' } : u
+    );
+    setUsersList(updatedUsers);
+    saveStoredData('jci_users', updatedUsers);
+
+    const inviteRes = await sendMemberSetupInviteEmail({
+      toEmail: user.email,
+      fullName: user.fullName,
+      designation: user.designation,
+      membershipId: user.membershipId,
+      setupUrl,
+      type
+    });
+
+    setInviteBanner({
+      fullName: user.fullName,
+      email: user.email,
+      setupUrl: inviteRes.setupUrl,
+      delivered: inviteRes.delivered,
+      message: inviteRes.message
+    });
+    showToast(inviteRes.delivered ? `✉ Setup email sent to ${user.email}` : `✓ Setup link generated for ${user.fullName}`);
+  };
+
+  const handleApprovePendingMember = async (userId) => {
+    const target = usersList.find((u) => u.id === userId);
+    if (!target) return;
+
+    const approvedMember = {
+      ...target,
+      approvalStatus: 'APPROVED',
+      status: 'Active',
+      membershipId: target.membershipId?.includes('PEND')
+        ? `JCI-TI-2026-M${Math.floor(100 + Math.random() * 899)}`
+        : target.membershipId
+    };
+
+    const nextUsers = usersList.map((u) => (u.id === userId ? approvedMember : u));
+    setUsersList(nextUsers);
+    saveStoredData('jci_users', nextUsers);
+    DatabaseService.updateUser(approvedMember, usersList);
+
+    if (currentUser.id === userId || (currentUser.email && approvedMember.email?.toLowerCase() === currentUser.email.toLowerCase())) {
+      setCurrentUser(approvedMember);
+      saveStoredData('jci_auth_user', approvedMember);
+    }
+
+    confetti({ particleCount: 55, spread: 60, origin: { y: 0.6 } });
+    showToast(`✓ Approved! ${approvedMember.fullName} is now LIVE on Our Members & Digital Card URL.`);
+
+    if (approvedMember.email) {
+      const profileLink = `${window.location.origin}/#profile/${encodeURIComponent(approvedMember.id)}`;
+      await sendMemberSetupInviteEmail({
+        toEmail: approvedMember.email,
+        fullName: approvedMember.fullName,
+        designation: approvedMember.designation,
+        membershipId: approvedMember.membershipId,
+        setupUrl: profileLink,
+        type: 'APPROVED'
+      });
+    }
+  };
+
+  const handleRejectPendingMember = (userId) => {
+    if (window.confirm('Decline and remove this pending signup request?')) {
+      const nextUsers = usersList.filter((u) => u.id !== userId);
+      setUsersList(nextUsers);
+      saveStoredData('jci_users', nextUsers);
+      DatabaseService.deleteUser(userId, usersList);
+      showToast('Pending member request removed.');
+    }
   };
 
   const handleUpdateUserRole = (userId, newRole, newDesignation) => {
@@ -1395,7 +1487,7 @@ END:VCARD`;
         overflow: 'hidden'
       }}>
         {/* Topbar */}
-        <header style={{
+        <header className="dashboard-topbar" style={{
           height: '68px',
           background: '#ffffff',
           borderBottom: '1px solid #e2e8f0',
@@ -1536,6 +1628,7 @@ END:VCARD`;
                   top: '46px',
                   right: 0,
                   width: '340px',
+                  maxWidth: 'calc(100vw - 24px)',
                   background: '#ffffff',
                   border: '1px solid #e2e8f0',
                   borderRadius: '14px',
@@ -1682,6 +1775,7 @@ END:VCARD`;
                   top: '46px',
                   right: 0,
                   width: '280px',
+                  maxWidth: 'calc(100vw - 24px)',
                   background: '#ffffff',
                   border: '1px solid #e2e8f0',
                   borderRadius: '14px',
@@ -1875,7 +1969,46 @@ END:VCARD`;
           padding: '24px',
           overflowY: 'auto',
           background: '#f8fafc'
-        }}>
+        }} className="dashboard-main">
+          {currentUser.approvalStatus === 'PENDING_APPROVAL' && (
+            <div style={{
+              background: 'linear-gradient(90deg, #fffbeb 0%, #fef3c7 100%)',
+              border: '1.5px solid #f59e0b',
+              borderRadius: '14px',
+              padding: '14px 18px',
+              marginBottom: '18px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '12px'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#92400e', fontSize: '0.84rem', fontWeight: '600' }}>
+                <Clock size={18} color="#d97706" style={{ flexShrink: 0 }} />
+                <span>
+                  <strong>Pending Admin Acceptance:</strong> You can update your Business Catalog, Digital Visiting Card, and Profile right now. Your profile will appear live on <strong>Our Members</strong> & your public Digital Card URL once approved by the Chapter Admin.
+                </span>
+              </div>
+              <button
+                onClick={() => {
+                  window.location.hash = `#profile/${currentUser.id}`;
+                  if (onExitToWebsite) onExitToWebsite();
+                }}
+                style={{
+                  background: '#ffffff',
+                  border: '1px solid #f59e0b',
+                  color: '#b45309',
+                  padding: '6px 12px',
+                  borderRadius: '8px',
+                  fontSize: '0.76rem',
+                  fontWeight: '700',
+                  cursor: 'pointer'
+                }}
+              >
+                Preview Draft Profile
+              </button>
+            </div>
+          )}
           
           {/* ===================================================================
               VIEW 1: LEADS & REFERRALS CRM
@@ -3718,6 +3851,126 @@ END:VCARD`;
                 </div>
               </div>
 
+              {/* Invite / Setup Email Status Banner */}
+              {inviteBanner && (
+                <div style={{
+                  background: inviteBanner.delivered ? '#ecfdf5' : '#eff6ff',
+                  border: `1.5px solid ${inviteBanner.delivered ? '#10b981' : '#38bdf8'}`,
+                  borderRadius: '14px',
+                  padding: '16px 20px',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '12px'
+                }}>
+                  <div style={{ flex: 1, minWidth: '240px' }}>
+                    <div style={{ fontSize: '0.8rem', fontWeight: '800', color: inviteBanner.delivered ? '#065f46' : '#0369a1', marginBottom: '4px' }}>
+                      {inviteBanner.delivered ? '✉ Setup Email Dispatched via VPS SMTP' : '🔗 Account Setup Link Ready to Share'}
+                    </div>
+                    <div style={{ fontSize: '0.8rem', color: '#334155' }}>
+                      For <strong>{inviteBanner.fullName}</strong> ({inviteBanner.email}) — {inviteBanner.message}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(inviteBanner.setupUrl);
+                        showToast('✓ Account setup link copied to clipboard!');
+                      }}
+                      style={{ background: '#005696', color: '#ffffff', border: 'none', padding: '8px 12px', borderRadius: '8px', fontSize: '0.76rem', fontWeight: '700', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px' }}
+                    >
+                      <Copy size={13} />
+                      <span>Copy Setup URL</span>
+                    </button>
+                    <a
+                      href={`https://wa.me/?text=${encodeURIComponent(`Welcome to JCI Tirupati Innovations (Zone XXVI (26))! Please setup your member account password & live digital card here: ${inviteBanner.setupUrl}`)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{ background: '#16a34a', color: '#ffffff', textDecoration: 'none', padding: '8px 12px', borderRadius: '8px', fontSize: '0.76rem', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '5px' }}
+                    >
+                      <MessageCircle size={13} />
+                      <span>Send via WhatsApp</span>
+                    </a>
+                    <button
+                      onClick={() => setInviteBanner(null)}
+                      style={{ background: 'transparent', border: 'none', color: '#64748b', cursor: 'pointer', padding: '4px' }}
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Pending Self-Signup Acceptance Queue */}
+              {pendingApprovalMembers.length > 0 && (
+                <div style={{
+                  background: '#fffbeb',
+                  border: '1.5px solid #f59e0b',
+                  borderRadius: '16px',
+                  padding: '20px',
+                  boxShadow: '0 4px 14px rgba(245, 158, 11, 0.1)'
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '8px' }}>
+                    <div>
+                      <div style={{ fontSize: '0.72rem', fontWeight: '800', color: '#b45309', textTransform: 'uppercase' }}>
+                        ACTION REQUIRED • SELF-SIGNUP ACCEPTANCE QUEUE
+                      </div>
+                      <h3 style={{ fontSize: '1.08rem', fontWeight: '800', color: '#0f172a', margin: 0 }}>
+                        {pendingApprovalMembers.length} Member(s) Awaiting Admin Acceptance to Go Live
+                      </h3>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    {pendingApprovalMembers.map((pUser) => (
+                      <div
+                        key={pUser.id}
+                        style={{
+                          background: '#ffffff',
+                          border: '1px solid #fde68a',
+                          borderRadius: '12px',
+                          padding: '12px 16px',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          flexWrap: 'wrap',
+                          gap: '12px'
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                          <img src={pUser.avatar} alt={pUser.fullName} style={{ width: '40px', height: '40px', borderRadius: '50%', objectFit: 'cover' }} />
+                          <div>
+                            <div style={{ fontWeight: '800', fontSize: '0.88rem', color: '#0f172a' }}>
+                              {pUser.fullName} <span style={{ fontSize: '0.7rem', color: '#b45309', fontWeight: '700' }}>({pUser.source || 'Self-Signup'})</span>
+                            </div>
+                            <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                              {pUser.email} • {pUser.businessName} ({pUser.businessCategory})
+                            </div>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                          <button
+                            onClick={() => handleApprovePendingMember(pUser.id)}
+                            style={{ background: '#10b981', color: '#ffffff', border: 'none', padding: '7px 14px', borderRadius: '8px', fontSize: '0.76rem', fontWeight: '700', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px' }}
+                          >
+                            <Check size={14} />
+                            <span>Approve & Go Live</span>
+                          </button>
+                          <button
+                            onClick={() => handleRejectPendingMember(pUser.id)}
+                            style={{ background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca', padding: '7px 12px', borderRadius: '8px', fontSize: '0.76rem', fontWeight: '700', cursor: 'pointer' }}
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Executive KPI Stat Cards for Users */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
                 <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '16px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
@@ -3965,6 +4218,27 @@ END:VCARD`;
                                     <option value="officer">Chapter Officer</option>
                                     <option value="president">President (Admin)</option>
                                   </select>
+
+                                  <button
+                                    onClick={() => handleSendMemberInvite(user, 'INVITE')}
+                                    style={{
+                                      background: '#fef3c7',
+                                      color: '#92400e',
+                                      border: '1px solid #fcd34d',
+                                      padding: '4px 8px',
+                                      borderRadius: '6px',
+                                      fontSize: '0.72rem',
+                                      fontWeight: '700',
+                                      cursor: 'pointer',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: '3px'
+                                    }}
+                                    title="Send / Resend Account Setup Email"
+                                  >
+                                    <Mail size={12} />
+                                    <span>Invite</span>
+                                  </button>
 
                                   <button
                                     onClick={() => {
@@ -5089,6 +5363,14 @@ END:VCARD`;
           }
           .vcard-layout-grid, .flyer-layout-grid {
             grid-template-columns: 1fr !important;
+          }
+          .dashboard-main {
+            padding: 14px !important;
+          }
+        }
+        @media (max-width: 768px) {
+          .dashboard-topbar {
+            padding: 0 12px !important;
           }
         }
       `}</style>

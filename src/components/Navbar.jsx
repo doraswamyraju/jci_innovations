@@ -18,16 +18,17 @@ import {
 import JciLogo from './JciLogo';
 
 const NAV_ITEMS = [
-  { id: 'about-us', label: 'About Us', href: '#about-us', icon: Info, isPage: false },
-  { id: 'our-members', label: 'Our Members', href: '#members', icon: Users, isPage: true },
-  { id: 'business-network', label: 'Business Network', href: '#business-network', icon: Briefcase, isPage: false },
-  { id: 'activities', label: 'Activities', href: '#activities', icon: Calendar, isPage: false },
-  { id: 'contact', label: 'Contact', href: '#contact', icon: Mail, isPage: false }
+  { id: 'about-us', label: 'About Us', href: '#about-us', route: 'about-us', icon: Info },
+  { id: 'our-members', label: 'Our Members', href: '#members', route: 'members', icon: Users },
+  { id: 'business-network', label: 'Business Network', href: '#business-network', route: 'business-network', icon: Briefcase },
+  { id: 'activities', label: 'Activities', href: '#activities', route: 'activities', icon: Calendar },
+  { id: 'contact', label: 'Contact', href: '#contact', route: 'contact', icon: Mail }
 ];
 
 export default function Navbar({
   currentUser,
   currentRoute,
+  onNavigatePage,
   onNavigateHomeSection,
   onNavigateMembers,
   onOpenAuth,
@@ -42,43 +43,38 @@ export default function Navbar({
   useEffect(() => {
     if (currentRoute === 'members' || currentRoute === 'profile') {
       setActiveLink('our-members');
+    } else if (currentRoute === 'about-us') {
+      setActiveLink('about-us');
+    } else if (currentRoute === 'business-network') {
+      setActiveLink('business-network');
+    } else if (currentRoute === 'activities') {
+      setActiveLink('activities');
+    } else if (currentRoute === 'contact') {
+      setActiveLink('contact');
+    } else {
+      setActiveLink('');
     }
   }, [currentRoute]);
 
   useEffect(() => {
     const handleScroll = () => {
       setScrolled(window.scrollY > 24);
-
-      if (currentRoute !== 'home') return;
-
-      let bestId = 'about-us';
-      let bestTop = -Infinity;
-      for (const item of NAV_ITEMS) {
-        if (item.isPage) continue;
-        const el = document.getElementById(item.id);
-        if (el) {
-          const rectTop = el.getBoundingClientRect().top;
-          if (rectTop <= 220 && rectTop > bestTop) {
-            bestTop = rectTop;
-            bestId = item.id;
-          }
-        }
-      }
-      setActiveLink(bestId);
     };
 
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
-  }, [currentRoute]);
+  }, []);
 
   const handleNavClick = (e, item) => {
     e.preventDefault();
     setMobileMenuOpen(false);
     setActiveLink(item.id);
 
-    if (item.isPage) {
+    if (onNavigatePage) {
+      onNavigatePage(item.route);
+    } else if (item.route === 'members' && onNavigateMembers) {
       onNavigateMembers();
-    } else {
+    } else if (onNavigateHomeSection) {
       onNavigateHomeSection(item.id);
     }
   };

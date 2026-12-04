@@ -89,6 +89,7 @@ export default function Hero({
 
   return (
     <section
+      className="hero-section-wrapper"
       style={{
         position: 'relative',
         backgroundColor: '#06122c',
@@ -730,6 +731,9 @@ export default function Hero({
           }
         }
         @media (max-width: 560px) {
+          .hero-section-wrapper {
+            padding-top: 126px !important;
+          }
           .hero-pillars-strip {
             grid-template-columns: repeat(2, minmax(0, 1fr));
           }

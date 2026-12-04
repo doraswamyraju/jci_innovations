@@ -18,8 +18,9 @@ import {
 import JciLogo from './JciLogo';
 import { DEMO_USERS } from '../data/mockData';
 import { signInWithGoogle } from '../config/firebase';
-import { loadStoredData, saveStoredData } from '../utils/storage';
+import { saveStoredData } from '../utils/storage';
 import { DatabaseService } from '../services/databaseService';
+import { findMemberByEmail, getAllMembersRaw, upsertStoredMember } from '../utils/memberData';
 
 export default function AuthModal({ onClose, onLoginSuccess }) {
   const [authMode, setAuthMode] = useState('login'); // 'login' | 'signup'
@@ -41,20 +42,25 @@ export default function AuthModal({ onClose, onLoginSuccess }) {
     businessCategory: 'Technology & Software'
   });
 
-  // Handle standard Email & Password Login
+  // Handle standard Email & Password Login against live Admin-managed directory
   const handleLoginSubmit = (e) => {
     e.preventDefault();
     setErrorMsg('');
 
     const trimmedEmail = email.trim().toLowerCase();
-    const foundUser = DEMO_USERS.find(
-      u => u.email.toLowerCase() === trimmedEmail && u.password === password
+    const liveUsers = getAllMembersRaw();
+    const foundUser = liveUsers.find(
+      u => u.email?.toLowerCase() === trimmedEmail && u.password === password
     );
 
     if (foundUser) {
+      if (foundUser.status === 'Suspended') {
+        setErrorMsg('This chapter account has been suspended. Please contact the Chapter President.');
+        return;
+      }
       onLoginSuccess(foundUser);
     } else {
-      setErrorMsg('Invalid email or password. Please check credentials or use the quick test buttons below.');
+      setErrorMsg('Invalid email or password. If you received an Admin invite email, please complete your account setup link first.');
     }
   };
 
@@ -68,7 +74,7 @@ export default function AuthModal({ onClose, onLoginSuccess }) {
     }, 200);
   };
 
-  // Google OAuth 2.0 Handler with Firebase
+  // Google OAuth 2.0 Handler with Approval-Gated Membership Check
   const handleGoogleOAuth = async () => {
     setIsGoogleLoading(true);
     setErrorMsg('');
@@ -77,42 +83,31 @@ export default function AuthModal({ onClose, onLoginSuccess }) {
       const response = await signInWithGoogle();
       setIsGoogleLoading(false);
       const googleUser = response.user;
+      const existingMatch = findMemberByEmail(googleUser.email);
 
-      // Automatically register and persist into Chapter Database & Members Directory as a Member
-      const existingUsers = loadStoredData('jci_users', DEMO_USERS);
-      const emailLower = googleUser.email?.toLowerCase();
-      const existingMatch = existingUsers.find(u => 
-        (emailLower && u.email?.toLowerCase() === emailLower) || u.id === googleUser.id
-      );
-
-      // Default role is member. If admin previously allotted an officer position, preserve it!
-      const userToSave = existingMatch ? {
-        ...googleUser,
-        role: existingMatch.role || 'member',
-        roleTitle: existingMatch.roleTitle || 'Member - Entrepreneur',
-        designation: existingMatch.designation || 'Active Member / Entrepreneur',
-        membershipId: existingMatch.membershipId || googleUser.membershipId
-      } : {
-        ...googleUser,
-        role: 'member',
-        roleTitle: 'Member - Entrepreneur',
-        designation: 'Active Member / Entrepreneur'
-      };
-
-      let updatedUsers;
+      let userToSave;
       if (existingMatch) {
-        updatedUsers = existingUsers.map(u => 
-          ((emailLower && u.email?.toLowerCase() === emailLower) || u.id === googleUser.id)
-            ? { ...u, ...userToSave }
-            : u
-        );
+        userToSave = {
+          ...existingMatch,
+          avatar: googleUser.avatar || existingMatch.avatar,
+          accountStatus: 'ACTIVE',
+          approvalStatus: existingMatch.approvalStatus || 'APPROVED'
+        };
       } else {
-        updatedUsers = [userToSave, ...existingUsers];
+        userToSave = {
+          ...googleUser,
+          role: 'member',
+          roleTitle: 'Member - Entrepreneur',
+          designation: 'Active Member / Entrepreneur',
+          approvalStatus: 'PENDING_APPROVAL',
+          accountStatus: 'ACTIVE',
+          source: 'Google Self-Signup'
+        };
       }
 
-      saveStoredData('jci_users', updatedUsers);
+      const updatedUsers = upsertStoredMember(userToSave);
       saveStoredData('jci_auth_user', userToSave);
-      DatabaseService.saveUser(userToSave, existingUsers);
+      DatabaseService.saveUser(userToSave, updatedUsers);
 
       onLoginSuccess(userToSave);
     } catch (err) {
@@ -128,7 +123,7 @@ export default function AuthModal({ onClose, onLoginSuccess }) {
     }
   };
 
-  // Handle Signup
+  // Handle Self-Signup (Pending Admin Acceptance unless pre-registered by Admin)
   const handleSignupSubmit = (e) => {
     e.preventDefault();
     if (!signupForm.fullName || !signupForm.email || !signupForm.password) {
@@ -136,42 +131,54 @@ export default function AuthModal({ onClose, onLoginSuccess }) {
       return;
     }
 
-    const newUser = {
-      id: `user-${Date.now()}`,
-      role: signupForm.role,
-      roleTitle: signupForm.role === 'officer' ? 'Chapter Officer' : 'Member - Entrepreneur',
-      fullName: `Jc. ${signupForm.fullName}`,
-      membershipId: `JCI-TI-NEW-${Math.floor(1000 + Math.random() * 9000)}`,
-      designation: signupForm.role === 'officer' ? 'Director (Portfolio)' : 'Active Member / Entrepreneur',
-      chapter: signupForm.chapter,
-      phone: signupForm.phone || '+91 98490 00000',
-      email: signupForm.email,
-      password: signupForm.password,
-      whatsapp: signupForm.phone?.replace(/[^0-9]/g, '') || '919849000000',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
-      bloodGroup: 'O+ve',
-      birthday: '01 January',
-      anniversary: '01 January',
-      businessName: signupForm.businessName || 'My Enterprise',
-      businessCategory: signupForm.businessCategory,
-      businessTagline: 'Professional Products & Services in Tirupati',
-      businessAddress: 'Tirupati, AP, India',
-      website: 'https://jcitirupati.org',
-      memberDiscount: 'Special 10% Discount for Jaycee Members',
-      tenantEnabled: false,
-      cardTheme: 'royal-blue',
-      products: [
-        { name: 'Initial Business Consultation', price: 'Complimentary', desc: 'B2B assessment for fellow Jaycees' }
-      ]
-    };
+    const existingMatch = findMemberByEmail(signupForm.email);
+    const userToSave = existingMatch
+      ? {
+          ...existingMatch,
+          fullName: signupForm.fullName.startsWith('Jc. ') ? signupForm.fullName : `Jc. ${signupForm.fullName}`,
+          phone: signupForm.phone || existingMatch.phone,
+          password: signupForm.password,
+          businessName: signupForm.businessName || existingMatch.businessName,
+          businessCategory: signupForm.businessCategory || existingMatch.businessCategory,
+          accountStatus: 'ACTIVE'
+        }
+      : {
+          id: `user-${Date.now()}`,
+          role: 'member',
+          roleTitle: 'Member - Entrepreneur',
+          fullName: signupForm.fullName.startsWith('Jc. ') ? signupForm.fullName : `Jc. ${signupForm.fullName}`,
+          membershipId: `JCI-TI-PEND-${Math.floor(1000 + Math.random() * 9000)}`,
+          designation: 'Active Member / Entrepreneur',
+          chapter: signupForm.chapter,
+          phone: signupForm.phone || '+91 98490 00000',
+          email: signupForm.email,
+          password: signupForm.password,
+          whatsapp: signupForm.phone?.replace(/[^0-9]/g, '') || '919849000000',
+          avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
+          bloodGroup: 'O+ve',
+          birthday: '01 January',
+          anniversary: '01 January',
+          businessName: signupForm.businessName || 'My Enterprise',
+          businessCategory: signupForm.businessCategory,
+          businessTagline: 'Professional Products & Services in Tirupati',
+          businessAddress: 'Tirupati, AP, India',
+          website: 'https://jcitirupati.org',
+          memberDiscount: 'Special 10% Discount for Jaycee Members',
+          tenantEnabled: false,
+          cardTheme: 'royal-blue',
+          approvalStatus: 'PENDING_APPROVAL',
+          accountStatus: 'ACTIVE',
+          source: 'Self-Signup',
+          products: [
+            { name: 'Initial Business Consultation', price: 'Complimentary', desc: 'B2B assessment for fellow Jaycees' }
+          ]
+        };
 
-    const existingUsers = loadStoredData('jci_users', DEMO_USERS);
-    const updatedUsers = [newUser, ...existingUsers.filter(u => u.email?.toLowerCase() !== newUser.email.toLowerCase())];
-    saveStoredData('jci_users', updatedUsers);
-    saveStoredData('jci_auth_user', newUser);
-    DatabaseService.saveUser(newUser, existingUsers);
+    const updatedUsers = upsertStoredMember(userToSave);
+    saveStoredData('jci_auth_user', userToSave);
+    DatabaseService.saveUser(userToSave, updatedUsers);
 
-    onLoginSuccess(newUser);
+    onLoginSuccess(userToSave);
   };
 
   return (

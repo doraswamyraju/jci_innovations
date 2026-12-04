@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { BUSINESSES, BUSINESS_CATEGORIES, TIRUPATI_CHAPTERS } from '../data/mockData';
 
-export default function BusinessDirectory({ onSelectBusiness, onOpenRegister }) {
+export default function BusinessDirectory({ onSelectBusiness, onOpenRegister, onOpenBusinessNetworkPage, hidePageCta = false }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedChapter, setSelectedChapter] = useState('All');
@@ -64,12 +64,7 @@ export default function BusinessDirectory({ onSelectBusiness, onOpenRegister }) 
           border: '1px solid #e2e8f0'
         }}>
           {/* Top Row: Search Input & Chapter Selector */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'minmax(0, 1.8fr) minmax(0, 1fr)',
-            gap: '16px',
-            marginBottom: '20px'
-          }}>
+          <div className="responsive-split-search" style={{ marginBottom: '20px' }}>
             {/* Search Input */}
             <div style={{
               display: 'flex',
@@ -377,6 +372,19 @@ export default function BusinessDirectory({ onSelectBusiness, onOpenRegister }) 
               className="btn btn-outline btn-sm"
             >
               Reset Filters
+            </button>
+          </div>
+        )}
+
+        {!hidePageCta && onOpenBusinessNetworkPage && (
+          <div style={{ textAlign: 'center', marginTop: '36px' }}>
+            <button
+              onClick={onOpenBusinessNetworkPage}
+              className="btn btn-primary"
+              style={{ borderRadius: '999px', padding: '13px 28px' }}
+            >
+              <span>Explore Full Business Network, Trade Feed & Perks</span>
+              <ArrowUpRight size={17} />
             </button>
           </div>
         )}

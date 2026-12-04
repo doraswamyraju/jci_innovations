@@ -1,0 +1,272 @@
+import React, { useState } from 'react';
+import {
+  ShieldCheck,
+  Lock,
+  Eye,
+  EyeOff,
+  CheckCircle2,
+  AlertCircle,
+  ArrowRight,
+  Building2,
+  User,
+  Phone,
+  ArrowLeft
+} from 'lucide-react';
+import { findMemberByEmail, upsertStoredMember } from '../utils/memberData';
+import { DatabaseService } from '../services/databaseService';
+
+export default function AccountSetupPage({ email, token, onSetupComplete, onBackHome }) {
+  const invitedUser = findMemberByEmail(email);
+
+  const [form, setForm] = useState({
+    fullName: invitedUser?.fullName || '',
+    phone: invitedUser?.phone || '',
+    businessName: invitedUser?.businessName || '',
+    businessCategory: invitedUser?.businessCategory || 'Technology & Software',
+    password: '',
+    confirmPassword: ''
+  });
+  const [showPass, setShowPass] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const tokenMatches =
+    invitedUser &&
+    (!invitedUser.inviteToken || !token || invitedUser.inviteToken === token);
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+
+    if (!form.password || form.password.length < 6) {
+      setErrorMsg('Please set a password with at least 6 characters.');
+      return;
+    }
+    if (form.password !== form.confirmPassword) {
+      setErrorMsg('Passwords do not match. Please re-enter carefully.');
+      return;
+    }
+
+    const updatedUser = {
+      ...invitedUser,
+      fullName: form.fullName.trim() || invitedUser.fullName,
+      phone: form.phone.trim() || invitedUser.phone,
+      whatsapp: (form.phone || invitedUser.phone || '').replace(/[^0-9]/g, ''),
+      businessName: form.businessName.trim() || invitedUser.businessName,
+      businessCategory: form.businessCategory,
+      password: form.password,
+      accountStatus: 'ACTIVE',
+      inviteAcceptedAt: new Date().toISOString()
+    };
+
+    const nextList = upsertStoredMember(updatedUser);
+    DatabaseService.saveUser(updatedUser, nextList);
+    onSetupComplete(updatedUser);
+  };
+
+  return (
+    <div style={{ minHeight: '100vh', background: '#f8fafc' }}>
+      <section
+        style={{
+          background: 'radial-gradient(ellipse at top, #0f2b5c 0%, #08162f 60%, #040a17 100%)',
+          color: '#ffffff',
+          padding: '150px 0 80px'
+        }}
+      >
+        <div className="container" style={{ maxWidth: '620px' }}>
+          <button
+            onClick={onBackHome}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              background: 'rgba(255, 255, 255, 0.1)',
+              border: '1px solid rgba(255, 255, 255, 0.2)',
+              color: '#e0f2fe',
+              padding: '7px 14px',
+              borderRadius: '999px',
+              fontSize: '0.8rem',
+              fontWeight: '700',
+              marginBottom: '20px',
+              cursor: 'pointer'
+            }}
+          >
+            <ArrowLeft size={14} />
+            <span>Back to Home</span>
+          </button>
+
+          <div
+            style={{
+              background: '#ffffff',
+              color: '#0f172a',
+              borderRadius: '24px',
+              padding: '32px',
+              boxShadow: '0 24px 60px rgba(4, 10, 23, 0.45)',
+              border: '1px solid #e2e8f0'
+            }}
+          >
+            {!invitedUser || !tokenMatches ? (
+              <div style={{ textAlign: 'center', padding: '16px 0' }}>
+                <AlertCircle size={40} color="#dc2626" style={{ marginBottom: '12px' }} />
+                <h2 style={{ fontSize: '1.35rem', fontWeight: '800', color: '#0b1f44', marginBottom: '8px' }}>
+                  Invalid or Expired Account Setup Link
+                </h2>
+                <p style={{ fontSize: '0.9rem', color: '#64748b', lineHeight: '1.6', marginBottom: '20px' }}>
+                  We could not verify an active invite for <strong>{email || 'this email'}</strong>. Please ask your Chapter Admin / President to resend your setup email from Officers & Members.
+                </p>
+                <button onClick={onBackHome} className="btn btn-primary">
+                  Return to Homepage
+                </button>
+              </div>
+            ) : (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
+                  <span
+                    style={{
+                      background: '#dcfce7',
+                      color: '#065f46',
+                      padding: '4px 12px',
+                      borderRadius: '999px',
+                      fontSize: '0.72rem',
+                      fontWeight: '800',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px'
+                    }}
+                  >
+                    <ShieldCheck size={14} />
+                    PRE-APPROVED CHAPTER INVITE • ZONE XXVI (26)
+                  </span>
+                </div>
+
+                <h1 style={{ fontSize: '1.65rem', fontWeight: '900', color: '#0b1f44', marginBottom: '6px' }}>
+                  Setup Your Jaycee Account
+                </h1>
+                <p style={{ fontSize: '0.88rem', color: '#64748b', marginBottom: '22px' }}>
+                  Inducted as <strong>{invitedUser.designation}</strong> ({invitedUser.membershipId}). Confirm your profile and create a password to activate your Member Portal & Digital Card.
+                </p>
+
+                {errorMsg && (
+                  <div
+                    style={{
+                      background: '#fef2f2',
+                      border: '1px solid #fecaca',
+                      color: '#b91c1c',
+                      padding: '10px 14px',
+                      borderRadius: '10px',
+                      fontSize: '0.82rem',
+                      fontWeight: '600',
+                      marginBottom: '16px'
+                    }}
+                  >
+                    {errorMsg}
+                  </div>
+                )}
+
+                <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  <div className="responsive-grid-2">
+                    <div>
+                      <label style={{ fontSize: '0.76rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>
+                        Full Name
+                      </label>
+                      <div style={{ display: 'flex', alignItems: 'center', background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '10px', padding: '0 10px' }}>
+                        <User size={15} color="#64748b" />
+                        <input
+                          type="text"
+                          required
+                          value={form.fullName}
+                          onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+                          style={{ width: '100%', padding: '10px 8px', border: 'none', background: 'transparent', outline: 'none', fontSize: '0.88rem' }}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label style={{ fontSize: '0.76rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>
+                        Phone / WhatsApp
+                      </label>
+                      <div style={{ display: 'flex', alignItems: 'center', background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '10px', padding: '0 10px' }}>
+                        <Phone size={15} color="#64748b" />
+                        <input
+                          type="text"
+                          required
+                          value={form.phone}
+                          onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                          style={{ width: '100%', padding: '10px 8px', border: 'none', background: 'transparent', outline: 'none', fontSize: '0.88rem' }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label style={{ fontSize: '0.76rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>
+                      Enterprise / Business Name
+                    </label>
+                    <div style={{ display: 'flex', alignItems: 'center', background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '10px', padding: '0 10px' }}>
+                      <Building2 size={15} color="#64748b" />
+                      <input
+                        type="text"
+                        required
+                        value={form.businessName}
+                        onChange={(e) => setForm({ ...form, businessName: e.target.value })}
+                        style={{ width: '100%', padding: '10px 8px', border: 'none', background: 'transparent', outline: 'none', fontSize: '0.88rem' }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="responsive-grid-2">
+                    <div>
+                      <label style={{ fontSize: '0.76rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>
+                        Create Password
+                      </label>
+                      <div style={{ display: 'flex', alignItems: 'center', background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '10px', padding: '0 10px' }}>
+                        <Lock size={15} color="#64748b" />
+                        <input
+                          type={showPass ? 'text' : 'password'}
+                          required
+                          placeholder="Min 6 characters"
+                          value={form.password}
+                          onChange={(e) => setForm({ ...form, password: e.target.value })}
+                          style={{ width: '100%', padding: '10px 8px', border: 'none', background: 'transparent', outline: 'none', fontSize: '0.88rem' }}
+                        />
+                        <button type="button" onClick={() => setShowPass(!showPass)} style={{ color: '#64748b' }}>
+                          {showPass ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label style={{ fontSize: '0.76rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>
+                        Confirm Password
+                      </label>
+                      <div style={{ display: 'flex', alignItems: 'center', background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '10px', padding: '0 10px' }}>
+                        <Lock size={15} color="#64748b" />
+                        <input
+                          type={showPass ? 'text' : 'password'}
+                          required
+                          placeholder="Re-enter password"
+                          value={form.confirmPassword}
+                          onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
+                          style={{ width: '100%', padding: '10px 8px', border: 'none', background: 'transparent', outline: 'none', fontSize: '0.88rem' }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="btn btn-gold"
+                    style={{ width: '100%', borderRadius: '12px', padding: '13px', marginTop: '6px' }}
+                  >
+                    <CheckCircle2 size={17} />
+                    <span>Activate Account & Enter Member Portal</span>
+                    <ArrowRight size={16} />
+                  </button>
+                </form>
+              </>
+            )}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

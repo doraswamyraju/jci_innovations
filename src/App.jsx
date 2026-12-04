@@ -10,6 +10,11 @@ import PartnerBenefits from './components/PartnerBenefits';
 import Footer from './components/Footer';
 import MembersDirectoryPage from './components/MembersDirectoryPage';
 import MemberProfilePage from './components/MemberProfilePage';
+import AboutUsPage from './components/AboutUsPage';
+import BusinessNetworkPage from './components/BusinessNetworkPage';
+import ActivitiesPage from './components/ActivitiesPage';
+import ContactPage from './components/ContactPage';
+import AccountSetupPage from './components/AccountSetupPage';
 
 import BusinessShowcaseModal from './components/BusinessShowcaseModal';
 import JayceeRegistrationModal from './components/JayceeRegistrationModal';
@@ -21,19 +26,45 @@ import AuthModal from './components/AuthModal';
 
 import { PENDING_JAYCEE_APPLICATIONS, RECENT_CONNECT_FEED, BUSINESSES } from './data/mockData';
 import { loadStoredData, saveStoredData } from './utils/storage';
-import { findMemberById } from './utils/memberData';
+import { resolveProfileForViewer, upsertStoredMember, findMemberByEmail } from './utils/memberData';
+import { DatabaseService } from './services/databaseService';
 
 function parseHashRoute() {
-  if (typeof window === 'undefined') return { view: 'home', profileId: null };
-  const hash = window.location.hash || '';
-  if (hash === '#members' || hash === '#/members') {
-    return { view: 'members', profileId: null };
+  if (typeof window === 'undefined') return { view: 'home', profileId: null, query: {} };
+  const rawHash = window.location.hash || '';
+  const [hashPath, queryString] = rawHash.split('?');
+  const params = new URLSearchParams(queryString || '');
+
+  if (hashPath === '#members' || hashPath === '#/members') {
+    return { view: 'members', profileId: null, query: {} };
   }
-  if (hash.startsWith('#profile/')) {
-    const id = decodeURIComponent(hash.replace('#profile/', '').split('?')[0]);
-    return { view: 'profile', profileId: id };
+  if (hashPath === '#about-us' || hashPath === '#/about-us') {
+    return { view: 'about-us', profileId: null, query: {} };
   }
-  return { view: 'home', profileId: null };
+  if (hashPath === '#business-network' || hashPath === '#/business-network') {
+    return { view: 'business-network', profileId: null, query: {} };
+  }
+  if (hashPath === '#activities' || hashPath === '#/activities') {
+    return { view: 'activities', profileId: null, query: {} };
+  }
+  if (hashPath === '#contact' || hashPath === '#/contact') {
+    return { view: 'contact', profileId: null, query: {} };
+  }
+  if (hashPath === '#setup-account' || hashPath === '#/setup-account') {
+    return {
+      view: 'setup-account',
+      profileId: null,
+      query: {
+        email: params.get('email') || '',
+        token: params.get('token') || ''
+      }
+    };
+  }
+  if (hashPath.startsWith('#profile/')) {
+    const id = decodeURIComponent(hashPath.replace('#profile/', ''));
+    return { view: 'profile', profileId: id, query: {} };
+  }
+  return { view: 'home', profileId: null, query: {} };
 }
 
 export default function App() {
@@ -46,28 +77,11 @@ export default function App() {
   const [isLogConnectOpen, setIsLogConnectOpen] = useState(false);
   const [logConnectTargetBiz, setLogConnectTargetBiz] = useState(null);
 
-  // Sync URL hash routing (#members and #profile/<id> for Digital Card links)
-  useEffect(() => {
-    const handleHashChange = () => {
-      const next = parseHashRoute();
-      setRouteState(next);
-      if (next.view === 'members' || next.view === 'profile') {
-        setIsJayceePortalOpen(false);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      }
-    };
-
-    window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
-  }, []);
-
-  // Authentication State with Persistence
   const [authenticatedUser, setAuthenticatedUser] = useState(() => {
     return loadStoredData('jci_auth_user', null);
   });
   const [isAuthOpen, setIsAuthOpen] = useState(false);
 
-  // Dynamic state with local storage persistence
   const [applications, setApplications] = useState(() => loadStoredData('jci_applications', PENDING_JAYCEE_APPLICATIONS));
   const [connectFeed, setConnectFeed] = useState(() => loadStoredData('jci_connect_feed', RECENT_CONNECT_FEED));
   const [customBizOfTheDay, setCustomBizOfTheDay] = useState(() => {
@@ -77,30 +91,53 @@ export default function App() {
     return loadStoredData('jci_celebration_flyer', null);
   });
 
+  useEffect(() => {
+    const handleHashChange = () => {
+      const next = parseHashRoute();
+      setRouteState(next);
+      if (next.view !== 'home') {
+        setIsJayceePortalOpen(false);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    };
+
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
   const businessOfTheDay = customBizOfTheDay || BUSINESSES.find(b => b.isBusinessOfTheDay) || BUSINESSES[0];
 
-  const handleNavigateMembers = () => {
-    window.location.hash = '#members';
-    setRouteState({ view: 'members', profileId: null });
+  const handleNavigatePage = (route) => {
+    const targetHash = !route || route === 'home' ? '' : `#${route}`;
+    if (targetHash) {
+      window.location.hash = targetHash;
+    } else {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+    setRouteState({ view: route || 'home', profileId: null, query: {} });
+    setIsJayceePortalOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const handleNavigateMembers = () => handleNavigatePage('members');
 
   const handleNavigateProfile = (member) => {
     const targetId = member?.id;
     if (!targetId) return;
     window.location.hash = `#profile/${encodeURIComponent(targetId)}`;
-    setRouteState({ view: 'profile', profileId: targetId });
+    setRouteState({ view: 'profile', profileId: targetId, query: {} });
+    setIsJayceePortalOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleNavigateHomeSection = (sectionId) => {
+    if (sectionId === 'about-us' || sectionId === 'business-network' || sectionId === 'activities' || sectionId === 'contact') {
+      handleNavigatePage(sectionId);
+      return;
+    }
+
     if (routeState.view !== 'home') {
-      if (sectionId === 'top') {
-        window.location.hash = '';
-      } else {
-        window.location.hash = `#${sectionId}`;
-      }
-      setRouteState({ view: 'home', profileId: null });
+      handleNavigatePage('home');
       setTimeout(() => {
         if (sectionId === 'top') {
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -109,13 +146,11 @@ export default function App() {
           if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
       }, 60);
+    } else if (sectionId === 'top') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
-      if (sectionId === 'top') {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      } else {
-        const el = document.getElementById(sectionId);
-        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
+      const el = document.getElementById(sectionId);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
 
@@ -146,6 +181,34 @@ export default function App() {
 
   const handleAddApplication = (newApp) => {
     setApplications(prev => [newApp, ...prev]);
+    // Also queue into jci_users with PENDING_APPROVAL if not already in Admin roster
+    if (newApp?.email && !findMemberByEmail(newApp.email)) {
+      const pendingMember = {
+        id: `user-reg-${Date.now()}`,
+        role: 'member',
+        roleTitle: 'Member - Entrepreneur',
+        fullName: newApp.fullName?.startsWith('Jc. ') ? newApp.fullName : `Jc. ${newApp.fullName || 'Jaycee Member'}`,
+        membershipId: newApp.membershipId || `JCI-TI-PEND-${Math.floor(1000 + Math.random() * 9000)}`,
+        designation: newApp.designation || 'Active Member / Entrepreneur',
+        chapter: newApp.chapter || 'JCI Tirupati Innovations',
+        phone: newApp.phone || '+91 98490 00000',
+        email: newApp.email,
+        password: 'Password@2027',
+        whatsapp: newApp.phone?.replace(/[^0-9]/g, '') || '919849000000',
+        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
+        bloodGroup: 'O+ve',
+        businessName: newApp.businessName || 'New Jaycee Enterprise',
+        businessCategory: newApp.businessCategory || 'Technology & Software',
+        businessTagline: 'Pending Verification — JCI Tirupati Innovations',
+        businessAddress: 'Tirupati, AP, India',
+        approvalStatus: 'PENDING_APPROVAL',
+        accountStatus: 'PENDING_INVITE',
+        source: 'Join Jaycee Form',
+        products: []
+      };
+      const nextList = upsertStoredMember(pendingMember);
+      DatabaseService.saveUser(pendingMember, nextList);
+    }
   };
 
   const handleApproveApplication = (appId) => {
@@ -178,7 +241,9 @@ export default function App() {
     );
   }
 
-  const activeProfileMember = routeState.view === 'profile' ? findMemberById(routeState.profileId) : null;
+  const profileResolution = routeState.view === 'profile'
+    ? resolveProfileForViewer(routeState.profileId, authenticatedUser)
+    : { member: null, status: null };
 
   return (
     <div className="app-root">
@@ -186,6 +251,7 @@ export default function App() {
       <Navbar
         currentUser={authenticatedUser}
         currentRoute={routeState.view}
+        onNavigatePage={handleNavigatePage}
         onNavigateHomeSection={handleNavigateHomeSection}
         onNavigateMembers={handleNavigateMembers}
         onOpenAuth={() => setIsAuthOpen(true)}
@@ -206,22 +272,60 @@ export default function App() {
       {routeState.view === 'members' ? (
         <MembersDirectoryPage
           onSelectMember={handleNavigateProfile}
-          onBackHome={() => handleNavigateHomeSection('top')}
+          onBackHome={() => handleNavigatePage('home')}
           onOpenRegister={() => setIsRegisterOpen(true)}
         />
       ) : routeState.view === 'profile' ? (
         <MemberProfilePage
-          member={activeProfileMember}
+          member={profileResolution.member}
+          profileStatus={profileResolution.status}
           onBackToMembers={handleNavigateMembers}
-          onBackHome={() => handleNavigateHomeSection('top')}
+          onBackHome={() => handleNavigatePage('home')}
           onOpenLogConnect={(biz) => {
             setLogConnectTargetBiz(biz || null);
             setIsLogConnectOpen(true);
           }}
         />
+      ) : routeState.view === 'about-us' ? (
+        <AboutUsPage
+          onBackHome={() => handleNavigatePage('home')}
+          onNavigateMembers={handleNavigateMembers}
+          onOpenRegister={() => setIsRegisterOpen(true)}
+        />
+      ) : routeState.view === 'business-network' ? (
+        <BusinessNetworkPage
+          onBackHome={() => handleNavigatePage('home')}
+          onOpenLogConnect={() => {
+            setLogConnectTargetBiz(null);
+            setIsLogConnectOpen(true);
+          }}
+          onSelectBusiness={(biz) => setSelectedBusiness(biz)}
+          onOpenRegister={() => setIsRegisterOpen(true)}
+        />
+      ) : routeState.view === 'activities' ? (
+        <ActivitiesPage
+          onBackHome={() => handleNavigatePage('home')}
+          onOpenRegister={() => setIsRegisterOpen(true)}
+        />
+      ) : routeState.view === 'contact' ? (
+        <ContactPage
+          onBackHome={() => handleNavigatePage('home')}
+          onNavigateMembers={handleNavigateMembers}
+        />
+      ) : routeState.view === 'setup-account' ? (
+        <AccountSetupPage
+          email={routeState.query?.email}
+          token={routeState.query?.token}
+          onBackHome={() => handleNavigatePage('home')}
+          onSetupComplete={(user) => {
+            setAuthenticatedUser(user);
+            saveStoredData('jci_auth_user', user);
+            handleNavigatePage('home');
+            setIsJayceePortalOpen(true);
+          }}
+        />
       ) : (
         <>
-          {/* Hero Banner with Tirupati Backdrop & Interactive Focus Hub */}
           <Hero
             onOpenRegister={() => setIsRegisterOpen(true)}
             onOpenLogConnect={() => {
@@ -233,39 +337,39 @@ export default function App() {
             businessOfTheDay={businessOfTheDay}
           />
 
-          {/* Daily Highlights: Business of the Day, Birthdays & Anniversaries */}
           <DailyHighlights
             onSelectBusiness={(biz) => setSelectedBusiness(biz)}
             customBusinessOfTheDay={customBizOfTheDay}
             liveCelebrationFlyer={liveCelebrationFlyer}
+            onNavigateMembers={handleNavigateMembers}
           />
 
-          {/* Live Business Connect & Value Tracker (₹) */}
           <ConnectTrackerSection
             onOpenLogConnect={() => {
               setLogConnectTargetBiz(null);
               setIsLogConnectOpen(true);
             }}
+            onOpenBusinessNetworkPage={() => handleNavigatePage('business-network')}
           />
 
-          {/* Member-Owned Business Directory */}
           <BusinessDirectory
             onSelectBusiness={(biz) => setSelectedBusiness(biz)}
             onOpenRegister={() => setIsRegisterOpen(true)}
+            onOpenBusinessNetworkPage={() => handleNavigatePage('business-network')}
           />
 
-          {/* 10 Organizational Pillars (About Us) */}
-          <PillarsSection />
+          <PillarsSection
+            onOpenAboutPage={() => handleNavigatePage('about-us')}
+          />
 
-          {/* Upcoming Events & Digital Pass RSVP (Activities) */}
-          <EventsSection />
+          <EventsSection
+            onOpenActivitiesPage={() => handleNavigatePage('activities')}
+          />
 
-          {/* Partner Perks */}
           <PartnerBenefits />
         </>
       )}
 
-      {/* Footer (Contact) */}
       <Footer
         currentUser={authenticatedUser}
         onOpenRegister={() => setIsRegisterOpen(true)}
@@ -281,7 +385,6 @@ export default function App() {
         onNavigateMembers={handleNavigateMembers}
       />
 
-      {/* Dedicated Business Page Modal */}
       {selectedBusiness && (
         <BusinessShowcaseModal
           business={selectedBusiness}
@@ -293,7 +396,6 @@ export default function App() {
         />
       )}
 
-      {/* Registration Modal */}
       {isRegisterOpen && (
         <JayceeRegistrationModal
           onClose={() => setIsRegisterOpen(false)}
@@ -301,7 +403,6 @@ export default function App() {
         />
       )}
 
-      {/* Quick Approval Queue Modal */}
       {isAdminQueueOpen && (
         <AdminApprovalQueueModal
           applications={applications}
@@ -311,7 +412,6 @@ export default function App() {
         />
       )}
 
-      {/* Full Admin Command Center */}
       {isAdminPanelOpen && (
         <AdminPanel
           applications={applications}
@@ -322,7 +422,6 @@ export default function App() {
         />
       )}
 
-      {/* Pass a Connect / Log Closed Deal Modal */}
       {isLogConnectOpen && (
         <LogConnectModal
           preselectedBusiness={logConnectTargetBiz}
@@ -331,7 +430,6 @@ export default function App() {
         />
       )}
 
-      {/* User Login & Signup Modal */}
       {isAuthOpen && (
         <AuthModal
           onClose={() => setIsAuthOpen(false)}
