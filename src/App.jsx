@@ -8,6 +8,7 @@ import PillarsSection from './components/PillarsSection';
 import EventsSection from './components/EventsSection';
 import PartnerBenefits from './components/PartnerBenefits';
 import Footer from './components/Footer';
+import MemberCardsShowcase from './components/MemberCardsShowcase';
 import MembersDirectoryPage from './components/MembersDirectoryPage';
 import MemberProfilePage from './components/MemberProfilePage';
 import AboutUsPage from './components/AboutUsPage';
@@ -142,13 +143,20 @@ export default function App() {
         if (sectionId === 'top') {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         } else {
+          if (sectionId === 'our-members-showcase') {
+            window.history.replaceState(null, '', '#our-members-showcase');
+          }
           const el = document.getElementById(sectionId);
           if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
-      }, 60);
+      }, 80);
     } else if (sectionId === 'top') {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
+      if (sectionId === 'our-members-showcase') {
+        window.history.replaceState(null, '', '#our-members-showcase');
+      }
       const el = document.getElementById(sectionId);
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -335,6 +343,11 @@ export default function App() {
             onSelectBusiness={(biz) => setSelectedBusiness(biz)}
             onNavigateMembers={handleNavigateMembers}
             businessOfTheDay={businessOfTheDay}
+          />
+
+          <MemberCardsShowcase
+            onSelectMember={handleNavigateProfile}
+            onNavigateMembers={handleNavigateMembers}
           />
 
           <DailyHighlights

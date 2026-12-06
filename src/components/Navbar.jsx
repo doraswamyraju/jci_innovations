@@ -20,7 +20,7 @@ import SocialLinksRow from './SocialLinksRow';
 
 const NAV_ITEMS = [
   { id: 'about-us', label: 'About Us', href: '#about-us', route: 'about-us', icon: Info },
-  { id: 'our-members', label: 'Our Members', href: '#members', route: 'members', icon: Users },
+  { id: 'our-members', label: 'Our Members', href: '#our-members-showcase', route: 'home-section', targetSection: 'our-members-showcase', icon: Users },
   { id: 'business-network', label: 'Business Network', href: '#business-network', route: 'business-network', icon: Briefcase },
   { id: 'activities', label: 'Activities', href: '#activities', route: 'activities', icon: Calendar },
   { id: 'contact', label: 'Contact', href: '#contact', route: 'contact', icon: Mail }
@@ -52,6 +52,8 @@ export default function Navbar({
       setActiveLink('activities');
     } else if (currentRoute === 'contact') {
       setActiveLink('contact');
+    } else if (typeof window !== 'undefined' && window.location.hash === '#our-members-showcase') {
+      setActiveLink('our-members');
     } else {
       setActiveLink('');
     }
@@ -71,7 +73,9 @@ export default function Navbar({
     setMobileMenuOpen(false);
     setActiveLink(item.id);
 
-    if (onNavigatePage) {
+    if (item.route === 'home-section' && onNavigateHomeSection) {
+      onNavigateHomeSection(item.targetSection);
+    } else if (onNavigatePage) {
       onNavigatePage(item.route);
     } else if (item.route === 'members' && onNavigateMembers) {
       onNavigateMembers();
