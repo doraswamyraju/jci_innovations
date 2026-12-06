@@ -320,12 +320,12 @@ export default function Footer({
             >
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', color: '#cbd5e1', lineHeight: '1.5' }}>
                 <MapPin size={16} color="#38bdf8" style={{ flexShrink: 0, marginTop: '3px' }} />
-                <span>JCI Innovations Secretariat, Air Bypass Road, Tirupati, AP - 517501</span>
+                <span>#38, 1st Floor, TUDA Complex, Bairagipatteda, Tirupati, Andhra Pradesh - 517501</span>
               </div>
 
-              <a href="tel:+919849012345" style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#e2e8f0', textDecoration: 'none' }}>
+              <a href="tel:+917997991101" style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#e2e8f0', textDecoration: 'none' }}>
                 <Phone size={15} color="#38bdf8" style={{ flexShrink: 0 }} />
-                <span>+91 98490 12345 / +91 94400 56789</span>
+                <span>+91 7997991101</span>
               </a>
 
               <a href="mailto:connect@jcitirupatiinnovations.org" style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#e2e8f0', textDecoration: 'none', wordBreak: 'break-word' }}>
@@ -334,7 +334,7 @@ export default function Footer({
               </a>
 
               <a
-                href="https://wa.me/919849012345?text=Hello%20JCI%20Tirupati%20Innovations%20Secretariat"
+                href="https://wa.me/917997991101?text=Hello%20JCI%20Tirupati%20Innovations%20Secretariat"
                 target="_blank"
                 rel="noreferrer"
                 style={{

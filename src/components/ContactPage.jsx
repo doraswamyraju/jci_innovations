@@ -100,11 +100,11 @@ export default function ContactPage({ onBackHome, onNavigateMembers }) {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', fontSize: '0.92rem', color: '#334155' }}>
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
                     <MapPin size={18} color="#005696" style={{ marginTop: '3px', flexShrink: 0 }} />
-                    <span>JCI Innovations Secretariat, Air Bypass Road, Tirupati, Andhra Pradesh - 517501</span>
+                    <span>#38, 1st Floor, TUDA Complex, Bairagipatteda, Tirupati, Andhra Pradesh - 517501</span>
                   </div>
-                  <a href="tel:+919849012345" style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#005696', fontWeight: '700' }}>
+                  <a href="tel:+917997991101" style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#005696', fontWeight: '700' }}>
                     <Phone size={17} />
-                    <span>+91 98490 12345 / +91 94400 56789</span>
+                    <span>+91 7997991101</span>
                   </a>
                   <a href="mailto:connect@jcitirupatiinnovations.org" style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#005696', fontWeight: '700', wordBreak: 'break-word' }}>
                     <Mail size={17} />
@@ -114,7 +114,7 @@ export default function ContactPage({ onBackHome, onNavigateMembers }) {
 
                 <div style={{ marginTop: '20px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                   <a
-                    href="https://wa.me/919849012345?text=Hello%20JCI%20Tirupati%20Innovations%20Secretariat"
+                    href="https://wa.me/917997991101?text=Hello%20JCI%20Tirupati%20Innovations%20Secretariat"
                     target="_blank"
                     rel="noreferrer"
                     className="btn btn-whatsapp btn-sm"

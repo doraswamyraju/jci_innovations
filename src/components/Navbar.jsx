@@ -172,10 +172,10 @@ export default function Navbar({
               <span>Today's Milestones</span>
             </a>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#cbd5e1' }}>
+            <a href="tel:+917997991101" style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#cbd5e1', textDecoration: 'none' }}>
               <Phone size={12} />
-              <span>+91 98490 12345</span>
-            </div>
+              <span>+91 7997991101</span>
+            </a>
 
             <div style={{ width: '1px', height: '14px', background: 'rgba(255, 255, 255, 0.18)' }} />
             <SocialLinksRow variant="topbar" />
