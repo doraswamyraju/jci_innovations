@@ -117,6 +117,17 @@ export default function App() {
     return loadStoredData('jci_auth_user', null);
   });
   const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const [authInitialMode, setAuthInitialMode] = useState('login');
+
+  const openMemberLoginModal = () => {
+    setAuthInitialMode('login');
+    setIsAuthOpen(true);
+  };
+
+  const openJoinJayceeModal = () => {
+    setAuthInitialMode('signup');
+    setIsAuthOpen(true);
+  };
 
   const [applications, setApplications] = useState(() => loadStoredData('jci_applications', PENDING_JAYCEE_APPLICATIONS));
   const [connectFeed, setConnectFeed] = useState(() => filterRealConnects(loadStoredData('jci_connect_feed', [])));
@@ -421,9 +432,9 @@ export default function App() {
         onNavigatePage={handleNavigatePage}
         onNavigateHomeSection={handleNavigateHomeSection}
         onNavigateMembers={handleNavigateMembers}
-        onOpenAuth={() => setIsAuthOpen(true)}
+        onOpenAuth={openMemberLoginModal}
         onLogout={handleLogout}
-        onOpenRegister={() => setIsRegisterOpen(true)}
+        onOpenRegister={openJoinJayceeModal}
         onOpenAdminQueue={() => setIsAdminQueueOpen(true)}
         onOpenFullAdmin={() => setIsAdminPanelOpen(true)}
         onOpenJayceePortal={() => {
@@ -441,7 +452,7 @@ export default function App() {
           key={`members-${dataSyncVersion}`}
           onSelectMember={handleNavigateProfile}
           onBackHome={() => handleNavigatePage('home')}
-          onOpenRegister={() => setIsRegisterOpen(true)}
+          onOpenRegister={openJoinJayceeModal}
         />
       ) : routeState.view === 'profile' ? (
         <MemberProfilePage
@@ -505,7 +516,7 @@ export default function App() {
         <AboutUsPage
           onBackHome={() => handleNavigatePage('home')}
           onNavigateMembers={handleNavigateMembers}
-          onOpenRegister={() => setIsRegisterOpen(true)}
+          onOpenRegister={openJoinJayceeModal}
         />
       ) : routeState.view === 'business-network' ? (
         <BusinessNetworkPage
@@ -517,12 +528,12 @@ export default function App() {
             setIsLogConnectOpen(true);
           }}
           onSelectBusiness={handleOpenBusinessAsMemberPage}
-          onOpenRegister={() => setIsRegisterOpen(true)}
+          onOpenRegister={openJoinJayceeModal}
         />
       ) : routeState.view === 'activities' ? (
         <ActivitiesPage
           onBackHome={() => handleNavigatePage('home')}
-          onOpenRegister={() => setIsRegisterOpen(true)}
+          onOpenRegister={openJoinJayceeModal}
         />
       ) : routeState.view === 'contact' ? (
         <ContactPage
@@ -544,7 +555,7 @@ export default function App() {
       ) : (
         <>
           <Hero
-            onOpenRegister={() => setIsRegisterOpen(true)}
+            onOpenRegister={openJoinJayceeModal}
             onOpenLogConnect={() => {
               setLogConnectTargetBiz(null);
               setIsLogConnectOpen(true);
@@ -581,7 +592,7 @@ export default function App() {
 
           <BusinessDirectory
             onSelectBusiness={handleOpenBusinessAsMemberPage}
-            onOpenRegister={() => setIsRegisterOpen(true)}
+            onOpenRegister={openJoinJayceeModal}
             onOpenBusinessNetworkPage={() => handleNavigatePage('business-network')}
           />
 
@@ -599,11 +610,11 @@ export default function App() {
 
       <Footer
         currentUser={authenticatedUser}
-        onOpenRegister={() => setIsRegisterOpen(true)}
-        onOpenAuth={() => setIsAuthOpen(true)}
+        onOpenRegister={openJoinJayceeModal}
+        onOpenAuth={openMemberLoginModal}
         onOpenJayceePortal={() => {
           if (!authenticatedUser) {
-            setIsAuthOpen(true);
+            openMemberLoginModal();
           } else {
             setIsJayceePortalOpen(true);
           }
@@ -651,6 +662,7 @@ export default function App() {
       {isAuthOpen && (
         <AuthModal
           siteSettings={siteSettings}
+          initialMode={authInitialMode}
           onClose={() => setIsAuthOpen(false)}
           onLoginSuccess={handleLoginSuccess}
         />

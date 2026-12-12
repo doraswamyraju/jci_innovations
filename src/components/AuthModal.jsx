@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   X, 
   Mail, 
@@ -22,8 +22,13 @@ import { saveStoredData } from '../utils/storage';
 import { DatabaseService } from '../services/databaseService';
 import { findMemberByEmail, getAllMembersRaw, upsertStoredMember, fetchMembersFromServer } from '../utils/memberData';
 
-export default function AuthModal({ siteSettings, onClose, onLoginSuccess }) {
-  const [authMode, setAuthMode] = useState('login'); // 'login' | 'signup'
+export default function AuthModal({ siteSettings, initialMode = 'login', onClose, onLoginSuccess }) {
+  const [authMode, setAuthMode] = useState(initialMode === 'signup' ? 'signup' : 'login'); // 'login' | 'signup'
+
+  useEffect(() => {
+    setAuthMode(initialMode === 'signup' ? 'signup' : 'login');
+    setErrorMsg('');
+  }, [initialMode]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -407,7 +412,9 @@ export default function AuthModal({ siteSettings, onClose, onLoginSuccess }) {
           {/* Divider */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', margin: '4px 0' }}>
             <div style={{ flex: 1, height: '1px', background: '#e2e8f0' }} />
-            <span style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: '700' }}>OR SIGN IN WITH EMAIL</span>
+            <span style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: '700' }}>
+              {authMode === 'signup' ? 'OR CREATE ACCOUNT WITH EMAIL' : 'OR SIGN IN WITH EMAIL'}
+            </span>
             <div style={{ flex: 1, height: '1px', background: '#e2e8f0' }} />
           </div>
 

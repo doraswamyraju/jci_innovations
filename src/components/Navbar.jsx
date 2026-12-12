@@ -278,15 +278,28 @@ export default function Navbar({
                 </button>
               </div>
             ) : (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }} className="desktop-auth-buttons">
-                <button onClick={onOpenAuth} className="capsule-login-btn">
-                  <LogIn size={15} />
-                  <span>Member Login</span>
-                </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }} className="desktop-auth-buttons">
+                  <button onClick={onOpenAuth} className="capsule-login-btn">
+                    <LogIn size={15} />
+                    <span>Member Login</span>
+                  </button>
 
-                <button onClick={onOpenRegister} className="capsule-join-btn">
-                  <Sparkles size={15} />
-                  <span>Join Jaycee</span>
+                  <button onClick={onOpenRegister} className="capsule-join-btn">
+                    <Sparkles size={15} />
+                    <span>Join Jaycee</span>
+                  </button>
+                </div>
+
+                {/* Compact Join pill visible directly in mobile header when logged out */}
+                <button
+                  onClick={onOpenRegister}
+                  className="mobile-header-join-btn"
+                  style={{ display: 'none' }}
+                  aria-label="Join Jaycee"
+                >
+                  <Sparkles size={13} />
+                  <span>Join</span>
                 </button>
               </div>
             )}
@@ -593,6 +606,21 @@ export default function Navbar({
 
         @media (max-width: 580px) {
           .desktop-auth-buttons { display: none !important; }
+          .mobile-header-join-btn {
+            display: inline-flex !important;
+            align-items: center;
+            gap: 5px;
+            padding: 7px 13px;
+            border-radius: 9999px;
+            font-size: 0.78rem;
+            font-weight: 800;
+            border: none;
+            cursor: pointer;
+            color: #0b1f44;
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+            box-shadow: 0 4px 12px rgba(245, 158, 11, 0.35);
+            white-space: nowrap;
+          }
           .capsule-logo-pill { padding: 5px 14px; }
           .capsule-logo-pill img { height: 44px !important; }
         }
