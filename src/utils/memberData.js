@@ -1,6 +1,39 @@
 import { DEMO_USERS, BUSINESSES } from '../data/mockData';
 import { loadStoredData, saveStoredData } from './storage';
 
+export const DELETED_USERS_STORAGE_KEY = 'jci_deleted_user_ids';
+export const DEMO_USER_IDS = new Set(
+  DEMO_USERS.filter((u) => u.role !== 'super_admin').map((u) => u.id)
+);
+
+export function getDeletedUserKeys() {
+  const raw = loadStoredData(DELETED_USERS_STORAGE_KEY, []);
+  return Array.isArray(raw) ? raw : [];
+}
+
+export function markUsersDeleted(usersOrIds = []) {
+  const existing = new Set(getDeletedUserKeys().map((v) => String(v).toLowerCase()));
+  for (const item of usersOrIds) {
+    if (!item) continue;
+    if (typeof item === 'string') {
+      existing.add(item.toLowerCase());
+    } else {
+      if (item.id) existing.add(String(item.id).toLowerCase());
+      if (item.email) existing.add(String(item.email).trim().toLowerCase());
+    }
+  }
+  const next = Array.from(existing);
+  saveStoredData(DELETED_USERS_STORAGE_KEY, next);
+  return next;
+}
+
+export function clearDeletedUserMark(idOrEmail) {
+  if (!idOrEmail) return;
+  const target = String(idOrEmail).trim().toLowerCase();
+  const next = getDeletedUserKeys().filter((k) => String(k).toLowerCase() !== target);
+  saveStoredData(DELETED_USERS_STORAGE_KEY, next);
+}
+
 const CATEGORY_DEFAULT_IMAGES = {
   'Technology & Software': 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=800&auto=format&fit=crop&q=80',
   'Construction & Real Estate': 'https://images.unsplash.com/photo-1503387762-592deb58ef4e?w=800&auto=format&fit=crop&q=80',
@@ -34,31 +67,37 @@ export function slugifyProductName(name = '', index = 0) {
 }
 
 /**
- * Loads ALL member records (including pending & super_admin) from storage,
- * overlaid cleanly onto DEMO_USERS defaults so admin edits, Google signups,
- * product updates, and JCI journey edits are preserved.
+ * Loads ALL member records (including pending & super_admin) from storage.
+ * Once 'jci_users' is initialized, respects deletions permanently and never
+ * re-injects deleted demo/dummy members back into the roster.
  */
 export function getAllMembersRaw() {
   const stored = loadStoredData('jci_users', null);
-  const baseList = Array.isArray(stored) && stored.length > 0 ? stored : [];
+  const deletedSet = new Set(getDeletedUserKeys().map((v) => String(v).toLowerCase()));
+  const isDeleted = (u) =>
+    !u ||
+    !u.id ||
+    deletedSet.has(String(u.id).toLowerCase()) ||
+    (u.email && deletedSet.has(String(u.email).trim().toLowerCase()));
 
-  const mergedMap = new Map();
-
-  for (const demo of DEMO_USERS) {
-    mergedMap.set(demo.id, {
+  if (!Array.isArray(stored)) {
+    const initial = DEMO_USERS.filter((d) => !isDeleted(d)).map((demo) => ({
       ...demo,
       approvalStatus: demo.approvalStatus || 'APPROVED',
       accountStatus: demo.accountStatus || 'ACTIVE'
-    });
+    }));
+    saveStoredData('jci_users', initial);
+    return initial;
   }
 
-  for (const user of baseList) {
-    if (!user || !user.id) continue;
-    const demoFallback =
-      mergedMap.get(user.id) ||
-      DEMO_USERS.find(
-        (d) => d.email && user.email && d.email.toLowerCase() === user.email.toLowerCase()
-      );
+  const mergedMap = new Map();
+  for (const user of stored) {
+    if (isDeleted(user)) continue;
+    const demoFallback = DEMO_USERS.find(
+      (d) =>
+        d.id === user.id ||
+        (d.email && user.email && d.email.toLowerCase() === user.email.toLowerCase())
+    );
 
     mergedMap.set(user.id, {
       ...(demoFallback || {}),
@@ -66,10 +105,7 @@ export function getAllMembersRaw() {
       approvalStatus: user.approvalStatus || demoFallback?.approvalStatus || 'APPROVED',
       accountStatus: user.accountStatus || demoFallback?.accountStatus || 'ACTIVE',
       jciJourney: user.jciJourney || demoFallback?.jciJourney || buildDefaultJourney(user),
-      products:
-        Array.isArray(user.products) && user.products.length > 0
-          ? user.products
-          : demoFallback?.products || []
+      products: Array.isArray(user.products) ? user.products : demoFallback?.products || []
     });
   }
 
@@ -80,6 +116,8 @@ export function getAllMembersRaw() {
  * Upserts a member into localStorage 'jci_users' and returns the updated array.
  */
 export function upsertStoredMember(memberRecord) {
+  clearDeletedUserMark(memberRecord?.id);
+  clearDeletedUserMark(memberRecord?.email);
   const all = getAllMembersRaw();
   const emailLower = memberRecord.email?.toLowerCase();
   const existingIdx = all.findIndex(

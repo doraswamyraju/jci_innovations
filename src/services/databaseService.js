@@ -38,23 +38,44 @@ export const DatabaseService = {
 
   // USERS
   getUsers: async () => {
-    const cached = loadStoredData('jci_db_users', DEMO_USERS);
+    const storedUsers = loadStoredData('jci_users', null);
+    const dbCached = loadStoredData('jci_db_users', null);
+    const deletedKeys = loadStoredData('jci_deleted_user_ids', []);
+    const deletedSet = new Set(
+      (Array.isArray(deletedKeys) ? deletedKeys : []).map((k) => String(k).toLowerCase())
+    );
+    const base = Array.isArray(storedUsers)
+      ? storedUsers
+      : Array.isArray(dbCached)
+      ? dbCached
+      : DEMO_USERS;
+    const filtered = base.filter(
+      (u) =>
+        u &&
+        u.id &&
+        !deletedSet.has(String(u.id).toLowerCase()) &&
+        (!u.email || !deletedSet.has(String(u.email).trim().toLowerCase()))
+    );
+    saveStoredData('jci_db_users', filtered);
     saveStoredData(DB_SYNC_KEY, new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }));
-    return cached;
+    return filtered;
   },
   saveUser: async (user, currentList) => {
     const updated = [user, ...currentList.filter(u => u.id !== user.id)];
     saveStoredData('jci_db_users', updated);
+    saveStoredData('jci_users', updated);
     return updated;
   },
   updateUser: async (updatedUser, currentList) => {
     const updated = currentList.map(u => u.id === updatedUser.id ? { ...u, ...updatedUser } : u);
     saveStoredData('jci_db_users', updated);
+    saveStoredData('jci_users', updated);
     return updated;
   },
   deleteUser: async (userId, currentList) => {
     const updated = currentList.filter(u => u.id !== userId);
     saveStoredData('jci_db_users', updated);
+    saveStoredData('jci_users', updated);
     return updated;
   },
 

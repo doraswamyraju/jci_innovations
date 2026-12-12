@@ -51,7 +51,13 @@ import confetti from 'canvas-confetti';
 import JciLogo from './JciLogo';
 import { loadStoredData, saveStoredData, exportToCSV, formatINR } from '../utils/storage';
 import { DatabaseService } from '../services/databaseService';
-import { getAllMembersRaw, slugifyProductName } from '../utils/memberData';
+import {
+  getAllMembersRaw,
+  slugifyProductName,
+  markUsersDeleted,
+  clearDeletedUserMark,
+  DEMO_USER_IDS
+} from '../utils/memberData';
 import { getSiteSettings, saveSiteSettings, computeActualChapterMetrics } from '../utils/siteSettings';
 import {
   getMemberTypes,
@@ -476,6 +482,7 @@ export default function JayceeDashboard({
     e.preventDefault();
     if (!newUserForm.fullName || !newUserForm.email) return;
 
+    clearDeletedUserMark(newUserForm.email);
     const inviteToken = generateInviteToken();
     const setupUrl = buildAccountSetupUrl(newUserForm.email, inviteToken);
 
@@ -627,7 +634,9 @@ export default function JayceeDashboard({
   };
 
   const handleRejectPendingMember = (userId) => {
+    const target = usersList.find((u) => u.id === userId);
     if (window.confirm('Decline and remove this pending signup request?')) {
+      markUsersDeleted([target || userId]);
       const nextUsers = usersList.filter((u) => u.id !== userId);
       setUsersList(nextUsers);
       saveStoredData('jci_users', nextUsers);
@@ -891,9 +900,37 @@ export default function JayceeDashboard({
   };
 
   const handleDeleteUser = (userId) => {
-    if (window.confirm('Are you sure you want to remove this user from the chapter directory?')) {
-      setUsersList(prev => prev.filter(u => u.id !== userId));
-      showToast('User removed from chapter register.');
+    const target = usersList.find(u => u.id === userId);
+    if (target && (target.id === currentUser.id || target.role === 'super_admin')) {
+      showToast('Cannot remove the currently logged-in account or Super Admin.');
+      return;
+    }
+    if (window.confirm(`Are you sure you want to permanently remove ${target?.fullName || 'this user'} from the chapter directory?`)) {
+      markUsersDeleted([target || userId]);
+      const nextUsers = usersList.filter(u => u.id !== userId);
+      setUsersList(nextUsers);
+      saveStoredData('jci_users', nextUsers);
+      DatabaseService.deleteUser(userId, usersList);
+      showToast('✓ User permanently removed from chapter register.');
+    }
+  };
+
+  const handleClearDemoMembers = () => {
+    const demoTargets = chapterMembersList.filter(
+      u => DEMO_USER_IDS.has(u.id) && u.id !== currentUser.id
+    );
+    if (demoTargets.length === 0) {
+      showToast('No demo/dummy members remaining.');
+      return;
+    }
+    if (window.confirm(`Permanently remove all ${demoTargets.length} sample demo members from the roster? Your own account and real members will stay intact.`)) {
+      markUsersDeleted(demoTargets);
+      const demoIds = new Set(demoTargets.map(u => u.id));
+      const nextUsers = usersList.filter(u => !demoIds.has(u.id));
+      setUsersList(nextUsers);
+      saveStoredData('jci_users', nextUsers);
+      saveStoredData('jci_db_users', nextUsers);
+      showToast(`✓ Removed ${demoTargets.length} demo member(s) permanently.`);
     }
   };
 
@@ -4126,6 +4163,27 @@ END:VCARD`;
                 </div>
 
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  {chapterMembersList.some(u => DEMO_USER_IDS.has(u.id) && u.id !== currentUser.id) && (
+                    <button
+                      onClick={handleClearDemoMembers}
+                      style={{
+                        background: '#fef2f2',
+                        color: '#b91c1c',
+                        border: '1px solid #fecaca',
+                        padding: '9px 14px',
+                        borderRadius: '8px',
+                        fontSize: '0.82rem',
+                        fontWeight: '700',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px'
+                      }}
+                    >
+                      <Trash2 size={14} />
+                      <span>Remove Demo Members</span>
+                    </button>
+                  )}
                   <button
                     onClick={handleExportUsersCSV}
                     style={{
