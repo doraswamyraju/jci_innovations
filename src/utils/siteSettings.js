@@ -5,10 +5,19 @@ export const SITE_SETTINGS_STORAGE_KEY = 'jci_site_settings';
 
 export const LEGACY_MOCK_CONNECT_IDS = new Set(['con-1', 'con-2', 'con-3']);
 
+export const DEFAULT_PAYMENT_QR_CONFIG = {
+  qrImageDataUrl: '',
+  upiId: 'jcitirupatiinnovations@sbi',
+  feeAmountINR: '₹ 5,000',
+  payeeName: 'JCI Tirupati Innovations',
+  instructions: 'Scan the chapter Payment QR below, pay the JCI membership fee, and upload your payment screenshot / receipt along with the UTR reference.'
+};
+
 export const DEFAULT_SITE_SETTINGS = {
   // 'REFERRAL_DESK' (Option 3 default: focuses on verified businesses & referrals without public rupee totals)
   // 'LIVE_METRICS' (Super Admin toggled: displays actual live business counts, connects passed & verified ₹ closed value)
   publicB2BMode: 'REFERRAL_DESK',
+  membershipPaymentQR: DEFAULT_PAYMENT_QR_CONFIG,
   updatedAt: null,
   updatedBy: null
 };
@@ -16,24 +25,81 @@ export const DEFAULT_SITE_SETTINGS = {
 export function getSiteSettings() {
   const stored = loadStoredData(SITE_SETTINGS_STORAGE_KEY, null);
   if (!stored || typeof stored !== 'object') {
-    return { ...DEFAULT_SITE_SETTINGS };
+    return {
+      ...DEFAULT_SITE_SETTINGS,
+      membershipPaymentQR: { ...DEFAULT_PAYMENT_QR_CONFIG }
+    };
   }
   return {
     ...DEFAULT_SITE_SETTINGS,
     ...stored,
-    publicB2BMode: stored.publicB2BMode === 'LIVE_METRICS' ? 'LIVE_METRICS' : 'REFERRAL_DESK'
+    publicB2BMode: stored.publicB2BMode === 'LIVE_METRICS' ? 'LIVE_METRICS' : 'REFERRAL_DESK',
+    membershipPaymentQR: {
+      ...DEFAULT_PAYMENT_QR_CONFIG,
+      ...(stored.membershipPaymentQR || {})
+    }
   };
 }
 
 export function saveSiteSettings(nextSettings) {
+  const current = getSiteSettings();
   const normalized = {
-    ...DEFAULT_SITE_SETTINGS,
+    ...current,
     ...nextSettings,
-    publicB2BMode: nextSettings?.publicB2BMode === 'LIVE_METRICS' ? 'LIVE_METRICS' : 'REFERRAL_DESK',
+    publicB2BMode:
+      (nextSettings?.publicB2BMode || current.publicB2BMode) === 'LIVE_METRICS'
+        ? 'LIVE_METRICS'
+        : 'REFERRAL_DESK',
+    membershipPaymentQR: {
+      ...DEFAULT_PAYMENT_QR_CONFIG,
+      ...(current.membershipPaymentQR || {}),
+      ...(nextSettings?.membershipPaymentQR || {})
+    },
     updatedAt: new Date().toISOString()
   };
   saveStoredData(SITE_SETTINGS_STORAGE_KEY, normalized);
   return normalized;
+}
+
+/**
+ * Compresses an uploaded image file cleanly into a lightweight DataURL
+ * so QR codes and payment receipts store reliably without bloating storage.
+ */
+export function readAndCompressImageFile(file, maxDim = 900) {
+  return new Promise((resolve, reject) => {
+    if (!file) {
+      reject(new Error('No file selected'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Unable to read image file'));
+    reader.onload = (ev) => {
+      const rawDataUrl = ev.target?.result;
+      if (typeof rawDataUrl !== 'string') {
+        reject(new Error('Invalid file data'));
+        return;
+      }
+      const img = new Image();
+      img.onerror = () => resolve(rawDataUrl);
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+        const width = Math.max(1, Math.round((img.width || maxDim) * scale));
+        const height = Math.max(1, Math.round((img.height || maxDim) * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(rawDataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = rawDataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 export function filterRealConnects(connectFeed = []) {

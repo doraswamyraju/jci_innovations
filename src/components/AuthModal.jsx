@@ -16,6 +16,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import JciLogo from './JciLogo';
+import MemberOnboardingModal from './MemberOnboardingModal';
 import { signInWithGoogle } from '../config/firebase';
 import { saveStoredData } from '../utils/storage';
 import { DatabaseService } from '../services/databaseService';
@@ -29,6 +30,7 @@ export default function AuthModal({ onClose, onLoginSuccess }) {
   const [errorMsg, setErrorMsg] = useState('');
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [pendingSubmittedUser, setPendingSubmittedUser] = useState(null);
+  const [onboardingUser, setOnboardingUser] = useState(null);
 
   // Sign up fields
   const [signupForm, setSignupForm] = useState({
@@ -93,27 +95,11 @@ export default function AuthModal({ onClose, onLoginSuccess }) {
         return;
       }
 
-      // First-time Google signup: queue for Admin/Super Admin approval without auto-logging in
-      const newMember = {
+      // First-time Google signup: launch the 4-step JCI Membership + Payment QR + Password + Business + Products wizard
+      setOnboardingUser({
         ...googleUser,
-        role: 'member',
-        roleTitle: 'Member - Entrepreneur',
-        designation: 'Active Member / Entrepreneur',
-        businessName: '',
-        businessCategory: 'Technology & Software',
-        businessTagline: '',
-        businessAddress: '',
-        memberDiscount: '',
-        website: '',
-        approvalStatus: 'PENDING_APPROVAL',
-        accountStatus: 'ACTIVE',
-        source: 'Google Self-Signup',
-        products: []
-      };
-
-      const updatedUsers = upsertStoredMember(newMember);
-      DatabaseService.saveUser(newMember, updatedUsers);
-      setPendingSubmittedUser(newMember);
+        source: 'Google Multi-Step Onboarding'
+      });
     } catch (err) {
       setIsGoogleLoading(false);
       console.error(err);
@@ -127,12 +113,12 @@ export default function AuthModal({ onClose, onLoginSuccess }) {
     }
   };
 
-  // Handle Self-Signup (Queues for Admin acceptance; never auto-logs in on first-time signup)
+  // Start Email Multi-Step Signup Wizard
   const handleSignupSubmit = (e) => {
     e.preventDefault();
     setErrorMsg('');
-    if (!signupForm.fullName || !signupForm.email || !signupForm.password) {
-      setErrorMsg('Please complete all mandatory fields.');
+    if (!signupForm.fullName.trim() || !signupForm.email.trim()) {
+      setErrorMsg('Please enter your Full Name and Email to begin onboarding.');
       return;
     }
 
@@ -142,40 +128,32 @@ export default function AuthModal({ onClose, onLoginSuccess }) {
       return;
     }
 
-    const userToSave = {
+    setOnboardingUser({
       id: `user-${Date.now()}`,
-      role: 'member',
-      roleTitle: 'Member - Entrepreneur',
-      fullName: signupForm.fullName.startsWith('Jc. ') ? signupForm.fullName : `Jc. ${signupForm.fullName}`,
-      membershipId: `JCI-TI-PEND-${Math.floor(1000 + Math.random() * 9000)}`,
-      designation: 'Active Member / Entrepreneur',
-      chapter: signupForm.chapter,
-      phone: signupForm.phone || '',
+      fullName: signupForm.fullName.trim(),
       email: signupForm.email.trim(),
-      password: signupForm.password,
-      whatsapp: signupForm.phone?.replace(/[^0-9]/g, '') || '',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
-      bloodGroup: '',
-      birthday: '',
-      anniversary: '',
+      phone: signupForm.phone.trim(),
       businessName: signupForm.businessName.trim(),
       businessCategory: signupForm.businessCategory,
-      businessTagline: '',
-      businessAddress: '',
-      website: '',
-      memberDiscount: '',
-      tenantEnabled: false,
-      cardTheme: 'royal-blue',
-      approvalStatus: 'PENDING_APPROVAL',
-      accountStatus: 'ACTIVE',
-      source: 'Self-Signup',
-      products: []
-    };
-
-    const updatedUsers = upsertStoredMember(userToSave);
-    DatabaseService.saveUser(userToSave, updatedUsers);
-    setPendingSubmittedUser(userToSave);
+      chapter: signupForm.chapter,
+      source: 'Multi-Step Self-Signup'
+    });
   };
+
+  if (onboardingUser) {
+    return (
+      <MemberOnboardingModal
+        initialUser={onboardingUser}
+        onClose={onClose}
+        onCompleteSignup={() => {}}
+        onGoToEmailLogin={(registeredEmail) => {
+          setEmail(registeredEmail || '');
+          setOnboardingUser(null);
+          setAuthMode('login');
+        }}
+      />
+    );
+  }
 
   return (
     <div style={{
@@ -539,7 +517,7 @@ export default function AuthModal({ onClose, onLoginSuccess }) {
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                 <div>
-                  <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>Email</label>
+                  <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>Email *</label>
                   <input
                     type="email"
                     required
@@ -550,20 +528,6 @@ export default function AuthModal({ onClose, onLoginSuccess }) {
                   />
                 </div>
                 <div>
-                  <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>Password</label>
-                  <input
-                    type="password"
-                    required
-                    placeholder="Min 6 characters"
-                    value={signupForm.password}
-                    onChange={(e) => setSignupForm({ ...signupForm, password: e.target.value })}
-                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
-                  />
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                <div>
                   <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>Phone / WhatsApp</label>
                   <input
                     type="text"
@@ -573,27 +537,18 @@ export default function AuthModal({ onClose, onLoginSuccess }) {
                     style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
                   />
                 </div>
-                <div>
-                  <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>Business Category</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Healthcare, IT, Builders"
-                    value={signupForm.businessCategory}
-                    onChange={(e) => setSignupForm({ ...signupForm, businessCategory: e.target.value })}
-                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
-                  />
-                </div>
               </div>
 
-              <div>
-                <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>Enterprise / Business Name</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Royal Precast Technologies"
-                  value={signupForm.businessName}
-                  onChange={(e) => setSignupForm({ ...signupForm, businessName: e.target.value })}
-                  style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
-                />
+              <div style={{
+                background: '#eff6ff',
+                border: '1px solid #bae6fd',
+                borderRadius: '10px',
+                padding: '10px 12px',
+                fontSize: '0.76rem',
+                color: '#0369a1',
+                lineHeight: '1.45'
+              }}>
+                Next steps: <strong>JCI Details &amp; Payment QR Receipt</strong> → <strong>Setup Password</strong> → <strong>Business Details</strong> → <strong>Products &amp; Services</strong>.
               </div>
 
               <button
@@ -607,10 +562,15 @@ export default function AuthModal({ onClose, onLoginSuccess }) {
                   fontSize: '0.88rem',
                   fontWeight: '700',
                   cursor: 'pointer',
-                  marginTop: '8px'
+                  marginTop: '4px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px'
                 }}
               >
-                Submit Registration for Admin Approval
+                <span>Start 4-Step JCI Membership Onboarding</span>
+                <ArrowRight size={16} />
               </button>
             </form>
           )}

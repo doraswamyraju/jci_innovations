@@ -1,0 +1,1206 @@
+import React, { useState } from 'react';
+import {
+  X,
+  ArrowRight,
+  ArrowLeft,
+  CheckCircle2,
+  UserCheck,
+  Lock,
+  Building2,
+  Package,
+  QrCode,
+  Upload,
+  Eye,
+  EyeOff,
+  PlusCircle,
+  Trash2,
+  AlertCircle,
+  Sparkles,
+  LogIn
+} from 'lucide-react';
+import JciLogo from './JciLogo';
+import { BUSINESS_CATEGORIES, TIRUPATI_CHAPTERS } from '../data/mockData';
+import { getSiteSettings, readAndCompressImageFile } from '../utils/siteSettings';
+import { slugifyProductName, upsertStoredMember } from '../utils/memberData';
+import { DatabaseService } from '../services/databaseService';
+
+const STEPS = [
+  { id: 1, title: 'JCI Details & Payment', short: 'Membership', icon: UserCheck },
+  { id: 2, title: 'Setup Password', short: 'Password', icon: Lock },
+  { id: 3, title: 'Business Profile', short: 'Business', icon: Building2 },
+  { id: 4, title: 'Products & Services', short: 'Offerings', icon: Package }
+];
+
+const EMPTY_OFFERING_DRAFT = {
+  name: '',
+  category: '',
+  displayMode: 'PRICE',
+  price: '',
+  featured: true,
+  desc: '',
+  highlightsText: ''
+};
+
+export default function MemberOnboardingModal({
+  initialUser,
+  onClose,
+  onCompleteSignup,
+  onGoToEmailLogin
+}) {
+  const siteSettings = getSiteSettings();
+  const paymentConfig = siteSettings.membershipPaymentQR || {};
+
+  const fallbackUpiUri = `upi://pay?pa=${encodeURIComponent(paymentConfig.upiId || 'jcitirupatiinnovations@sbi')}&pn=${encodeURIComponent(paymentConfig.payeeName || 'JCI Tirupati Innovations')}&tn=${encodeURIComponent('JCI Membership Fee')}`;
+  const chapterQrSrc =
+    paymentConfig.qrImageDataUrl ||
+    `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(fallbackUpiUri)}&color=0b1f44&bgcolor=ffffff&qzone=1`;
+
+  const [step, setStep] = useState(1);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [isCompressing, setIsCompressing] = useState(false);
+  const [showPass, setShowPass] = useState(false);
+  const [showConfirmPass, setShowConfirmPass] = useState(false);
+  const [submittedMember, setSubmittedMember] = useState(null);
+
+  const [form, setForm] = useState({
+    fullName: initialUser?.fullName || '',
+    email: initialUser?.email || '',
+    phone: initialUser?.phone || '',
+    bloodGroup: initialUser?.bloodGroup || 'O+ve',
+    birthday: initialUser?.birthday || '',
+    anniversary: initialUser?.anniversary || '',
+    chapter: initialUser?.chapter || 'JCI Tirupati Innovations',
+    existingMembershipId: '',
+    bio: '',
+    paymentReceiptImage: '',
+    paymentReceiptFileName: '',
+    paymentUTR: '',
+    paymentDate: new Date().toISOString().slice(0, 10),
+    password: '',
+    confirmPassword: '',
+    businessName: initialUser?.businessName || '',
+    businessCategory: initialUser?.businessCategory || 'Technology & Software',
+    businessTagline: '',
+    businessAddress: '',
+    businessPhone: initialUser?.phone || '',
+    website: '',
+    memberDiscount: ''
+  });
+
+  const [offerings, setOfferings] = useState([]);
+  const [offeringDraft, setOfferingDraft] = useState({
+    ...EMPTY_OFFERING_DRAFT,
+    category: initialUser?.businessCategory || 'Technology & Software'
+  });
+
+  const handleReceiptUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErrorMsg('');
+    setIsCompressing(true);
+    try {
+      const dataUrl = await readAndCompressImageFile(file, 960);
+      setForm((prev) => ({
+        ...prev,
+        paymentReceiptImage: dataUrl,
+        paymentReceiptFileName: file.name
+      }));
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not process uploaded payment image.');
+    } finally {
+      setIsCompressing(false);
+    }
+  };
+
+  const handleAddOffering = () => {
+    setErrorMsg('');
+    if (!offeringDraft.name.trim()) {
+      setErrorMsg('Please enter the product or service name before adding.');
+      return;
+    }
+    if (offeringDraft.displayMode === 'PRICE' && !offeringDraft.price.trim()) {
+      setErrorMsg('Please enter the price or switch to "Enquiry Button Only".');
+      return;
+    }
+
+    const highlights = (offeringDraft.highlightsText || '')
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const newItem = {
+      name: offeringDraft.name.trim(),
+      slug: slugifyProductName(offeringDraft.name, offerings.length),
+      category: offeringDraft.category?.trim() || form.businessCategory || 'Offerings',
+      displayMode: offeringDraft.displayMode === 'ENQUIRY' ? 'ENQUIRY' : 'PRICE',
+      price: offeringDraft.displayMode === 'ENQUIRY' ? '' : offeringDraft.price.trim(),
+      featured: offeringDraft.featured !== false,
+      image: '',
+      desc: offeringDraft.desc.trim(),
+      highlights
+    };
+
+    setOfferings((prev) => [...prev, newItem]);
+    setOfferingDraft({
+      ...EMPTY_OFFERING_DRAFT,
+      category: form.businessCategory || ''
+    });
+  };
+
+  const handleNextStep = () => {
+    setErrorMsg('');
+    if (step === 1) {
+      if (!form.fullName.trim() || !form.email.trim() || !form.phone.trim()) {
+        setErrorMsg('Please fill your Full Name, Email, and WhatsApp / Phone Number.');
+        return;
+      }
+      if (!form.paymentReceiptImage && !form.paymentUTR.trim()) {
+        setErrorMsg('Please upload your Membership Payment receipt/screenshot or enter your UPI/UTR transaction reference.');
+        return;
+      }
+      setStep(2);
+      return;
+    }
+
+    if (step === 2) {
+      if (!form.password || form.password.length < 6) {
+        setErrorMsg('Please choose a password of at least 6 characters so you can sign in with Email.');
+        return;
+      }
+      if (form.password !== form.confirmPassword) {
+        setErrorMsg('Password and Confirm Password do not match.');
+        return;
+      }
+      setStep(3);
+      return;
+    }
+
+    if (step === 3) {
+      if (!form.businessName.trim()) {
+        setErrorMsg('Please enter your Business / Enterprise / Profession name.');
+        return;
+      }
+      if (!offeringDraft.category) {
+        setOfferingDraft((prev) => ({ ...prev, category: form.businessCategory }));
+      }
+      setStep(4);
+    }
+  };
+
+  const handleFinalSubmit = (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+
+    let finalOfferings = [...offerings];
+    // Auto-include any filled-in draft offering if user didn't click "+ Add Offering"
+    if (offeringDraft.name.trim()) {
+      const highlights = (offeringDraft.highlightsText || '')
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      finalOfferings.push({
+        name: offeringDraft.name.trim(),
+        slug: slugifyProductName(offeringDraft.name, finalOfferings.length),
+        category: offeringDraft.category?.trim() || form.businessCategory || 'Offerings',
+        displayMode: offeringDraft.displayMode === 'ENQUIRY' ? 'ENQUIRY' : 'PRICE',
+        price: offeringDraft.displayMode === 'ENQUIRY' ? '' : offeringDraft.price.trim(),
+        featured: offeringDraft.featured !== false,
+        image: '',
+        desc: offeringDraft.desc.trim(),
+        highlights
+      });
+    }
+
+    const formattedName = form.fullName.trim().startsWith('Jc. ')
+      ? form.fullName.trim()
+      : `Jc. ${form.fullName.trim()}`;
+
+    const cleanPhone = form.phone.trim();
+    const waNumber = (form.businessPhone || cleanPhone).replace(/[^0-9]/g, '');
+
+    const savedMember = {
+      id: initialUser?.id || `user-${Date.now()}`,
+      role: 'member',
+      memberTypeId: 'type-member',
+      memberTypeName: 'General Members',
+      memberTypeSection: 'MEMBERS',
+      roleTitle: 'Member - Entrepreneur',
+      fullName: formattedName,
+      membershipId:
+        form.existingMembershipId.trim() ||
+        `JCI-TI-PEND-${Math.floor(1000 + Math.random() * 9000)}`,
+      designation: 'Active Member / Entrepreneur',
+      chapter: form.chapter || 'JCI Tirupati Innovations',
+      phone: cleanPhone,
+      email: form.email.trim(),
+      password: form.password,
+      whatsapp: waNumber,
+      avatar:
+        initialUser?.avatar ||
+        'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
+      bloodGroup: form.bloodGroup || 'O+ve',
+      birthday: form.birthday.trim(),
+      anniversary: form.anniversary.trim(),
+      businessName: form.businessName.trim(),
+      businessCategory: form.businessCategory,
+      businessTagline: form.businessTagline.trim(),
+      businessAddress: form.businessAddress.trim() || 'Tirupati, AP, India',
+      website: form.website.trim(),
+      memberDiscount: form.memberDiscount.trim(),
+      tenantEnabled: false,
+      cardTheme: 'royal-blue',
+      approvalStatus: 'PENDING_APPROVAL',
+      accountStatus: 'ACTIVE',
+      source: initialUser?.source || 'Google Multi-Step Onboarding',
+      paymentProof: {
+        receiptImage: form.paymentReceiptImage,
+        fileName: form.paymentReceiptFileName,
+        utr: form.paymentUTR.trim(),
+        paidDate: form.paymentDate,
+        feeAmount: paymentConfig.feeAmountINR || '₹ 5,000'
+      },
+      jciJourney: {
+        memberSince: '2026',
+        bio:
+          form.bio.trim() ||
+          `${formattedName} is an active member and entrepreneur of ${form.chapter || 'JCI Tirupati Innovations'}.`,
+        milestones: [
+          {
+            year: '2026',
+            role: 'Applicant • Membership Onboarding Completed',
+            highlight: `Joined ${form.chapter || 'JCI Tirupati Innovations'} via verified onboarding`
+          }
+        ],
+        awards: ['JCI Tirupati Innovations Member']
+      },
+      products: finalOfferings
+    };
+
+    const updatedUsers = upsertStoredMember(savedMember);
+    DatabaseService.saveUser(savedMember, updatedUsers);
+    setSubmittedMember(savedMember);
+    if (onCompleteSignup) onCompleteSignup(savedMember);
+  };
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 1350,
+        background: 'rgba(6, 18, 44, 0.72)',
+        backdropFilter: 'blur(8px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '16px'
+      }}
+    >
+      <div
+        style={{
+          background: '#ffffff',
+          borderRadius: '24px',
+          width: '100%',
+          maxWidth: '760px',
+          maxHeight: '94vh',
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+          boxShadow: '0 28px 60px rgba(4, 10, 23, 0.35)',
+          border: '1px solid #e2e8f0'
+        }}
+      >
+        {/* Top Modal Header */}
+        <div
+          style={{
+            padding: '20px 26px',
+            background: 'linear-gradient(135deg, #06122c 0%, #0b1f44 100%)',
+            color: '#ffffff',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <div style={{ background: '#ffffff', padding: '5px 8px', borderRadius: '10px', display: 'flex', alignItems: 'center' }}>
+              <JciLogo height={34} />
+            </div>
+            <div>
+              <div style={{ fontSize: '0.68rem', fontWeight: '800', color: '#fbbf24', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
+                JCI Tirupati Innovations • New Member Onboarding
+              </div>
+              <h2 style={{ fontSize: '1.15rem', fontWeight: '800', color: '#ffffff', margin: 0 }}>
+                {submittedMember ? 'Application Submitted Successfully' : 'Complete Your Jaycee Profile & Payment'}
+              </h2>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            style={{
+              background: 'rgba(255,255,255,0.12)',
+              border: 'none',
+              borderRadius: '10px',
+              width: '34px',
+              height: '34px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#ffffff',
+              cursor: 'pointer'
+            }}
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* Stepper Bar */}
+        {!submittedMember && (
+          <div
+            style={{
+              padding: '14px 24px',
+              background: '#f8fafc',
+              borderBottom: '1px solid #e2e8f0',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(4, 1fr)',
+              gap: '8px'
+            }}
+          >
+            {STEPS.map((st) => {
+              const Icon = st.icon;
+              const isCurrent = step === st.id;
+              const isCompleted = step > st.id;
+              return (
+                <div
+                  key={st.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '8px 10px',
+                    borderRadius: '12px',
+                    background: isCurrent ? '#e0f2fe' : isCompleted ? '#dcfce7' : '#ffffff',
+                    border: isCurrent
+                      ? '1.5px solid #0284c7'
+                      : isCompleted
+                      ? '1px solid #86efac'
+                      : '1px solid #e2e8f0'
+                  }}
+                >
+                  <div
+                    style={{
+                      width: '26px',
+                      height: '26px',
+                      borderRadius: '50%',
+                      background: isCurrent ? '#005696' : isCompleted ? '#10b981' : '#cbd5e1',
+                      color: '#ffffff',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: '0.72rem',
+                      fontWeight: '800',
+                      flexShrink: 0
+                    }}
+                  >
+                    {isCompleted ? <CheckCircle2 size={14} /> : <Icon size={13} />}
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '0.64rem', fontWeight: '800', color: '#64748b', textTransform: 'uppercase' }}>
+                      Step {st.id}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: '0.76rem',
+                        fontWeight: '800',
+                        color: isCurrent ? '#005696' : '#0f172a',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis'
+                      }}
+                    >
+                      {st.short}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Scrollable Content */}
+        <div style={{ flex: 1, overflowY: 'auto', padding: '24px 26px' }}>
+          {errorMsg && (
+            <div
+              style={{
+                background: '#fee2e2',
+                border: '1px solid #fca5a5',
+                color: '#b91c1c',
+                padding: '10px 14px',
+                borderRadius: '10px',
+                fontSize: '0.82rem',
+                fontWeight: '600',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                marginBottom: '16px'
+              }}
+            >
+              <AlertCircle size={16} style={{ flexShrink: 0 }} />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {submittedMember ? (
+            <div style={{ textAlign: 'center', padding: '16px 8px' }}>
+              <div
+                style={{
+                  width: '68px',
+                  height: '68px',
+                  borderRadius: '50%',
+                  background: '#dcfce7',
+                  color: '#16a34a',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  margin: '0 auto 16px'
+                }}
+              >
+                <CheckCircle2 size={38} />
+              </div>
+              <h3 style={{ fontSize: '1.35rem', fontWeight: '900', color: '#0b1f44', marginBottom: '8px' }}>
+                Membership &amp; Payment Sent for Admin Approval!
+              </h3>
+              <p style={{ fontSize: '0.9rem', color: '#475569', maxWidth: '520px', margin: '0 auto 18px', lineHeight: '1.6' }}>
+                Welcome, <strong>{submittedMember.fullName}</strong>! Your JCI membership details, payment proof, password, business profile (<strong>{submittedMember.businessName}</strong>), and <strong>{submittedMember.products.length} offering(s)</strong> have been submitted to the Chapter Admin / Super Admin queue.
+              </p>
+
+              <div
+                style={{
+                  background: '#eff6ff',
+                  border: '1px solid #bae6fd',
+                  borderRadius: '14px',
+                  padding: '14px 18px',
+                  maxWidth: '520px',
+                  margin: '0 auto 22px',
+                  textAlign: 'left',
+                  fontSize: '0.82rem',
+                  color: '#0369a1',
+                  lineHeight: '1.55'
+                }}
+              >
+                <strong>You can Sign In anytime:</strong> Use <strong>Continue with Google</strong> OR <strong>Sign In with Email</strong> ({submittedMember.email}) using the password you just created to manage your draft profile while awaiting Admin approval. Your public webpage goes live automatically upon approval.
+              </div>
+
+              <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => onGoToEmailLogin && onGoToEmailLogin(submittedMember.email)}
+                  className="btn btn-primary"
+                  style={{ borderRadius: '12px' }}
+                >
+                  <LogIn size={16} />
+                  <span>Go to Sign In</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  style={{
+                    background: '#f1f5f9',
+                    color: '#334155',
+                    border: '1px solid #cbd5e1',
+                    padding: '10px 20px',
+                    borderRadius: '12px',
+                    fontWeight: '700',
+                    cursor: 'pointer'
+                  }}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={handleFinalSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+              {/* =================================================================
+                  STEP 1: JCI MEMBERSHIP DETAILS & MEMBERSHIP PAYMENT PROOF
+                 ================================================================= */}
+              {step === 1 && (
+                <>
+                  <div>
+                    <h3 style={{ fontSize: '1.08rem', fontWeight: '800', color: '#0b1f44', margin: '0 0 4px 0' }}>
+                      1. JCI Membership Details
+                    </h3>
+                    <p style={{ fontSize: '0.8rem', color: '#64748b', margin: 0 }}>
+                      Verify your identity details and upload membership fee payment proof.
+                    </p>
+                  </div>
+
+                  <div className="responsive-grid-2">
+                    <div>
+                      <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                        Full Name (with Jc. title) *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. Jc. K. Rajesh"
+                        value={form.fullName}
+                        onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+                        style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                        Verified Email *
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        readOnly={Boolean(initialUser?.email)}
+                        value={form.email}
+                        onChange={(e) => setForm({ ...form, email: e.target.value })}
+                        style={{
+                          width: '100%',
+                          padding: '9px 12px',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: '8px',
+                          fontSize: '0.84rem',
+                          background: initialUser?.email ? '#f1f5f9' : '#ffffff'
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="responsive-grid-2">
+                    <div>
+                      <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                        WhatsApp / Mobile Number *
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        placeholder="+91 98490 12345"
+                        value={form.phone}
+                        onChange={(e) => setForm({ ...form, phone: e.target.value, businessPhone: prevOrSame(e.target.value, form.businessPhone, form.phone) })}
+                        style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                        Blood Group
+                      </label>
+                      <select
+                        value={form.bloodGroup}
+                        onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })}
+                        style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
+                      >
+                        {['O+ve', 'O-ve', 'A+ve', 'A-ve', 'B+ve', 'B-ve', 'AB+ve', 'AB-ve'].map((bg) => (
+                          <option key={bg} value={bg}>{bg}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="responsive-grid-2">
+                    <div>
+                      <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                        Chapter (Local Organization)
+                      </label>
+                      <select
+                        value={form.chapter}
+                        onChange={(e) => setForm({ ...form, chapter: e.target.value })}
+                        style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
+                      >
+                        {TIRUPATI_CHAPTERS.map((ch) => (
+                          <option key={ch.id} value={ch.name}>{ch.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                        Birthday / Wedding Anniversary (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. 14 May / 22 Nov"
+                        value={form.birthday}
+                        onChange={(e) => setForm({ ...form, birthday: e.target.value })}
+                        style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Membership Fee Payment QR & Proof Upload */}
+                  <div
+                    style={{
+                      background: 'linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)',
+                      border: '1.5px solid #f59e0b',
+                      borderRadius: '16px',
+                      padding: '18px'
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#92400e', fontWeight: '800', fontSize: '0.88rem' }}>
+                        <QrCode size={18} />
+                        <span>JCI Membership Fee Payment QR &amp; Receipt Upload</span>
+                      </div>
+                      <span style={{ background: '#ffffff', color: '#b45309', padding: '3px 10px', borderRadius: '999px', fontSize: '0.76rem', fontWeight: '800', border: '1px solid #fcd34d' }}>
+                        Fee: {paymentConfig.feeAmountINR || '₹ 5,000'}
+                      </span>
+                    </div>
+
+                    <p style={{ fontSize: '0.78rem', color: '#78350f', margin: '0 0 14px 0', lineHeight: '1.5' }}>
+                      {paymentConfig.instructions}
+                    </p>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px', alignItems: 'center' }}>
+                      {/* Official Chapter Payment QR */}
+                      <div
+                        style={{
+                          background: '#ffffff',
+                          border: '1px solid #fde68a',
+                          borderRadius: '14px',
+                          padding: '14px',
+                          textAlign: 'center'
+                        }}
+                      >
+                        <img
+                          src={chapterQrSrc}
+                          alt="Chapter Membership Payment QR"
+                          style={{
+                            width: '150px',
+                            height: '150px',
+                            objectFit: 'contain',
+                            margin: '0 auto 8px',
+                            borderRadius: '8px',
+                            border: '1px solid #f1f5f9'
+                          }}
+                        />
+                        <div style={{ fontSize: '0.76rem', fontWeight: '800', color: '#0f172a' }}>
+                          {paymentConfig.payeeName || 'JCI Tirupati Innovations'}
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: '#0284c7', fontWeight: '700' }}>
+                          UPI: {paymentConfig.upiId || 'jcitirupatiinnovations@sbi'}
+                        </div>
+                      </div>
+
+                      {/* Payment Screenshot & UTR Inputs */}
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                        <div>
+                          <label style={{ fontSize: '0.74rem', fontWeight: '800', color: '#78350f', display: 'block', marginBottom: '4px' }}>
+                            Upload Payment Screenshot / Receipt *
+                          </label>
+                          <label
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '8px',
+                              padding: '10px 12px',
+                              background: '#ffffff',
+                              border: '1.5px dashed #d97706',
+                              borderRadius: '10px',
+                              color: '#92400e',
+                              fontSize: '0.8rem',
+                              fontWeight: '700',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            <Upload size={16} />
+                            <span>
+                              {isCompressing
+                                ? 'Processing image...'
+                                : form.paymentReceiptFileName
+                                ? `Uploaded: ${form.paymentReceiptFileName}`
+                                : 'Choose Payment Receipt / QR Screenshot'}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={handleReceiptUpload}
+                              style={{ display: 'none' }}
+                            />
+                          </label>
+                          {form.paymentReceiptImage && (
+                            <div style={{ marginTop: '8px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                              <img
+                                src={form.paymentReceiptImage}
+                                alt="Uploaded payment proof"
+                                style={{ width: '54px', height: '54px', objectFit: 'cover', borderRadius: '8px', border: '1px solid #f59e0b' }}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setForm({ ...form, paymentReceiptImage: '', paymentReceiptFileName: '' })}
+                                style={{ background: '#fee2e2', color: '#b91c1c', border: 'none', padding: '5px 10px', borderRadius: '6px', fontSize: '0.72rem', fontWeight: '700', cursor: 'pointer' }}
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        <div>
+                          <label style={{ fontSize: '0.74rem', fontWeight: '800', color: '#78350f', display: 'block', marginBottom: '4px' }}>
+                            Transaction / UTR Reference ID *
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="e.g. 429812349876 / UPI Ref"
+                            value={form.paymentUTR}
+                            onChange={(e) => setForm({ ...form, paymentUTR: e.target.value })}
+                            style={{ width: '100%', padding: '8px 12px', border: '1px solid #fcd34d', borderRadius: '8px', fontSize: '0.82rem', background: '#ffffff' }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {/* =================================================================
+                  STEP 2: SETUP PASSWORD FOR EMAIL LOGIN
+                 ================================================================= */}
+              {step === 2 && (
+                <>
+                  <div>
+                    <h3 style={{ fontSize: '1.08rem', fontWeight: '800', color: '#0b1f44', margin: '0 0 4px 0' }}>
+                      2. Setup Password for Email Sign-In
+                    </h3>
+                    <p style={{ fontSize: '0.82rem', color: '#64748b', margin: 0 }}>
+                      Create a password so you can log in using <strong>Sign In with Email &amp; Password</strong> (<strong>{form.email}</strong>) anytime, in addition to Google.
+                    </p>
+                  </div>
+
+                  <div
+                    style={{
+                      background: '#eff6ff',
+                      border: '1px solid #bae6fd',
+                      borderRadius: '12px',
+                      padding: '12px 14px',
+                      fontSize: '0.8rem',
+                      color: '#0369a1'
+                    }}
+                  >
+                    Email Login ID: <strong>{form.email}</strong>
+                  </div>
+
+                  <div className="responsive-grid-2">
+                    <div>
+                      <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                        Create Password (min 6 characters) *
+                      </label>
+                      <div style={{ position: 'relative' }}>
+                        <input
+                          type={showPass ? 'text' : 'password'}
+                          placeholder="Enter strong password"
+                          value={form.password}
+                          onChange={(e) => setForm({ ...form, password: e.target.value })}
+                          style={{ width: '100%', padding: '10px 38px 10px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.86rem' }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPass(!showPass)}
+                          style={{ position: 'absolute', right: '10px', top: '9px', background: 'none', border: 'none', color: '#64748b', cursor: 'pointer' }}
+                        >
+                          {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                        Confirm Password *
+                      </label>
+                      <div style={{ position: 'relative' }}>
+                        <input
+                          type={showConfirmPass ? 'text' : 'password'}
+                          placeholder="Re-enter password"
+                          value={form.confirmPassword}
+                          onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
+                          style={{ width: '100%', padding: '10px 38px 10px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.86rem' }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowConfirmPass(!showConfirmPass)}
+                          style={{ position: 'absolute', right: '10px', top: '9px', background: 'none', border: 'none', color: '#64748b', cursor: 'pointer' }}
+                        >
+                          {showConfirmPass ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                      Short Introduction / JCI Journey Bio (Optional)
+                    </label>
+                    <textarea
+                      rows={3}
+                      placeholder="Tell fellow Jaycees about your background, expertise, and community interests..."
+                      value={form.bio}
+                      onChange={(e) => setForm({ ...form, bio: e.target.value })}
+                      style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
+                    />
+                  </div>
+                </>
+              )}
+
+              {/* =================================================================
+                  STEP 3: BUSINESS / PROFESSION DETAILS
+                 ================================================================= */}
+              {step === 3 && (
+                <>
+                  <div>
+                    <h3 style={{ fontSize: '1.08rem', fontWeight: '800', color: '#0b1f44', margin: '0 0 4px 0' }}>
+                      3. Business / Profession Details
+                    </h3>
+                    <p style={{ fontSize: '0.82rem', color: '#64748b', margin: 0 }}>
+                      These details power your dedicated Member Website and Business Directory listing once approved.
+                    </p>
+                  </div>
+
+                  <div className="responsive-grid-2">
+                    <div>
+                      <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                        Business / Enterprise / Clinic Name *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. Sri Krishna Soft Solutions"
+                        value={form.businessName}
+                        onChange={(e) => setForm({ ...form, businessName: e.target.value })}
+                        style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                        Industry Category *
+                      </label>
+                      <select
+                        value={form.businessCategory}
+                        onChange={(e) => setForm({ ...form, businessCategory: e.target.value })}
+                        style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
+                      >
+                        {BUSINESS_CATEGORIES.filter((c) => c !== 'All').map((cat) => (
+                          <option key={cat} value={cat}>{cat}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                      Business Tagline / One-Line Summary
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Custom Web & Mobile Apps, Cloud ERP & Digital Transformation"
+                      value={form.businessTagline}
+                      onChange={(e) => setForm({ ...form, businessTagline: e.target.value })}
+                      style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
+                    />
+                  </div>
+
+                  <div className="responsive-grid-2">
+                    <div>
+                      <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                        Office / Business Address
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Street, Area, Tirupati, AP"
+                        value={form.businessAddress}
+                        onChange={(e) => setForm({ ...form, businessAddress: e.target.value })}
+                        style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                        Website URL (Optional)
+                      </label>
+                      <input
+                        type="url"
+                        placeholder="https://yourbusiness.com"
+                        value={form.website}
+                        onChange={(e) => setForm({ ...form, website: e.target.value })}
+                        style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                      Exclusive Jaycee Member Offer (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 15% Discount or Complimentary Consultation for Jaycees"
+                      value={form.memberDiscount}
+                      onChange={(e) => setForm({ ...form, memberDiscount: e.target.value })}
+                      style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
+                    />
+                  </div>
+                </>
+              )}
+
+              {/* =================================================================
+                  STEP 4: CREATE PRODUCTS / SERVICES CATALOG
+                 ================================================================= */}
+              {step === 4 && (
+                <>
+                  <div>
+                    <h3 style={{ fontSize: '1.08rem', fontWeight: '800', color: '#0b1f44', margin: '0 0 4px 0' }}>
+                      4. Create Your Products / Services
+                    </h3>
+                    <p style={{ fontSize: '0.82rem', color: '#64748b', margin: 0 }}>
+                      Add offerings to showcase on your dedicated Member Website. Choose whether each displays its price or an Enquiry button.
+                    </p>
+                  </div>
+
+                  {/* Add Offering Card */}
+                  <div
+                    style={{
+                      background: '#f8fafc',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: '14px',
+                      padding: '16px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '12px'
+                    }}
+                  >
+                    <div className="responsive-grid-2">
+                      <div>
+                        <label style={{ fontSize: '0.72rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>
+                          Product / Service Name
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. Website & ERP Package"
+                          value={offeringDraft.name}
+                          onChange={(e) => setOfferingDraft({ ...offeringDraft, name: e.target.value })}
+                          style={{ width: '100%', padding: '8px 11px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.82rem', background: '#ffffff' }}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ fontSize: '0.72rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>
+                          Pricing Display Option
+                        </label>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                          <button
+                            type="button"
+                            onClick={() => setOfferingDraft({ ...offeringDraft, displayMode: 'PRICE' })}
+                            style={{
+                              padding: '8px',
+                              borderRadius: '8px',
+                              fontSize: '0.75rem',
+                              fontWeight: '700',
+                              cursor: 'pointer',
+                              border: offeringDraft.displayMode === 'PRICE' ? '2px solid #005696' : '1px solid #cbd5e1',
+                              background: offeringDraft.displayMode === 'PRICE' ? '#e0f2fe' : '#ffffff',
+                              color: offeringDraft.displayMode === 'PRICE' ? '#005696' : '#475569'
+                            }}
+                          >
+                            Show Price
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setOfferingDraft({ ...offeringDraft, displayMode: 'ENQUIRY' })}
+                            style={{
+                              padding: '8px',
+                              borderRadius: '8px',
+                              fontSize: '0.75rem',
+                              fontWeight: '700',
+                              cursor: 'pointer',
+                              border: offeringDraft.displayMode === 'ENQUIRY' ? '2px solid #b45309' : '1px solid #cbd5e1',
+                              background: offeringDraft.displayMode === 'ENQUIRY' ? '#fffbeb' : '#ffffff',
+                              color: offeringDraft.displayMode === 'ENQUIRY' ? '#b45309' : '#475569'
+                            }}
+                          >
+                            Enquiry Button
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {offeringDraft.displayMode === 'PRICE' && (
+                      <div>
+                        <label style={{ fontSize: '0.72rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>
+                          Indicative Price / Starting Rate
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. ₹ 25,000 onwards"
+                          value={offeringDraft.price}
+                          onChange={(e) => setOfferingDraft({ ...offeringDraft, price: e.target.value })}
+                          style={{ width: '100%', padding: '8px 11px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.82rem', background: '#ffffff' }}
+                        />
+                      </div>
+                    )}
+
+                    <div>
+                      <label style={{ fontSize: '0.72rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>
+                        Description
+                      </label>
+                      <textarea
+                        rows={2}
+                        placeholder="Key features, scope, and benefits..."
+                        value={offeringDraft.desc}
+                        onChange={(e) => setOfferingDraft({ ...offeringDraft, desc: e.target.value })}
+                        style={{ width: '100%', padding: '8px 11px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.82rem', background: '#ffffff' }}
+                      />
+                    </div>
+
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', color: '#334155', fontWeight: '600', cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={offeringDraft.featured !== false}
+                          onChange={(e) => setOfferingDraft({ ...offeringDraft, featured: e.target.checked })}
+                        />
+                        <span>Feature on Landing Page</span>
+                      </label>
+
+                      <button
+                        type="button"
+                        onClick={handleAddOffering}
+                        style={{
+                          background: '#005696',
+                          color: '#ffffff',
+                          border: 'none',
+                          padding: '8px 14px',
+                          borderRadius: '8px',
+                          fontSize: '0.78rem',
+                          fontWeight: '700',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px'
+                        }}
+                      >
+                        <PlusCircle size={15} />
+                        <span>Add Offering to List</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Added Offerings List */}
+                  <div>
+                    <div style={{ fontSize: '0.74rem', fontWeight: '800', color: '#475569', textTransform: 'uppercase', marginBottom: '8px' }}>
+                      Added Offerings ({offerings.length})
+                    </div>
+                    {offerings.length === 0 ? (
+                      <div style={{ fontSize: '0.8rem', color: '#64748b', background: '#f8fafc', border: '1px dashed #cbd5e1', borderRadius: '10px', padding: '14px', textAlign: 'center' }}>
+                        No offerings added yet. Fill the box above and click <strong>Add Offering to List</strong> (or submit now and add later from your dashboard).
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                        {offerings.map((item, idx) => (
+                          <div
+                            key={idx}
+                            style={{
+                              background: '#ffffff',
+                              border: '1px solid #e2e8f0',
+                              borderRadius: '10px',
+                              padding: '10px 14px',
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: '10px'
+                            }}
+                          >
+                            <div>
+                              <div style={{ fontWeight: '800', fontSize: '0.86rem', color: '#0f172a' }}>{item.name}</div>
+                              <div style={{ fontSize: '0.74rem', color: item.displayMode === 'ENQUIRY' ? '#b45309' : '#005696', fontWeight: '700' }}>
+                                {item.displayMode === 'ENQUIRY' ? 'Enquiry Button Mode' : item.price}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setOfferings((prev) => prev.filter((_, i) => i !== idx))}
+                              style={{ background: '#fee2e2', border: 'none', color: '#dc2626', borderRadius: '6px', padding: '6px', cursor: 'pointer' }}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {/* Navigation Footer Buttons */}
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  paddingTop: '14px',
+                  borderTop: '1px solid #e2e8f0',
+                  gap: '10px'
+                }}
+              >
+                {step > 1 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrorMsg('');
+                      setStep((prev) => prev - 1);
+                    }}
+                    style={{
+                      background: '#f1f5f9',
+                      border: '1px solid #cbd5e1',
+                      color: '#334155',
+                      padding: '10px 16px',
+                      borderRadius: '10px',
+                      fontSize: '0.84rem',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px'
+                    }}
+                  >
+                    <ArrowLeft size={15} />
+                    <span>Previous</span>
+                  </button>
+                ) : (
+                  <span style={{ fontSize: '0.76rem', color: '#64748b' }}>Step {step} of 4</span>
+                )}
+
+                {step < 4 ? (
+                  <button
+                    type="button"
+                    onClick={handleNextStep}
+                    className="btn btn-primary"
+                    style={{ borderRadius: '10px' }}
+                  >
+                    <span>Continue to Step {step + 1}</span>
+                    <ArrowRight size={16} />
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    className="btn btn-gold"
+                    style={{ borderRadius: '10px', fontWeight: '800' }}
+                  >
+                    <Sparkles size={16} />
+                    <span>Submit Application for Admin Approval</span>
+                  </button>
+                )}
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function prevOrSame(nextPhone, currentBizPhone, prevPhone) {
+  if (!currentBizPhone || currentBizPhone === prevPhone) return nextPhone;
+  return currentBizPhone;
+}
