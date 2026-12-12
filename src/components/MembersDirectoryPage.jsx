@@ -18,7 +18,7 @@ export default function MembersDirectoryPage({ onSelectMember, onBackHome, onOpe
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState('ALL'); // 'ALL' | 'PST' | 'OFFICERS' | 'MEMBERS'
 
-  const { pst, loOfficers, generalMembers, allPublic } = useMemo(() => getCategorizedMembers(), []);
+  const { pst, loOfficers, generalMembers, partnerLoMembers, allPublic } = useMemo(() => getCategorizedMembers(), []);
 
   const matchesSearch = (member) => {
     if (!searchQuery.trim()) return true;
@@ -28,6 +28,8 @@ export default function MembersDirectoryPage({ onSelectMember, onBackHome, onOpe
       member.designation?.toLowerCase().includes(q) ||
       member.businessName?.toLowerCase().includes(q) ||
       member.businessCategory?.toLowerCase().includes(q) ||
+      member.homeChapter?.toLowerCase().includes(q) ||
+      member.chapter?.toLowerCase().includes(q) ||
       member.membershipId?.toLowerCase().includes(q)
     );
   };
@@ -35,16 +37,20 @@ export default function MembersDirectoryPage({ onSelectMember, onBackHome, onOpe
   const filteredPST = pst.filter(matchesSearch);
   const filteredOfficers = loOfficers.filter(matchesSearch);
   const filteredMembers = generalMembers.filter(matchesSearch);
+  const filteredPartnerLO = partnerLoMembers.filter(matchesSearch);
 
   const renderMemberCard = (member, tier) => {
     const isPST = tier === 'PST';
     const isOfficer = tier === 'OFFICER';
+    const isPartnerLo = tier === 'PARTNER_LO';
 
     const officerLabel = member.memberTypeName ? member.memberTypeName.toUpperCase() : 'LO OFFICER';
     const badgeStyles = isPST
       ? { bg: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)', color: '#92400e', border: '#f59e0b', label: member.memberTypeName ? `${member.memberTypeName.toUpperCase()} • CABINET` : 'PST • EXECUTIVE CABINET' }
       : isOfficer
       ? { bg: '#e0f2fe', color: '#0369a1', border: '#7dd3fc', label: officerLabel }
+      : isPartnerLo
+      ? { bg: '#eef2ff', color: '#3730a3', border: '#a5b4fc', label: `PARTNER LO • ${(member.homeChapter || member.chapter || 'VISITING JAYCEE').toUpperCase()}` }
       : { bg: '#dcfce7', color: '#065f46', border: '#86efac', label: member.memberTypeName ? member.memberTypeName.toUpperCase() : 'JAYCEE MEMBER' };
 
     return (
@@ -332,7 +338,8 @@ export default function MembersDirectoryPage({ onSelectMember, onBackHome, onOpe
               { id: 'ALL', label: `All (${allPublic.length})` },
               { id: 'PST', label: `PST (${pst.length})` },
               { id: 'OFFICERS', label: `LO Officers (${loOfficers.length})` },
-              { id: 'MEMBERS', label: `Members (${generalMembers.length})` }
+              { id: 'MEMBERS', label: `Members (${generalMembers.length})` },
+              { id: 'PARTNER_LO', label: `Partner LO Jaycees (${partnerLoMembers.length})` }
             ].map(tab => (
               <button
                 key={tab.id}
@@ -430,6 +437,30 @@ export default function MembersDirectoryPage({ onSelectMember, onBackHome, onOpe
             ) : (
               <div style={{ background: '#ffffff', padding: '24px', borderRadius: '16px', border: '1px solid #e2e8f0', color: '#64748b' }}>
                 No Chapter Members match "{searchQuery}".
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* SECTION 4: PARTNER LO / VISITING JAYCEES */}
+        {(activeFilter === 'PARTNER_LO' || (activeFilter === 'ALL' && filteredPartnerLO.length > 0)) && (
+          <section>
+            <div style={{ marginBottom: '24px' }}>
+              <div style={{ fontSize: '0.75rem', fontWeight: '800', color: '#4338ca', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '4px' }}>
+                INTER-CHAPTER B2B ALLIANCE • OTHER JCI LOs
+              </div>
+              <h2 style={{ fontSize: '1.65rem', fontWeight: '900', color: '#0b1f44', margin: 0 }}>
+                Partner LO &amp; Visiting Jaycees
+              </h2>
+            </div>
+
+            {filteredPartnerLO.length > 0 ? (
+              <div className="grid-3">
+                {filteredPartnerLO.map(member => renderMemberCard(member, 'PARTNER_LO'))}
+              </div>
+            ) : (
+              <div style={{ background: '#ffffff', padding: '24px', borderRadius: '16px', border: '1px solid #e2e8f0', color: '#64748b' }}>
+                No Partner LO Jaycees currently listed{searchQuery ? ` matching "${searchQuery}"` : ''}.
               </div>
             )}
           </section>

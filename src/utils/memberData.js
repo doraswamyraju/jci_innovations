@@ -207,9 +207,12 @@ export function getCategorizedMembers() {
   const pst = [];
   const loOfficers = [];
   const generalMembers = [];
+  const partnerLoMembers = [];
 
   for (const member of members) {
-    if (member.memberTypeSection === 'PST' || isPresident(member) || isSecretary(member) || isTreasurer(member)) {
+    if (member.affiliationType === 'OTHER_LO') {
+      partnerLoMembers.push(member);
+    } else if (member.memberTypeSection === 'PST' || isPresident(member) || isSecretary(member) || isTreasurer(member)) {
       pst.push(member);
     } else if (member.memberTypeSection === 'LO_OFFICERS' || member.role === 'officer') {
       loOfficers.push(member);
@@ -223,7 +226,14 @@ export function getCategorizedMembers() {
     return rank(a) - rank(b);
   });
 
-  return { pst, loOfficers, generalMembers, allPublic: members };
+  return {
+    pst,
+    loOfficers,
+    generalMembers,
+    partnerLoMembers,
+    allPublic: members,
+    hostLoTotal: pst.length + loOfficers.length + generalMembers.length
+  };
 }
 
 /**

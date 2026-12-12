@@ -13,14 +13,44 @@ import {
   ChevronRight 
 } from 'lucide-react';
 import { BUSINESSES, BUSINESS_CATEGORIES, TIRUPATI_CHAPTERS } from '../data/mockData';
+import { getPublicChapterMembers } from '../utils/memberData';
 
 export default function BusinessDirectory({ onSelectBusiness, onOpenRegister, onOpenBusinessNetworkPage, hidePageCta = false }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedChapter, setSelectedChapter] = useState('All');
 
+  const combinedBusinesses = useMemo(() => {
+    const publicMembers = getPublicChapterMembers();
+    const existingNames = new Set(BUSINESSES.map((b) => String(b.name || '').toLowerCase()));
+    const dynamicEntries = publicMembers
+      .filter((m) => m.businessName && !existingNames.has(String(m.businessName).toLowerCase()))
+      .map((m) => ({
+        id: m.id,
+        name: m.businessName,
+        ownerName: m.fullName,
+        ownerDesignation: m.affiliationType === 'OTHER_LO'
+          ? `Partner LO Jaycee (${m.homeChapter || m.chapter})`
+          : (m.designation || 'Jaycee Member'),
+        category: m.businessCategory || 'Other',
+        chapter: m.homeChapter || m.chapter || 'JCI Tirupati Innovations',
+        tagline: m.businessTagline || 'Verified Jaycee Member Enterprise',
+        description: m.jciJourney?.bio || 'Verified Jaycee-owned business listed on JCI Tirupati Innovations B2B Exchange.',
+        address: m.businessAddress || 'Tirupati, AP, India',
+        phone: m.phone || '',
+        whatsapp: m.whatsapp || '',
+        email: m.email || '',
+        logo: m.avatar,
+        coverImage: 'https://images.unsplash.com/photo-1497366216548-37526070297c?w=800&auto=format&fit=crop&q=80',
+        memberOffer: m.memberDiscount || '',
+        website: m.website || '',
+        productsAndServices: Array.isArray(m.products) ? m.products : []
+      }));
+    return [...dynamicEntries, ...BUSINESSES];
+  }, []);
+
   const filteredBusinesses = useMemo(() => {
-    return BUSINESSES.filter((biz) => {
+    return combinedBusinesses.filter((biz) => {
       const matchesSearch = 
         biz.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         biz.ownerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -36,7 +66,7 @@ export default function BusinessDirectory({ onSelectBusiness, onOpenRegister, on
 
       return matchesSearch && matchesCategory && matchesChapter;
     });
-  }, [searchQuery, selectedCategory, selectedChapter]);
+  }, [searchQuery, selectedCategory, selectedChapter, combinedBusinesses]);
 
   return (
     <section id="directory" className="section-padding" style={{ background: '#f8fafc', position: 'relative' }}>

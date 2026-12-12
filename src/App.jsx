@@ -520,6 +520,7 @@ export default function App() {
         />
       ) : routeState.view === 'business-network' ? (
         <BusinessNetworkPage
+          key={`biz-network-${dataSyncVersion}`}
           connectFeed={connectFeed}
           siteSettings={siteSettings}
           onBackHome={() => handleNavigatePage('home')}
@@ -591,6 +592,7 @@ export default function App() {
           />
 
           <BusinessDirectory
+            key={`biz-dir-${dataSyncVersion}`}
             onSelectBusiness={handleOpenBusinessAsMemberPage}
             onOpenRegister={openJoinJayceeModal}
             onOpenBusinessNetworkPage={() => handleNavigatePage('business-network')}
