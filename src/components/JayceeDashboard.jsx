@@ -53,6 +53,13 @@ import { loadStoredData, saveStoredData, exportToCSV, formatINR } from '../utils
 import { DatabaseService } from '../services/databaseService';
 import { getAllMembersRaw, slugifyProductName } from '../utils/memberData';
 import { getSiteSettings, saveSiteSettings, computeActualChapterMetrics } from '../utils/siteSettings';
+import {
+  getMemberTypes,
+  addMemberType,
+  deleteMemberType,
+  addPortfolioToMemberType,
+  removePortfolioFromMemberType
+} from '../utils/memberHierarchy';
 import { generateInviteToken, buildAccountSetupUrl, sendMemberSetupInviteEmail } from '../utils/inviteService';
 
 import { 
@@ -117,7 +124,7 @@ export default function JayceeDashboard({
     return authenticatedUser || loadStoredData('jci_auth_user', null) || DEMO_USERS[0];
   });
   const [localSiteSettings, setLocalSiteSettings] = useState(() => initialSiteSettings || getSiteSettings());
-  const [activeTab, setActiveTab] = useState('leads'); // 'leads' | 'catalog' | 'vcard' | 'flyers' | 'assets' | 'accounts' | 'handover' | 'showcase' | 'calendar' | 'users'
+  const [activeTab, setActiveTab] = useState('leads'); // 'leads' | 'catalog' | 'vcard' | 'flyers' | 'assets' | 'accounts' | 'handover' | 'showcase' | 'calendar' | 'users' | 'member-types'
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [dbStatus, setDbStatus] = useState(() => DatabaseService.getStatus());
@@ -125,40 +132,28 @@ export default function JayceeDashboard({
   // Topbar dropdown states
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
-  const [notificationsList, setNotificationsList] = useState([
-    {
-      id: 'notif-1',
-      title: 'Deal Won: ₹ 14,50,000 Logged',
-      desc: 'Commercial Office Space 30kW Solar deal closed successfully!',
-      time: '12m ago',
-      unread: true,
-      targetTab: 'leads'
-    },
-    {
-      id: 'notif-2',
-      title: 'Dual-Signoff Treasury Action Required',
-      desc: 'Voucher VCH-402 (₹25,000 for Stage Backdrop) awaits President signoff.',
-      time: '45m ago',
-      unread: true,
-      targetTab: 'accounts'
-    },
-    {
-      id: 'notif-3',
-      title: 'Chapter GBM & Leadership Conclave',
-      desc: 'General Body Meeting on Oct 25 at Hotel Bliss. RSVP is open.',
-      time: '2h ago',
-      unread: true,
-      targetTab: 'calendar'
-    }
-  ]);
+  const [readNotifIds, setReadNotifIds] = useState([]);
 
-  // Dynamic state with production-grade LocalStorage & Cloud DB sync
+  // Super Admin configurable Member Types & Inner Portfolios
+  const [memberTypes, setMemberTypes] = useState(() => getMemberTypes());
+  const [newMemberTypeForm, setNewMemberTypeForm] = useState({
+    name: '',
+    section: 'LO_OFFICERS',
+    baseRole: 'officer',
+    initialPortfolios: ''
+  });
+  const [portfolioDrafts, setPortfolioDrafts] = useState({});
+
+  const LEGACY_DUMMY_LEAD_IDS = new Set(['lead-1', 'lead-2', 'lead-3', 'lead-4', 'lead-5']);
+
+  // Dynamic state with LocalStorage & Cloud DB sync (no hardcoded dummy deals for members)
   const [leadsList, setLeadsList] = useState(() => {
-    const raw = loadStoredData('jci_leads', INITIAL_LEADS_PIPELINE);
-    return Array.isArray(raw) ? raw.map(l => ({
-      ...l,
-      stage: l.stage || 'NEW'
-    })) : INITIAL_LEADS_PIPELINE;
+    const raw = loadStoredData('jci_leads', []);
+    return Array.isArray(raw)
+      ? raw
+          .filter(l => l && !LEGACY_DUMMY_LEAD_IDS.has(l.id))
+          .map(l => ({ ...l, stage: l.stage || 'NEW' }))
+      : [];
   });
   const [assetsList, setAssetsList] = useState(() => loadStoredData('jci_assets', INITIAL_CHAPTER_ASSETS));
   const [accountsList, setAccountsList] = useState(() => loadStoredData('jci_accounts', INITIAL_ACCOUNTS_LEDGER));
@@ -243,6 +238,8 @@ export default function JayceeDashboard({
       setUserProducts(resolvedUser.products || []);
       setCardThemeId(resolvedUser.cardTheme || 'royal-blue');
       setTenantActive(resolvedUser.tenantEnabled || false);
+      setFlyerMemberName(resolvedUser.fullName || 'Jc. Member');
+      setFlyerDesignation(resolvedUser.designation || 'Active Member');
 
       setUsersList(prev => {
         const emailLower = resolvedUser.email?.toLowerCase();
@@ -291,7 +288,7 @@ export default function JayceeDashboard({
         DatabaseService.getSchedule()
       ]);
       setUsersList(users);
-      setLeadsList(leads);
+      setLeadsList(Array.isArray(leads) ? leads.filter(l => l && !LEGACY_DUMMY_LEAD_IDS.has(l.id)) : []);
       setAssetsList(assets);
       setAccountsList(accounts);
       setCalendarList(cal);
@@ -314,6 +311,9 @@ export default function JayceeDashboard({
     email: '',
     phone: '',
     role: 'member',
+    memberTypeId: 'type-member',
+    memberTypeName: 'General Members',
+    memberTypeSection: 'MEMBERS',
     designation: 'Active Member / Entrepreneur',
     password: 'Password@2027',
     businessName: '',
@@ -403,11 +403,52 @@ export default function JayceeDashboard({
   const [editingProductIndex, setEditingProductIndex] = useState(null);
   const [newProductForm, setNewProductForm] = useState(EMPTY_PRODUCT_FORM);
 
-  // Flyer Studio state
+  // Flyer Studio state (defaults to logged-in member instead of dummy member)
   const [flyerType, setFlyerType] = useState('BIRTHDAY');
-  const [flyerMemberName, setFlyerMemberName] = useState('Jc. B. Naveen Kumar');
-  const [flyerDesignation, setFlyerDesignation] = useState('Director (Youth & Sports)');
+  const [flyerMemberName, setFlyerMemberName] = useState(currentUser.fullName || 'Jc. Member');
+  const [flyerDesignation, setFlyerDesignation] = useState(currentUser.designation || 'Active Member');
   const [flyerCustomWish, setFlyerCustomWish] = useState('May this year bring immense leadership, prosperity, happiness, and greater heights in all your entrepreneurial endeavors!');
+
+  const handleAddMemberTypeSubmit = (e) => {
+    e.preventDefault();
+    if (!newMemberTypeForm.name.trim()) return;
+    const portfolios = newMemberTypeForm.initialPortfolios
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean);
+    const updated = addMemberType({
+      name: newMemberTypeForm.name,
+      section: newMemberTypeForm.section,
+      baseRole: newMemberTypeForm.baseRole,
+      portfolios
+    });
+    setMemberTypes(updated);
+    setNewMemberTypeForm({ name: '', section: 'LO_OFFICERS', baseRole: 'officer', initialPortfolios: '' });
+    showToast('✓ Member Type & Inner Portfolios created!');
+  };
+
+  const handleDeleteMemberType = (typeId) => {
+    if (window.confirm('Remove this member type? Existing users keep their designations.')) {
+      const updated = deleteMemberType(typeId);
+      setMemberTypes(updated);
+      showToast('Member type removed.');
+    }
+  };
+
+  const handleAddPortfolioToType = (typeId) => {
+    const draft = portfolioDrafts[typeId] || '';
+    if (!draft.trim()) return;
+    const updated = addPortfolioToMemberType(typeId, draft);
+    setMemberTypes(updated);
+    setPortfolioDrafts(prev => ({ ...prev, [typeId]: '' }));
+    showToast('✓ Inner portfolio added!');
+  };
+
+  const handleRemovePortfolioFromType = (typeId, portfolioName) => {
+    const updated = removePortfolioFromMemberType(typeId, portfolioName);
+    setMemberTypes(updated);
+    showToast('Portfolio removed from type.');
+  };
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -438,13 +479,17 @@ export default function JayceeDashboard({
     const inviteToken = generateInviteToken();
     const setupUrl = buildAccountSetupUrl(newUserForm.email, inviteToken);
 
+    const selectedType = memberTypes.find(t => t.id === newUserForm.memberTypeId);
     const createdUser = {
       id: `user-${Date.now()}`,
       role: newUserForm.role,
+      memberTypeId: selectedType?.id || newUserForm.memberTypeId || '',
+      memberTypeName: selectedType?.name || newUserForm.memberTypeName || '',
+      memberTypeSection: selectedType?.section || newUserForm.memberTypeSection || '',
       roleTitle: newUserForm.role === 'president' 
         ? 'Admin - Current Year President' 
         : newUserForm.role === 'officer' 
-        ? 'Chapter Officer' 
+        ? (selectedType?.name || 'Chapter Officer')
         : newUserForm.role === 'super_admin' 
         ? 'Super Admin' 
         : 'Member - Entrepreneur',
@@ -458,12 +503,12 @@ export default function JayceeDashboard({
       whatsapp: newUserForm.phone?.replace(/[^0-9]/g, '') || '919849000000',
       avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
       bloodGroup: 'O+ve',
-      businessName: newUserForm.businessName || 'Jaycee Enterprise',
+      businessName: newUserForm.businessName || '',
       businessCategory: newUserForm.businessCategory || 'Technology & Software',
-      businessTagline: 'Professional Products & Services in Tirupati',
+      businessTagline: '',
       businessAddress: 'Tirupati, AP, India',
-      website: 'https://jcitirupati.org',
-      memberDiscount: '10% Exclusive Discount for Jaycees',
+      website: '',
+      memberDiscount: '',
       tenantEnabled: false,
       cardTheme: 'royal-blue',
       status: 'Active',
@@ -471,9 +516,7 @@ export default function JayceeDashboard({
       accountStatus: 'INVITED',
       inviteToken,
       source: 'Admin Created',
-      products: [
-        { name: 'Initial Business Consultation', price: 'Complimentary', desc: 'B2B discussion and matchmaking' }
-      ]
+      products: []
     };
 
     const nextUsers = [createdUser, ...usersList];
@@ -487,6 +530,9 @@ export default function JayceeDashboard({
       email: '',
       phone: '',
       role: 'member',
+      memberTypeId: 'type-member',
+      memberTypeName: 'General Members',
+      memberTypeSection: 'MEMBERS',
       designation: 'Active Member / Entrepreneur',
       password: 'Password@2027',
       businessName: '',
@@ -646,6 +692,45 @@ export default function JayceeDashboard({
   const canManageChapter = isSuperAdmin || isPresident;
   const canManageAccounts = isSuperAdmin || isPresident || (isOfficer && currentUser.designation?.includes('Treasurer'));
   const canManageAssets = isSuperAdmin || isPresident || (isOfficer && (currentUser.designation?.includes('Secretary') || currentUser.designation?.includes('Treasurer')));
+
+  // Scoped Leads for current user (Admins see all chapter leads; Members see only their own real leads)
+  const visibleLeads = (isSuperAdmin || isPresident)
+    ? leadsList
+    : leadsList.filter(l => l.assignedToId === currentUser.id);
+
+  // Dynamic real notifications computed from actual app state (no dummy hardcoded alerts)
+  const rawNotifications = [];
+  if (currentUser.approvalStatus === 'PENDING_APPROVAL') {
+    rawNotifications.push({
+      id: 'notif-pending-self',
+      title: 'Profile Awaiting Chapter Admin Approval',
+      desc: 'Add your business offerings now. Your page will go live once approved.',
+      time: 'Account Status',
+      targetTab: 'catalog'
+    });
+  }
+  if (canManageChapter && pendingApprovalMembers.length > 0) {
+    rawNotifications.push({
+      id: `notif-pending-queue-${pendingApprovalMembers.length}`,
+      title: `${pendingApprovalMembers.length} Member(s) Awaiting Acceptance`,
+      desc: 'Review pending signups in Officers & Members to publish their profiles.',
+      time: 'Action Required',
+      targetTab: 'users'
+    });
+  }
+  if (visibleLeads.length > 0) {
+    rawNotifications.push({
+      id: `notif-lead-${visibleLeads[0].id}`,
+      title: `Latest Lead: ${visibleLeads[0].title}`,
+      desc: `Client: ${visibleLeads[0].clientName}`,
+      time: visibleLeads[0].createdAt || 'Recent',
+      targetTab: 'leads'
+    });
+  }
+  const notificationsList = rawNotifications.map(n => ({
+    ...n,
+    unread: !readNotifIds.includes(n.id)
+  }));
 
   // Actions
   const handleUpdateLeadStage = (leadId, newStage, closedValue = null) => {
@@ -992,7 +1077,7 @@ export default function JayceeDashboard({
       { label: 'Follow Up Date', key: 'nextFollowUpDate' },
       { label: 'Notes', key: 'notes' }
     ];
-    exportToCSV('JCI_Innovations_Leads_CRM', headers, leadsList);
+    exportToCSV('JCI_Innovations_Leads_CRM', headers, visibleLeads);
     showToast('✓ Leads & Referrals exported to CSV!');
   };
 
@@ -1152,100 +1237,127 @@ END:VCARD`;
       position: 'fixed',
       inset: 0,
       zIndex: 1000,
-      background: '#f8fafc',
+      background: '#f1f5f9',
       color: '#0f172a',
       display: 'flex',
       overflow: 'hidden',
       fontFamily: 'Inter, system-ui, -apple-system, sans-serif'
     }}>
       {/* =========================================================================
-          1. DEDICATED SIDEBAR (DESKTOP & MOBILE DRAWER)
+          1. REDESIGNED EXECUTIVE SIDEBAR (DESKTOP & MOBILE DRAWER)
          ========================================================================= */}
       {/* Mobile Backdrop */}
       {mobileSidebarOpen && (
-        <div 
+        <div
           onClick={() => setMobileSidebarOpen(false)}
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(15, 23, 42, 0.6)',
+            background: 'rgba(6, 18, 44, 0.72)',
             zIndex: 1050,
-            backdropFilter: 'blur(3px)'
+            backdropFilter: 'blur(4px)'
           }}
         />
       )}
 
       <aside style={{
-        width: '270px',
-        background: '#ffffff',
-        borderRight: '1px solid #e2e8f0',
+        width: '280px',
+        background: 'linear-gradient(180deg, #06122c 0%, #0b1f44 58%, #0f2957 100%)',
+        borderRight: '1px solid rgba(255, 255, 255, 0.08)',
         display: 'flex',
         flexDirection: 'column',
         zIndex: 1100,
-        boxShadow: '2px 0 12px rgba(0,0,0,0.03)',
+        boxShadow: '6px 0 28px rgba(4, 10, 23, 0.18)',
         transition: 'transform 0.25s ease-in-out',
-        position: 'relative'
+        position: 'relative',
+        color: '#f8fafc'
       }} className={`dashboard-sidebar ${mobileSidebarOpen ? 'open' : ''}`}>
-        
+
         {/* Sidebar Header: JCI Branding */}
         <div style={{
-          padding: '20px',
-          borderBottom: '1px solid #f1f5f9',
+          padding: '20px 20px 18px',
+          borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'space-between',
-          background: '#ffffff'
+          justifyContent: 'space-between'
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <JciLogo height={38} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '11px' }}>
+            <div style={{
+              background: '#ffffff',
+              padding: '5px 8px',
+              borderRadius: '11px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              boxShadow: '0 4px 12px rgba(0, 0, 0, 0.2)'
+            }}>
+              <JciLogo height={32} />
+            </div>
             <div>
-              <div style={{ fontSize: '0.92rem', fontWeight: '800', color: '#005696', letterSpacing: '-0.02em', lineHeight: '1.2' }}>
+              <div style={{ fontSize: '0.96rem', fontWeight: '800', color: '#ffffff', letterSpacing: '-0.02em', lineHeight: '1.2' }}>
                 JCI Innovations
               </div>
-              <div style={{ fontSize: '0.7rem', fontWeight: '600', color: '#64748b' }}>
-                Member & Governance Hub
+              <div style={{ fontSize: '0.68rem', fontWeight: '700', color: '#38bdf8', letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+                Zone XXVI (26) • Hub
               </div>
             </div>
           </div>
 
-          <button 
+          <button
             onClick={() => setMobileSidebarOpen(false)}
             className="mobile-close-btn"
-            style={{ display: 'none', background: 'transparent', border: 'none', color: '#64748b', cursor: 'pointer' }}
+            style={{ display: 'none', background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: '8px', padding: '5px', color: '#e2e8f0', cursor: 'pointer' }}
           >
-            <X size={20} />
+            <X size={18} />
           </button>
         </div>
 
-        {/* User Card Inside Sidebar */}
+        {/* User Identity Glass Card */}
         <div style={{
-          padding: '16px 20px',
-          background: '#f8fafc',
-          borderBottom: '1px solid #e2e8f0',
+          margin: '14px 14px 6px',
+          padding: '13px 14px',
+          background: 'rgba(255, 255, 255, 0.06)',
+          border: '1px solid rgba(255, 255, 255, 0.12)',
+          borderRadius: '14px',
           display: 'flex',
           alignItems: 'center',
-          gap: '12px'
+          gap: '12px',
+          backdropFilter: 'blur(10px)'
         }}>
-          <img 
-            src={currentUser.avatar} 
+          <img
+            src={currentUser.avatar}
             alt={currentUser.fullName}
             style={{
               width: '44px',
               height: '44px',
-              borderRadius: '50%',
+              borderRadius: '12px',
               objectFit: 'cover',
-              border: '2px solid #0284c7'
+              border: '2px solid #38bdf8',
+              flexShrink: 0
             }}
           />
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: '0.84rem', fontWeight: '700', color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ fontSize: '0.84rem', fontWeight: '800', color: '#ffffff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {currentUser.fullName}
             </div>
-            <div style={{ fontSize: '0.72rem', color: '#0284c7', fontWeight: '600', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <div style={{ fontSize: '0.72rem', color: '#7dd3fc', fontWeight: '600', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {currentUser.designation}
             </div>
-            <div style={{ fontSize: '0.68rem', color: '#64748b' }}>
-              Blood: <strong>{currentUser.bloodGroup}</strong> • {currentUser.membershipId}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px' }}>
+              <span style={{
+                fontSize: '0.62rem',
+                fontWeight: '800',
+                padding: '2px 7px',
+                borderRadius: '999px',
+                background: currentUser.approvalStatus === 'PENDING_APPROVAL' ? 'rgba(245, 158, 11, 0.22)' : 'rgba(16, 185, 129, 0.22)',
+                color: currentUser.approvalStatus === 'PENDING_APPROVAL' ? '#fbbf24' : '#34d399',
+                textTransform: 'uppercase'
+              }}>
+                {currentUser.approvalStatus === 'PENDING_APPROVAL' ? 'Pending Approval' : (currentUser.role === 'super_admin' ? 'Super Admin' : 'Verified')}
+              </span>
+              {currentUser.bloodGroup && (
+                <span style={{ fontSize: '0.66rem', color: '#94a3b8' }}>• {currentUser.bloodGroup}</span>
+              )}
             </div>
           </div>
         </div>
@@ -1253,137 +1365,73 @@ END:VCARD`;
         {/* Navigation Items (Scrollable) */}
         <div style={{
           flex: 1,
-          padding: '16px 12px',
+          padding: '10px 12px 16px',
           overflowY: 'auto',
           display: 'flex',
           flexDirection: 'column',
           gap: '4px'
         }}>
-          {/* Section 1: Business & Growth */}
-          <div style={{ fontSize: '0.68rem', fontWeight: '800', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.08em', padding: '8px 12px 4px' }}>
-            My Business & Growth
+          {/* Section 1: Workspace */}
+          <div style={{ fontSize: '0.66rem', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.1em', padding: '10px 12px 4px' }}>
+            My Workspace
           </div>
 
-          <button
-            onClick={() => { setActiveTab('leads'); setMobileSidebarOpen(false); }}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '10px 14px',
-              borderRadius: '10px',
-              border: 'none',
-              background: activeTab === 'leads' ? '#e0f2fe' : 'transparent',
-              color: activeTab === 'leads' ? '#005696' : '#334155',
-              fontWeight: activeTab === 'leads' ? '700' : '500',
-              fontSize: '0.84rem',
-              cursor: 'pointer',
-              textAlign: 'left'
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <TrendingUp size={17} color={activeTab === 'leads' ? '#0284c7' : '#64748b'} />
-              <span>Leads & Referrals CRM</span>
-            </div>
-            <span style={{
-              background: activeTab === 'leads' ? '#0284c7' : '#e2e8f0',
-              color: activeTab === 'leads' ? '#ffffff' : '#475569',
-              fontSize: '0.68rem',
-              fontWeight: '700',
-              padding: '2px 7px',
-              borderRadius: '99px'
-            }}>
-              {leadsList.length}
-            </span>
-          </button>
-
-          <button
-            onClick={() => { setActiveTab('catalog'); setMobileSidebarOpen(false); }}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-              padding: '10px 14px',
-              borderRadius: '10px',
-              border: 'none',
-              background: activeTab === 'catalog' ? '#e0f2fe' : 'transparent',
-              color: activeTab === 'catalog' ? '#005696' : '#334155',
-              fontWeight: activeTab === 'catalog' ? '700' : '500',
-              fontSize: '0.84rem',
-              cursor: 'pointer',
-              textAlign: 'left'
-            }}
-          >
-            <Package size={17} color={activeTab === 'catalog' ? '#0284c7' : '#64748b'} />
-            <span>Products & Services</span>
-          </button>
-
-          <button
-            onClick={() => { setActiveTab('vcard'); setMobileSidebarOpen(false); }}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-              padding: '10px 14px',
-              borderRadius: '10px',
-              border: 'none',
-              background: activeTab === 'vcard' ? '#e0f2fe' : 'transparent',
-              color: activeTab === 'vcard' ? '#005696' : '#334155',
-              fontWeight: activeTab === 'vcard' ? '700' : '500',
-              fontSize: '0.84rem',
-              cursor: 'pointer',
-              textAlign: 'left'
-            }}
-          >
-            <QrCode size={17} color={activeTab === 'vcard' ? '#0284c7' : '#64748b'} />
-            <span>Digital Card & QR Hub</span>
-          </button>
-
-          <button
-            onClick={() => { setActiveTab('flyers'); setMobileSidebarOpen(false); }}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-              padding: '10px 14px',
-              borderRadius: '10px',
-              border: 'none',
-              background: activeTab === 'flyers' ? '#fce7f3' : 'transparent',
-              color: activeTab === 'flyers' ? '#be185d' : '#334155',
-              fontWeight: activeTab === 'flyers' ? '700' : '500',
-              fontSize: '0.84rem',
-              cursor: 'pointer',
-              textAlign: 'left'
-            }}
-          >
-            <Cake size={17} color={activeTab === 'flyers' ? '#db2777' : '#64748b'} />
-            <span>Flyer Studio (Celebrations)</span>
-          </button>
-
-          <button
-            onClick={() => { setActiveTab('calendar'); setMobileSidebarOpen(false); }}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-              padding: '10px 14px',
-              borderRadius: '10px',
-              border: 'none',
-              background: activeTab === 'calendar' ? '#e0f2fe' : 'transparent',
-              color: activeTab === 'calendar' ? '#005696' : '#334155',
-              fontWeight: activeTab === 'calendar' ? '700' : '500',
-              fontSize: '0.84rem',
-              cursor: 'pointer',
-              textAlign: 'left'
-            }}
-          >
-            <Calendar size={17} color={activeTab === 'calendar' ? '#0284c7' : '#64748b'} />
-            <span>Calendar & Reminders</span>
-          </button>
+          {[
+            { id: 'leads', label: 'Leads & Referrals CRM', icon: TrendingUp, badge: visibleLeads.length },
+            { id: 'catalog', label: 'Products & Services', icon: Package, badge: userProducts.length },
+            { id: 'vcard', label: 'Digital Card & QR Hub', icon: QrCode },
+            { id: 'flyers', label: 'Flyer Studio', icon: Cake },
+            { id: 'calendar', label: 'Chapter Calendar', icon: Calendar }
+          ].map(item => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => { setActiveTab(item.id); setMobileSidebarOpen(false); }}
+                className={`sidebar-nav-item ${isActive ? 'active' : ''}`}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '10px 13px',
+                  borderRadius: '11px',
+                  border: isActive ? '1px solid rgba(56, 189, 248, 0.35)' : '1px solid transparent',
+                  borderLeft: isActive ? '3px solid #38bdf8' : '3px solid transparent',
+                  background: isActive
+                    ? 'linear-gradient(90deg, rgba(56, 189, 248, 0.22) 0%, rgba(2, 132, 199, 0.08) 100%)'
+                    : 'transparent',
+                  color: isActive ? '#ffffff' : '#cbd5e1',
+                  fontWeight: isActive ? '700' : '500',
+                  fontSize: '0.84rem',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  transition: 'all 0.16s ease'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <Icon size={17} color={isActive ? '#38bdf8' : '#94a3b8'} />
+                  <span>{item.label}</span>
+                </div>
+                {typeof item.badge === 'number' && (
+                  <span style={{
+                    background: isActive ? '#38bdf8' : 'rgba(255, 255, 255, 0.1)',
+                    color: isActive ? '#06122c' : '#cbd5e1',
+                    fontSize: '0.68rem',
+                    fontWeight: '800',
+                    padding: '2px 8px',
+                    borderRadius: '999px'
+                  }}>
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
 
           {/* Section 2: Chapter Governance (Role Restricted) */}
           {(canManageAssets || canManageAccounts || canManageChapter) && (
-            <div style={{ fontSize: '0.68rem', fontWeight: '800', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.08em', padding: '18px 12px 4px' }}>
+            <div style={{ fontSize: '0.66rem', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.1em', padding: '18px 12px 4px' }}>
               Chapter Governance
             </div>
           )}
@@ -1391,15 +1439,17 @@ END:VCARD`;
           {canManageAssets && (
             <button
               onClick={() => { setActiveTab('assets'); setMobileSidebarOpen(false); }}
+              className="sidebar-nav-item"
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                padding: '10px 14px',
-                borderRadius: '10px',
-                border: 'none',
-                background: activeTab === 'assets' ? '#fef3c7' : 'transparent',
-                color: activeTab === 'assets' ? '#b45309' : '#334155',
+                padding: '10px 13px',
+                borderRadius: '11px',
+                border: activeTab === 'assets' ? '1px solid rgba(251, 191, 36, 0.4)' : '1px solid transparent',
+                borderLeft: activeTab === 'assets' ? '3px solid #fbbf24' : '3px solid transparent',
+                background: activeTab === 'assets' ? 'rgba(251, 191, 36, 0.16)' : 'transparent',
+                color: activeTab === 'assets' ? '#fef08a' : '#cbd5e1',
                 fontWeight: activeTab === 'assets' ? '700' : '500',
                 fontSize: '0.84rem',
                 cursor: 'pointer',
@@ -1407,16 +1457,16 @@ END:VCARD`;
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <ShieldCheck size={17} color={activeTab === 'assets' ? '#d97706' : '#64748b'} />
+                <ShieldCheck size={17} color={activeTab === 'assets' ? '#fbbf24' : '#94a3b8'} />
                 <span>Chapter Assets</span>
               </div>
               <span style={{
-                background: '#fef3c7',
-                color: '#b45309',
+                background: activeTab === 'assets' ? '#fbbf24' : 'rgba(255, 255, 255, 0.1)',
+                color: activeTab === 'assets' ? '#06122c' : '#cbd5e1',
                 fontSize: '0.68rem',
-                fontWeight: '700',
-                padding: '2px 7px',
-                borderRadius: '99px'
+                fontWeight: '800',
+                padding: '2px 8px',
+                borderRadius: '999px'
               }}>
                 {assetsList.length}
               </span>
@@ -1426,22 +1476,24 @@ END:VCARD`;
           {canManageAccounts && (
             <button
               onClick={() => { setActiveTab('accounts'); setMobileSidebarOpen(false); }}
+              className="sidebar-nav-item"
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: '10px',
-                padding: '10px 14px',
-                borderRadius: '10px',
-                border: 'none',
-                background: activeTab === 'accounts' ? '#d1fae5' : 'transparent',
-                color: activeTab === 'accounts' ? '#065f46' : '#334155',
+                padding: '10px 13px',
+                borderRadius: '11px',
+                border: activeTab === 'accounts' ? '1px solid rgba(52, 211, 153, 0.4)' : '1px solid transparent',
+                borderLeft: activeTab === 'accounts' ? '3px solid #34d399' : '3px solid transparent',
+                background: activeTab === 'accounts' ? 'rgba(16, 185, 129, 0.16)' : 'transparent',
+                color: activeTab === 'accounts' ? '#a7f3d0' : '#cbd5e1',
                 fontWeight: activeTab === 'accounts' ? '700' : '500',
                 fontSize: '0.84rem',
                 cursor: 'pointer',
                 textAlign: 'left'
               }}
             >
-              <Coins size={17} color={activeTab === 'accounts' ? '#059669' : '#64748b'} />
+              <Coins size={17} color={activeTab === 'accounts' ? '#34d399' : '#94a3b8'} />
               <span>Treasury & Accounts</span>
             </button>
           )}
@@ -1449,22 +1501,24 @@ END:VCARD`;
           {canManageChapter && (
             <button
               onClick={() => { setActiveTab('handover'); setMobileSidebarOpen(false); }}
+              className="sidebar-nav-item"
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: '10px',
-                padding: '10px 14px',
-                borderRadius: '10px',
-                border: 'none',
-                background: activeTab === 'handover' ? '#f3e8ff' : 'transparent',
-                color: activeTab === 'handover' ? '#6b21a8' : '#334155',
+                padding: '10px 13px',
+                borderRadius: '11px',
+                border: activeTab === 'handover' ? '1px solid rgba(167, 139, 250, 0.4)' : '1px solid transparent',
+                borderLeft: activeTab === 'handover' ? '3px solid #a78bfa' : '3px solid transparent',
+                background: activeTab === 'handover' ? 'rgba(139, 92, 246, 0.18)' : 'transparent',
+                color: activeTab === 'handover' ? '#ddd6fe' : '#cbd5e1',
                 fontWeight: activeTab === 'handover' ? '700' : '500',
                 fontSize: '0.84rem',
                 cursor: 'pointer',
                 textAlign: 'left'
               }}
             >
-              <Repeat size={17} color={activeTab === 'handover' ? '#9333ea' : '#64748b'} />
+              <Repeat size={17} color={activeTab === 'handover' ? '#a78bfa' : '#94a3b8'} />
               <span>Handover & Cabinet</span>
             </button>
           )}
@@ -1472,22 +1526,24 @@ END:VCARD`;
           {canManageChapter && (
             <button
               onClick={() => { setActiveTab('showcase'); setMobileSidebarOpen(false); }}
+              className="sidebar-nav-item"
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: '10px',
-                padding: '10px 14px',
-                borderRadius: '10px',
-                border: 'none',
-                background: activeTab === 'showcase' ? '#ffedd5' : 'transparent',
-                color: activeTab === 'showcase' ? '#c2410c' : '#334155',
+                padding: '10px 13px',
+                borderRadius: '11px',
+                border: activeTab === 'showcase' ? '1px solid rgba(251, 146, 60, 0.4)' : '1px solid transparent',
+                borderLeft: activeTab === 'showcase' ? '3px solid #fb923c' : '3px solid transparent',
+                background: activeTab === 'showcase' ? 'rgba(249, 115, 22, 0.18)' : 'transparent',
+                color: activeTab === 'showcase' ? '#fed7aa' : '#cbd5e1',
                 fontWeight: activeTab === 'showcase' ? '700' : '500',
                 fontSize: '0.84rem',
                 cursor: 'pointer',
                 textAlign: 'left'
               }}
             >
-              <Sparkles size={17} color={activeTab === 'showcase' ? '#ea580c' : '#64748b'} />
+              <Sparkles size={17} color={activeTab === 'showcase' ? '#fb923c' : '#94a3b8'} />
               <span>Business of the Day</span>
             </button>
           )}
@@ -1496,15 +1552,17 @@ END:VCARD`;
           {canManageChapter && (
             <button
               onClick={() => { setActiveTab('users'); setMobileSidebarOpen(false); }}
+              className="sidebar-nav-item"
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                padding: '10px 14px',
-                borderRadius: '10px',
-                border: 'none',
-                background: activeTab === 'users' ? '#e0e7ff' : 'transparent',
-                color: activeTab === 'users' ? '#3730a3' : '#334155',
+                padding: '10px 13px',
+                borderRadius: '11px',
+                border: activeTab === 'users' ? '1px solid rgba(56, 189, 248, 0.4)' : '1px solid transparent',
+                borderLeft: activeTab === 'users' ? '3px solid #38bdf8' : '3px solid transparent',
+                background: activeTab === 'users' ? 'rgba(56, 189, 248, 0.18)' : 'transparent',
+                color: activeTab === 'users' ? '#ffffff' : '#cbd5e1',
                 fontWeight: activeTab === 'users' ? '700' : '500',
                 fontSize: '0.84rem',
                 cursor: 'pointer',
@@ -1512,40 +1570,83 @@ END:VCARD`;
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <Users size={17} color={activeTab === 'users' ? '#4f46e5' : '#64748b'} />
+                <Users size={17} color={activeTab === 'users' ? '#38bdf8' : '#94a3b8'} />
                 <span>Officers & Members</span>
               </div>
               <span style={{
-                background: '#e0e7ff',
-                color: '#3730a3',
+                background: pendingApprovalMembers.length > 0 ? '#f59e0b' : (activeTab === 'users' ? '#38bdf8' : 'rgba(255, 255, 255, 0.1)'),
+                color: pendingApprovalMembers.length > 0 || activeTab === 'users' ? '#06122c' : '#cbd5e1',
                 fontSize: '0.68rem',
-                fontWeight: '700',
-                padding: '2px 7px',
-                borderRadius: '99px'
+                fontWeight: '800',
+                padding: '2px 8px',
+                borderRadius: '999px'
               }}>
                 {chapterMembersList.length}
               </span>
             </button>
           )}
+
+          {/* Super Admin Only: Member Types & Portfolios */}
+          {isSuperAdmin && (
+            <>
+              <div style={{ fontSize: '0.66rem', fontWeight: '800', color: '#f59e0b', textTransform: 'uppercase', letterSpacing: '0.1em', padding: '16px 12px 4px' }}>
+                Super Admin Setup
+              </div>
+              <button
+                onClick={() => { setActiveTab('member-types'); setMobileSidebarOpen(false); }}
+                className="sidebar-nav-item"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '10px 13px',
+                  borderRadius: '11px',
+                  border: activeTab === 'member-types' ? '1px solid rgba(251, 191, 36, 0.45)' : '1px solid transparent',
+                  borderLeft: activeTab === 'member-types' ? '3px solid #fbbf24' : '3px solid transparent',
+                  background: activeTab === 'member-types' ? 'rgba(245, 158, 11, 0.18)' : 'transparent',
+                  color: activeTab === 'member-types' ? '#fef08a' : '#cbd5e1',
+                  fontWeight: activeTab === 'member-types' ? '700' : '500',
+                  fontSize: '0.84rem',
+                  cursor: 'pointer',
+                  textAlign: 'left'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <Layers size={17} color={activeTab === 'member-types' ? '#fbbf24' : '#94a3b8'} />
+                  <span>Member Types &amp; Portfolios</span>
+                </div>
+                <span style={{
+                  background: activeTab === 'member-types' ? '#fbbf24' : 'rgba(255, 255, 255, 0.1)',
+                  color: activeTab === 'member-types' ? '#06122c' : '#cbd5e1',
+                  fontSize: '0.68rem',
+                  fontWeight: '800',
+                  padding: '2px 8px',
+                  borderRadius: '999px'
+                }}>
+                  {memberTypes.length}
+                </span>
+              </button>
+            </>
+          )}
         </div>
 
         {/* Sidebar Footer: Exit to Public Website */}
         <div style={{
-          padding: '14px 16px',
-          borderTop: '1px solid #f1f5f9',
-          background: '#ffffff'
+          padding: '14px 14px 16px',
+          borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+          background: 'rgba(4, 10, 23, 0.35)'
         }}>
           <button
             onClick={onExitToWebsite}
             style={{
               width: '100%',
-              background: '#f8fafc',
-              border: '1px solid #e2e8f0',
-              color: '#334155',
-              padding: '9px 12px',
-              borderRadius: '8px',
+              background: 'rgba(255, 255, 255, 0.08)',
+              border: '1px solid rgba(255, 255, 255, 0.16)',
+              color: '#e2e8f0',
+              padding: '10px 12px',
+              borderRadius: '10px',
               fontSize: '0.82rem',
-              fontWeight: '600',
+              fontWeight: '700',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -1554,7 +1655,7 @@ END:VCARD`;
               transition: 'all 0.2s'
             }}
           >
-            <LogOut size={15} color="#64748b" />
+            <Globe size={15} color="#38bdf8" />
             <span>Return to Public Site</span>
           </button>
         </div>
@@ -1572,8 +1673,9 @@ END:VCARD`;
       }}>
         {/* Topbar */}
         <header className="dashboard-topbar" style={{
-          height: '68px',
-          background: '#ffffff',
+          height: '70px',
+          background: 'rgba(255, 255, 255, 0.94)',
+          backdropFilter: 'blur(12px)',
           borderBottom: '1px solid #e2e8f0',
           padding: '0 24px',
           display: 'flex',
@@ -1588,18 +1690,19 @@ END:VCARD`;
               className="dashboard-hamburger"
               style={{
                 display: 'none',
-                background: 'transparent',
-                border: 'none',
+                background: '#f1f5f9',
+                border: '1px solid #e2e8f0',
+                borderRadius: '8px',
                 color: '#0f172a',
-                padding: '4px',
+                padding: '6px 8px',
                 cursor: 'pointer'
               }}
             >
-              <Menu size={22} />
+              <Menu size={20} />
             </button>
 
             <div>
-              <h1 style={{ fontSize: '1.15rem', fontWeight: '800', color: '#0f172a', margin: 0 }}>
+              <h1 style={{ fontSize: '1.14rem', fontWeight: '800', color: '#0b1f44', margin: 0, letterSpacing: '-0.01em' }}>
                 {activeTab === 'leads' && 'Leads & Business Referrals CRM'}
                 {activeTab === 'catalog' && 'My Business & Products Catalog'}
                 {activeTab === 'vcard' && 'Digital Visiting Card & Dynamic QR'}
@@ -1610,9 +1713,10 @@ END:VCARD`;
                 {activeTab === 'handover' && 'Presidential Succession & Cabinet Appointments'}
                 {activeTab === 'showcase' && 'Business of the Day Showcase Scheduler'}
                 {activeTab === 'users' && 'Chapter Officers & Members Management'}
+                {activeTab === 'member-types' && 'Member Types & Inner Portfolios Setup'}
               </h1>
-              <div style={{ fontSize: '0.74rem', color: '#64748b' }}>
-                Single Page Application • JCI Tirupati Innovations
+              <div style={{ fontSize: '0.73rem', color: '#64748b', fontWeight: '500' }}>
+                JCI Tirupati Innovations • Zone XXVI (26)
               </div>
             </div>
           </div>
@@ -1734,7 +1838,7 @@ END:VCARD`;
                     {notificationsList.filter(n => n.unread).length > 0 && (
                       <button
                         onClick={() => {
-                          setNotificationsList(prev => prev.map(n => ({ ...n, unread: false })));
+                          setReadNotifIds(notificationsList.map(n => n.id));
                         }}
                         style={{
                           background: 'transparent',
@@ -1751,23 +1855,28 @@ END:VCARD`;
                   </div>
 
                   <div style={{ maxHeight: '280px', overflowY: 'auto' }}>
-                    {notificationsList.map(notif => (
-                      <div
-                        key={notif.id}
-                        onClick={() => {
-                          if (notif.targetTab) setActiveTab(notif.targetTab);
-                          setNotificationsList(prev => prev.map(n => n.id === notif.id ? { ...n, unread: false } : n));
-                          setShowNotifications(false);
-                        }}
-                        style={{
-                          padding: '12px 16px',
-                          borderBottom: '1px solid #f1f5f9',
-                          background: notif.unread ? 'rgba(2, 132, 199, 0.04)' : '#ffffff',
-                          cursor: 'pointer',
-                          transition: 'background 0.15s ease'
-                        }}
-                        onMouseEnter={(e) => e.currentTarget.style.background = '#f8fafc'}
-                        onMouseLeave={(e) => e.currentTarget.style.background = notif.unread ? 'rgba(2, 132, 199, 0.04)' : '#ffffff'}
+                    {notificationsList.length === 0 ? (
+                      <div style={{ padding: '24px 16px', textAlign: 'center', fontSize: '0.8rem', color: '#64748b' }}>
+                        You're all caught up — no unread alerts right now.
+                      </div>
+                    ) : (
+                      notificationsList.map(notif => (
+                        <div
+                          key={notif.id}
+                          onClick={() => {
+                            if (notif.targetTab) setActiveTab(notif.targetTab);
+                            setReadNotifIds(prev => (prev.includes(notif.id) ? prev : [...prev, notif.id]));
+                            setShowNotifications(false);
+                          }}
+                          style={{
+                            padding: '12px 16px',
+                            borderBottom: '1px solid #f1f5f9',
+                            background: notif.unread ? 'rgba(2, 132, 199, 0.04)' : '#ffffff',
+                            cursor: 'pointer',
+                            transition: 'background 0.15s ease'
+                          }}
+                          onMouseEnter={(e) => e.currentTarget.style.background = '#f8fafc'}
+                          onMouseLeave={(e) => e.currentTarget.style.background = notif.unread ? 'rgba(2, 132, 199, 0.04)' : '#ffffff'}
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '3px' }}>
                           <span style={{ fontSize: '0.78rem', fontWeight: notif.unread ? '700' : '600', color: '#0f172a' }}>
@@ -1781,7 +1890,8 @@ END:VCARD`;
                           {notif.desc}
                         </p>
                       </div>
-                    ))}
+                      ))
+                    )}
                   </div>
 
                   <div style={{
@@ -2166,39 +2276,75 @@ END:VCARD`;
 
               {/* Executive KPI Stat Cards */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
-                <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '16px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+                <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderTop: '3px solid #0284c7', borderRadius: '16px', padding: '18px', boxShadow: '0 4px 16px rgba(15,23,42,0.03)' }}>
                   <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: '700' }}>TOTAL PIPELINE LEADS</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: '800', color: '#005696', margin: '4px 0' }}>{leadsList.length} Opportunities</div>
-                  <div style={{ fontSize: '0.72rem', color: '#059669', fontWeight: '600' }}>✓ 100% Verified Members</div>
+                  <div style={{ fontSize: '1.45rem', fontWeight: '800', color: '#0b1f44', margin: '4px 0' }}>{visibleLeads.length} Opportunities</div>
+                  <div style={{ fontSize: '0.72rem', color: '#0284c7', fontWeight: '600' }}>Real-time workspace pipeline</div>
                 </div>
-                <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '16px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+                <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderTop: '3px solid #10b981', borderRadius: '16px', padding: '18px', boxShadow: '0 4px 16px rgba(15,23,42,0.03)' }}>
                   <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: '700' }}>CLOSED WON VALUE (INR)</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: '800', color: '#059669', margin: '4px 0' }}>
-                    ₹ {leadsList.filter(l => l.stage === 'CLOSED_WON').reduce((a, b) => a + (b.actualClosedValueINR || 0), 0).toLocaleString()}
+                  <div style={{ fontSize: '1.45rem', fontWeight: '800', color: '#059669', margin: '4px 0' }}>
+                    ₹ {visibleLeads.filter(l => l.stage === 'CLOSED_WON').reduce((a, b) => a + (b.actualClosedValueINR || 0), 0).toLocaleString()}
                   </div>
-                  <div style={{ fontSize: '0.72rem', color: '#059669', fontWeight: '600' }}>🎉 Economic Impact Added</div>
+                  <div style={{ fontSize: '0.72rem', color: '#059669', fontWeight: '600' }}>Verified converted deals</div>
                 </div>
-                <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '16px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+                <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderTop: '3px solid #f59e0b', borderRadius: '16px', padding: '18px', boxShadow: '0 4px 16px rgba(15,23,42,0.03)' }}>
                   <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: '700' }}>ESTIMATED ACTIVE VALUE</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: '800', color: '#d97706', margin: '4px 0' }}>
-                    ₹ {leadsList.reduce((a, b) => a + (b.estimatedValueINR || 0), 0).toLocaleString()}
+                  <div style={{ fontSize: '1.45rem', fontWeight: '800', color: '#d97706', margin: '4px 0' }}>
+                    ₹ {visibleLeads.reduce((a, b) => a + (b.estimatedValueINR || 0), 0).toLocaleString()}
                   </div>
                   <div style={{ fontSize: '0.72rem', color: '#64748b' }}>In Discussion / Proposals</div>
                 </div>
-                <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '16px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-                  <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: '700' }}>LIVE DATABASE ENGINE</div>
-                  <div style={{ fontSize: '1.15rem', fontWeight: '800', color: '#0284c7', margin: '4px 0' }}>Firebase Firestore</div>
-                  <div style={{ fontSize: '0.72rem', color: '#059669', fontWeight: '600' }}>🟢 Live Reactive Sync</div>
+                <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderTop: '3px solid #6366f1', borderRadius: '16px', padding: '18px', boxShadow: '0 4px 16px rgba(15,23,42,0.03)' }}>
+                  <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: '700' }}>MY CATALOG OFFERINGS</div>
+                  <div style={{ fontSize: '1.45rem', fontWeight: '800', color: '#4f46e5', margin: '4px 0' }}>{userProducts.length} Active</div>
+                  <div style={{ fontSize: '0.72rem', color: '#64748b' }}>Synced to Member Storefront</div>
                 </div>
               </div>
 
-              {/* Kanban / Cards Grid */}
+              {/* Kanban / Cards Grid or Clean Empty State */}
+              {visibleLeads.length === 0 ? (
+                <div style={{
+                  background: '#ffffff',
+                  border: '1.5px dashed #cbd5e1',
+                  borderRadius: '18px',
+                  padding: '44px 24px',
+                  textAlign: 'center'
+                }}>
+                  <TrendingUp size={34} color="#0284c7" style={{ margin: '0 auto 12px' }} />
+                  <h3 style={{ fontSize: '1.08rem', fontWeight: '800', color: '#0b1f44', margin: '0 0 6px 0' }}>
+                    No Leads or Referrals Logged Yet
+                  </h3>
+                  <p style={{ fontSize: '0.84rem', color: '#64748b', maxWidth: '460px', margin: '0 auto 18px' }}>
+                    Your CRM starts completely clean. Log your first inbound enquiry or pass a member referral to track deals here.
+                  </p>
+                  <button
+                    onClick={() => setShowAddLeadModal(true)}
+                    style={{
+                      background: '#005696',
+                      color: '#ffffff',
+                      border: 'none',
+                      padding: '10px 18px',
+                      borderRadius: '10px',
+                      fontSize: '0.84rem',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '7px'
+                    }}
+                  >
+                    <PlusCircle size={16} />
+                    <span>Log First Lead / Referral</span>
+                  </button>
+                </div>
+              ) : (
               <div style={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
                 gap: '16px'
               }}>
-                {leadsList.map(lead => {
+                {visibleLeads.map(lead => {
                   const isWon = lead.stage === 'CLOSED_WON';
                   const isLost = lead.stage === 'CLOSED_LOST';
                   return (
@@ -2334,6 +2480,7 @@ END:VCARD`;
                   );
                 })}
               </div>
+              )}
             </div>
           )}
 
@@ -4562,6 +4709,259 @@ END:VCARD`;
               </div>
             </div>
           )}
+
+          {/* ===================================================================
+              VIEW 11: SUPER ADMIN — MEMBER TYPES & INNER PORTFOLIOS SETUP
+             =================================================================== */}
+          {activeTab === 'member-types' && isSuperAdmin && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              <div style={{
+                background: 'linear-gradient(135deg, #0b1f44 0%, #1e3a8a 100%)',
+                borderRadius: '18px',
+                padding: '24px',
+                color: '#ffffff',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '16px'
+              }}>
+                <div>
+                  <div style={{ fontSize: '0.7rem', fontWeight: '800', color: '#fbbf24', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '4px' }}>
+                    Super Admin Hierarchy Builder
+                  </div>
+                  <h2 style={{ fontSize: '1.3rem', fontWeight: '800', margin: '0 0 6px 0', color: '#ffffff' }}>
+                    Member Types &amp; Inner Portfolios
+                  </h2>
+                  <p style={{ fontSize: '0.84rem', color: '#cbd5e1', margin: 0, maxWidth: '640px' }}>
+                    Define member tiers such as <strong>Vice Presidents</strong>, <strong>Directors</strong>, or custom committees, and configure inner portfolios (e.g., <em>VP - Business</em>, <em>VP - Individual</em>) used when appointing officers and displaying the public directory.
+                  </p>
+                </div>
+              </div>
+
+              {/* Create New Member Type Form */}
+              <form
+                onSubmit={handleAddMemberTypeSubmit}
+                style={{
+                  background: '#ffffff',
+                  borderRadius: '18px',
+                  border: '1px solid #e2e8f0',
+                  padding: '22px',
+                  boxShadow: '0 4px 16px rgba(15, 23, 42, 0.03)'
+                }}
+              >
+                <h3 style={{ fontSize: '1rem', fontWeight: '800', color: '#0b1f44', margin: '0 0 14px 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <PlusCircle size={18} color="#005696" />
+                  <span>Create New Member Type</span>
+                </h3>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', alignItems: 'end' }}>
+                  <div>
+                    <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>
+                      Member Type Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Vice Presidents"
+                      value={newMemberTypeForm.name}
+                      onChange={(e) => setNewMemberTypeForm({ ...newMemberTypeForm, name: e.target.value })}
+                      style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '9px', padding: '9px 12px', fontSize: '0.84rem' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>
+                      Public Directory Section
+                    </label>
+                    <select
+                      value={newMemberTypeForm.section}
+                      onChange={(e) => setNewMemberTypeForm({ ...newMemberTypeForm, section: e.target.value })}
+                      style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '9px', padding: '9px 12px', fontSize: '0.84rem' }}
+                    >
+                      <option value="PST">PST (Executive Cabinet)</option>
+                      <option value="LO_OFFICERS">LO Officers / Vice Presidents</option>
+                      <option value="MEMBERS">Chapter Members</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>
+                      Default Access Role
+                    </label>
+                    <select
+                      value={newMemberTypeForm.baseRole}
+                      onChange={(e) => setNewMemberTypeForm({ ...newMemberTypeForm, baseRole: e.target.value })}
+                      style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '9px', padding: '9px 12px', fontSize: '0.84rem' }}
+                    >
+                      <option value="officer">Chapter Officer</option>
+                      <option value="president">President (Admin)</option>
+                      <option value="member">General Member</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>
+                      Initial Portfolios (comma-separated)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="VP - Business, VP - Community"
+                      value={newMemberTypeForm.initialPortfolios}
+                      onChange={(e) => setNewMemberTypeForm({ ...newMemberTypeForm, initialPortfolios: e.target.value })}
+                      style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '9px', padding: '9px 12px', fontSize: '0.84rem' }}
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    style={{
+                      background: '#005696',
+                      color: '#ffffff',
+                      border: 'none',
+                      padding: '10px 18px',
+                      borderRadius: '9px',
+                      fontSize: '0.84rem',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                      height: '40px'
+                    }}
+                  >
+                    + Create Member Type
+                  </button>
+                </div>
+              </form>
+
+              {/* Existing Member Types & Inner Portfolios Cards */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
+                {memberTypes.map((mType) => (
+                  <div
+                    key={mType.id}
+                    style={{
+                      background: '#ffffff',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: '18px',
+                      padding: '20px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '14px',
+                      boxShadow: '0 4px 16px rgba(15, 23, 42, 0.03)'
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '4px' }}>
+                          <span style={{
+                            background: mType.section === 'PST' ? '#fef3c7' : mType.section === 'LO_OFFICERS' ? '#e0f2fe' : '#dcfce7',
+                            color: mType.section === 'PST' ? '#92400e' : mType.section === 'LO_OFFICERS' ? '#0369a1' : '#065f46',
+                            fontSize: '0.68rem',
+                            fontWeight: '800',
+                            padding: '3px 9px',
+                            borderRadius: '999px'
+                          }}>
+                            {mType.section === 'PST' ? 'PST TIER' : mType.section === 'LO_OFFICERS' ? 'OFFICERS TIER' : 'MEMBERS TIER'}
+                          </span>
+                          <span style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: '700' }}>
+                            Role: {mType.baseRole.toUpperCase()}
+                          </span>
+                        </div>
+                        <h3 style={{ fontSize: '1.08rem', fontWeight: '800', color: '#0b1f44', margin: 0 }}>
+                          {mType.name}
+                        </h3>
+                      </div>
+                      {memberTypes.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteMemberType(mType.id)}
+                          style={{
+                            background: '#fef2f2',
+                            border: '1px solid #fecaca',
+                            color: '#dc2626',
+                            borderRadius: '8px',
+                            padding: '6px 8px',
+                            cursor: 'pointer'
+                          }}
+                          title="Delete Member Type"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Inner Portfolios Chips */}
+                    <div>
+                      <div style={{ fontSize: '0.72rem', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', marginBottom: '8px' }}>
+                        Inner Portfolios ({mType.portfolios.length})
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px' }}>
+                        {mType.portfolios.length === 0 ? (
+                          <span style={{ fontSize: '0.78rem', color: '#94a3b8', fontStyle: 'italic' }}>
+                            No inner portfolios added yet.
+                          </span>
+                        ) : (
+                          mType.portfolios.map((pf) => (
+                            <span
+                              key={pf}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                                background: '#f8fafc',
+                                border: '1px solid #cbd5e1',
+                                borderRadius: '999px',
+                                padding: '5px 11px',
+                                fontSize: '0.76rem',
+                                fontWeight: '700',
+                                color: '#1e293b'
+                              }}
+                            >
+                              <span>{pf}</span>
+                              <button
+                                type="button"
+                                onClick={() => handleRemovePortfolioFromType(mType.id, pf)}
+                                style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 0, fontWeight: '800', lineHeight: 1 }}
+                                title="Remove portfolio"
+                              >
+                                ×
+                              </button>
+                            </span>
+                          ))
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Add Inner Portfolio inline input */}
+                    <div style={{ display: 'flex', gap: '8px', marginTop: 'auto', paddingTop: '8px', borderTop: '1px solid #f1f5f9' }}>
+                      <input
+                        type="text"
+                        placeholder="Add inner portfolio (e.g. VP - Business)"
+                        value={portfolioDrafts[mType.id] || ''}
+                        onChange={(e) => setPortfolioDrafts(prev => ({ ...prev, [mType.id]: e.target.value }))}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddPortfolioToType(mType.id);
+                          }
+                        }}
+                        style={{ flex: 1, border: '1px solid #cbd5e1', borderRadius: '8px', padding: '7px 10px', fontSize: '0.8rem' }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleAddPortfolioToType(mType.id)}
+                        style={{
+                          background: '#eff6ff',
+                          border: '1px solid #bae6fd',
+                          color: '#0369a1',
+                          padding: '7px 12px',
+                          borderRadius: '8px',
+                          fontSize: '0.78rem',
+                          fontWeight: '700',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        + Add
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </main>
       </div>
 
@@ -4649,37 +5049,78 @@ END:VCARD`;
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <div>
                   <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>
-                    Assign Role
+                    Member Type
                   </label>
                   <select
-                    value={newUserForm.role}
+                    value={newUserForm.memberTypeId || ''}
                     onChange={(e) => {
-                      const nextR = e.target.value;
-                      let des = 'Active Member / Entrepreneur';
-                      if (nextR === 'officer') des = 'Secretary (2026)';
-                      if (nextR === 'president') des = 'Chapter President (2026)';
-                      setNewUserForm({ ...newUserForm, role: nextR, designation: des });
+                      const selectedType = memberTypes.find(t => t.id === e.target.value);
+                      if (selectedType) {
+                        setNewUserForm({
+                          ...newUserForm,
+                          memberTypeId: selectedType.id,
+                          memberTypeName: selectedType.name,
+                          memberTypeSection: selectedType.section,
+                          role: selectedType.baseRole,
+                          designation: selectedType.portfolios[0] || selectedType.name
+                        });
+                      }
                     }}
                     style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
                   >
-                    <option value="member">Jaycee Member</option>
-                    <option value="officer">Chapter Officer</option>
-                    <option value="president">Admin (President)</option>
+                    {memberTypes.map((mt) => (
+                      <option key={mt.id} value={mt.id}>{mt.name}</option>
+                    ))}
                   </select>
                 </div>
                 <div>
                   <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>
-                    Portfolio Designation
+                    Inner Portfolio / Designation
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. Secretary / VP Business"
+                    list="create-user-portfolios-list"
+                    placeholder="e.g. VP - Business"
                     value={newUserForm.designation}
                     onChange={(e) => setNewUserForm({ ...newUserForm, designation: e.target.value })}
                     style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
                   />
+                  <datalist id="create-user-portfolios-list">
+                    {(memberTypes.find(t => t.id === newUserForm.memberTypeId)?.portfolios || []).map((pf) => (
+                      <option key={pf} value={pf} />
+                    ))}
+                  </datalist>
                 </div>
               </div>
+
+              {(memberTypes.find(t => t.id === newUserForm.memberTypeId)?.portfolios || []).length > 0 && (
+                <div>
+                  <label style={{ fontSize: '0.7rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '600' }}>
+                    Quick Select Portfolio in {memberTypes.find(t => t.id === newUserForm.memberTypeId)?.name}:
+                  </label>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    {(memberTypes.find(t => t.id === newUserForm.memberTypeId)?.portfolios || []).map((pf) => (
+                      <button
+                        key={pf}
+                        type="button"
+                        onClick={() => setNewUserForm({ ...newUserForm, designation: pf })}
+                        style={{
+                          padding: '4px 10px',
+                          borderRadius: '999px',
+                          fontSize: '0.72rem',
+                          fontWeight: '700',
+                          cursor: 'pointer',
+                          border: newUserForm.designation === pf ? '1.5px solid #005696' : '1px solid #cbd5e1',
+                          background: newUserForm.designation === pf ? '#e0f2fe' : '#f8fafc',
+                          color: newUserForm.designation === pf ? '#005696' : '#475569'
+                        }}
+                      >
+                        {pf}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <div>
@@ -5117,59 +5558,81 @@ END:VCARD`;
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <div>
-                  <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Allot Chapter Role</label>
+                  <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Member Type</label>
                   <select
-                    value={editingUser.role}
+                    value={editingUser.memberTypeId || (editingUser.role === 'president' ? 'type-pst' : editingUser.role === 'officer' ? 'type-vp' : 'type-member')}
                     onChange={(e) => {
-                      const nextR = e.target.value;
-                      let des = editingUser.designation;
-                      let rTitle = 'Member - Entrepreneur';
-                      if (nextR === 'officer') {
-                        des = editingUser.designation?.includes('Director') || editingUser.designation?.includes('Secretary') || editingUser.designation?.includes('Treasurer') || editingUser.designation?.includes('President')
-                          ? editingUser.designation
-                          : 'Secretary (2026)';
-                        rTitle = 'Chapter Officer';
-                      } else if (nextR === 'president') {
-                        des = 'Chapter President (2026)';
-                        rTitle = 'Admin - Current Year President';
-                      } else {
-                        des = 'Active Member / Entrepreneur';
-                        rTitle = 'Member - Entrepreneur';
+                      const selectedType = memberTypes.find(t => t.id === e.target.value);
+                      if (selectedType) {
+                        const rTitle =
+                          selectedType.baseRole === 'president'
+                            ? 'Admin - Current Year President'
+                            : selectedType.baseRole === 'officer'
+                            ? selectedType.name
+                            : 'Member - Entrepreneur';
+                        setEditingUser({
+                          ...editingUser,
+                          memberTypeId: selectedType.id,
+                          memberTypeName: selectedType.name,
+                          memberTypeSection: selectedType.section,
+                          role: selectedType.baseRole,
+                          roleTitle: rTitle,
+                          designation: selectedType.portfolios[0] || editingUser.designation
+                        });
                       }
-                      setEditingUser({ ...editingUser, role: nextR, designation: des, roleTitle: rTitle });
                     }}
                     style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
                   >
-                    <option value="member">General Member</option>
-                    <option value="officer">Chapter Officer</option>
-                    <option value="president">President (Admin)</option>
+                    {memberTypes.map((mt) => (
+                      <option key={mt.id} value={mt.id}>{mt.name}</option>
+                    ))}
                   </select>
                 </div>
                 <div>
-                  <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Portfolio / Designation</label>
+                  <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Inner Portfolio / Designation</label>
                   <input
                     type="text"
                     list="cabinet-positions-list"
                     value={editingUser.designation}
                     onChange={(e) => setEditingUser({ ...editingUser, designation: e.target.value })}
                     style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
-                    placeholder="e.g. Secretary (2026) / VP Business"
+                    placeholder="e.g. VP - Business"
                   />
                   <datalist id="cabinet-positions-list">
-                    <option value="Secretary (2026)" />
-                    <option value="Treasurer (2026)" />
-                    <option value="Vice President (Management & Growth)" />
-                    <option value="Vice President (Business Development)" />
-                    <option value="Vice President (Individual Development)" />
-                    <option value="Vice President (Community Action)" />
-                    <option value="Vice President (International)" />
-                    <option value="Director (Programs & Events)" />
-                    <option value="Director (Youth & Sports)" />
-                    <option value="Director (Public Relations & Media)" />
-                    <option value="Active Member / Entrepreneur" />
+                    {memberTypes.flatMap(mt => mt.portfolios || []).map((pf) => (
+                      <option key={pf} value={pf} />
+                    ))}
                   </datalist>
                 </div>
               </div>
+
+              {(() => {
+                const activeType = memberTypes.find(t => t.id === (editingUser.memberTypeId || (editingUser.role === 'president' ? 'type-pst' : editingUser.role === 'officer' ? 'type-vp' : 'type-member')));
+                if (!activeType || !activeType.portfolios?.length) return null;
+                return (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    {activeType.portfolios.map((pf) => (
+                      <button
+                        key={pf}
+                        type="button"
+                        onClick={() => setEditingUser({ ...editingUser, designation: pf })}
+                        style={{
+                          padding: '4px 10px',
+                          borderRadius: '999px',
+                          fontSize: '0.72rem',
+                          fontWeight: '700',
+                          cursor: 'pointer',
+                          border: editingUser.designation === pf ? '1.5px solid #005696' : '1px solid #cbd5e1',
+                          background: editingUser.designation === pf ? '#e0f2fe' : '#f8fafc',
+                          color: editingUser.designation === pf ? '#005696' : '#475569'
+                        }}
+                      >
+                        {pf}
+                      </button>
+                    ))}
+                  </div>
+                );
+              })()}
 
               <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '10px' }}>
                 <div>
@@ -5690,8 +6153,12 @@ END:VCARD`;
         </div>
       )}
 
-      {/* Responsive Styles */}
+      {/* Responsive & Sidebar Interaction Styles */}
       <style>{`
+        .sidebar-nav-item:not(.active):hover {
+          background: rgba(255, 255, 255, 0.07) !important;
+          color: #ffffff !important;
+        }
         @media (max-width: 1024px) {
           .dashboard-sidebar {
             position: fixed !important;

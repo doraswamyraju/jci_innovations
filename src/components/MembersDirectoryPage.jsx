@@ -40,11 +40,12 @@ export default function MembersDirectoryPage({ onSelectMember, onBackHome, onOpe
     const isPST = tier === 'PST';
     const isOfficer = tier === 'OFFICER';
 
+    const officerLabel = member.memberTypeName ? member.memberTypeName.toUpperCase() : 'LO OFFICER';
     const badgeStyles = isPST
-      ? { bg: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)', color: '#92400e', border: '#f59e0b', label: 'PST • EXECUTIVE CABINET' }
+      ? { bg: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)', color: '#92400e', border: '#f59e0b', label: member.memberTypeName ? `${member.memberTypeName.toUpperCase()} • CABINET` : 'PST • EXECUTIVE CABINET' }
       : isOfficer
-      ? { bg: '#e0f2fe', color: '#0369a1', border: '#7dd3fc', label: 'LO OFFICER' }
-      : { bg: '#dcfce7', color: '#065f46', border: '#86efac', label: 'JAYCEE MEMBER' };
+      ? { bg: '#e0f2fe', color: '#0369a1', border: '#7dd3fc', label: officerLabel }
+      : { bg: '#dcfce7', color: '#065f46', border: '#86efac', label: member.memberTypeName ? member.memberTypeName.toUpperCase() : 'JAYCEE MEMBER' };
 
     return (
       <div

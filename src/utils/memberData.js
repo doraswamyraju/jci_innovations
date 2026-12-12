@@ -139,9 +139,9 @@ export function getCategorizedMembers() {
   const generalMembers = [];
 
   for (const member of members) {
-    if (isPresident(member) || isSecretary(member) || isTreasurer(member)) {
+    if (member.memberTypeSection === 'PST' || isPresident(member) || isSecretary(member) || isTreasurer(member)) {
       pst.push(member);
-    } else if (member.role === 'officer') {
+    } else if (member.memberTypeSection === 'LO_OFFICERS' || member.role === 'officer') {
       loOfficers.push(member);
     } else {
       generalMembers.push(member);

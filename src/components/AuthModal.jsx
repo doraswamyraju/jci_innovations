@@ -16,7 +16,6 @@ import {
   AlertCircle
 } from 'lucide-react';
 import JciLogo from './JciLogo';
-import { DEMO_USERS } from '../data/mockData';
 import { signInWithGoogle } from '../config/firebase';
 import { saveStoredData } from '../utils/storage';
 import { DatabaseService } from '../services/databaseService';
@@ -29,6 +28,7 @@ export default function AuthModal({ onClose, onLoginSuccess }) {
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [pendingSubmittedUser, setPendingSubmittedUser] = useState(null);
 
   // Sign up fields
   const [signupForm, setSignupForm] = useState({
@@ -64,17 +64,7 @@ export default function AuthModal({ onClose, onLoginSuccess }) {
     }
   };
 
-  // Quick 1-Click Login Helper
-  const handleQuickLogin = (demoUser) => {
-    setEmail(demoUser.email);
-    setPassword(demoUser.password);
-    setErrorMsg('');
-    setTimeout(() => {
-      onLoginSuccess(demoUser);
-    }, 200);
-  };
-
-  // Google OAuth 2.0 Handler with Approval-Gated Membership Check
+  // Google OAuth 2.0 Handler with First-Time Signup Queuing & Approval Gate
   const handleGoogleOAuth = async () => {
     setIsGoogleLoading(true);
     setErrorMsg('');
@@ -85,31 +75,45 @@ export default function AuthModal({ onClose, onLoginSuccess }) {
       const googleUser = response.user;
       const existingMatch = findMemberByEmail(googleUser.email);
 
-      let userToSave;
       if (existingMatch) {
-        userToSave = {
+        if (existingMatch.status === 'Suspended') {
+          setErrorMsg('This chapter account has been suspended. Please contact the Chapter President.');
+          return;
+        }
+        const userToSave = {
           ...existingMatch,
           avatar: googleUser.avatar || existingMatch.avatar,
           accountStatus: 'ACTIVE',
           approvalStatus: existingMatch.approvalStatus || 'APPROVED'
         };
-      } else {
-        userToSave = {
-          ...googleUser,
-          role: 'member',
-          roleTitle: 'Member - Entrepreneur',
-          designation: 'Active Member / Entrepreneur',
-          approvalStatus: 'PENDING_APPROVAL',
-          accountStatus: 'ACTIVE',
-          source: 'Google Self-Signup'
-        };
+        const updatedUsers = upsertStoredMember(userToSave);
+        saveStoredData('jci_auth_user', userToSave);
+        DatabaseService.saveUser(userToSave, updatedUsers);
+        onLoginSuccess(userToSave);
+        return;
       }
 
-      const updatedUsers = upsertStoredMember(userToSave);
-      saveStoredData('jci_auth_user', userToSave);
-      DatabaseService.saveUser(userToSave, updatedUsers);
+      // First-time Google signup: queue for Admin/Super Admin approval without auto-logging in
+      const newMember = {
+        ...googleUser,
+        role: 'member',
+        roleTitle: 'Member - Entrepreneur',
+        designation: 'Active Member / Entrepreneur',
+        businessName: '',
+        businessCategory: 'Technology & Software',
+        businessTagline: '',
+        businessAddress: '',
+        memberDiscount: '',
+        website: '',
+        approvalStatus: 'PENDING_APPROVAL',
+        accountStatus: 'ACTIVE',
+        source: 'Google Self-Signup',
+        products: []
+      };
 
-      onLoginSuccess(userToSave);
+      const updatedUsers = upsertStoredMember(newMember);
+      DatabaseService.saveUser(newMember, updatedUsers);
+      setPendingSubmittedUser(newMember);
     } catch (err) {
       setIsGoogleLoading(false);
       console.error(err);
@@ -123,62 +127,54 @@ export default function AuthModal({ onClose, onLoginSuccess }) {
     }
   };
 
-  // Handle Self-Signup (Pending Admin Acceptance unless pre-registered by Admin)
+  // Handle Self-Signup (Queues for Admin acceptance; never auto-logs in on first-time signup)
   const handleSignupSubmit = (e) => {
     e.preventDefault();
+    setErrorMsg('');
     if (!signupForm.fullName || !signupForm.email || !signupForm.password) {
       setErrorMsg('Please complete all mandatory fields.');
       return;
     }
 
     const existingMatch = findMemberByEmail(signupForm.email);
-    const userToSave = existingMatch
-      ? {
-          ...existingMatch,
-          fullName: signupForm.fullName.startsWith('Jc. ') ? signupForm.fullName : `Jc. ${signupForm.fullName}`,
-          phone: signupForm.phone || existingMatch.phone,
-          password: signupForm.password,
-          businessName: signupForm.businessName || existingMatch.businessName,
-          businessCategory: signupForm.businessCategory || existingMatch.businessCategory,
-          accountStatus: 'ACTIVE'
-        }
-      : {
-          id: `user-${Date.now()}`,
-          role: 'member',
-          roleTitle: 'Member - Entrepreneur',
-          fullName: signupForm.fullName.startsWith('Jc. ') ? signupForm.fullName : `Jc. ${signupForm.fullName}`,
-          membershipId: `JCI-TI-PEND-${Math.floor(1000 + Math.random() * 9000)}`,
-          designation: 'Active Member / Entrepreneur',
-          chapter: signupForm.chapter,
-          phone: signupForm.phone || '+91 98490 00000',
-          email: signupForm.email,
-          password: signupForm.password,
-          whatsapp: signupForm.phone?.replace(/[^0-9]/g, '') || '919849000000',
-          avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
-          bloodGroup: 'O+ve',
-          birthday: '01 January',
-          anniversary: '01 January',
-          businessName: signupForm.businessName || 'My Enterprise',
-          businessCategory: signupForm.businessCategory,
-          businessTagline: 'Professional Products & Services in Tirupati',
-          businessAddress: 'Tirupati, AP, India',
-          website: 'https://jcitirupati.org',
-          memberDiscount: 'Special 10% Discount for Jaycee Members',
-          tenantEnabled: false,
-          cardTheme: 'royal-blue',
-          approvalStatus: 'PENDING_APPROVAL',
-          accountStatus: 'ACTIVE',
-          source: 'Self-Signup',
-          products: [
-            { name: 'Initial Business Consultation', price: 'Complimentary', desc: 'B2B assessment for fellow Jaycees' }
-          ]
-        };
+    if (existingMatch) {
+      setErrorMsg('An account with this email already exists in the chapter directory. Please switch to the Sign In tab.');
+      return;
+    }
+
+    const userToSave = {
+      id: `user-${Date.now()}`,
+      role: 'member',
+      roleTitle: 'Member - Entrepreneur',
+      fullName: signupForm.fullName.startsWith('Jc. ') ? signupForm.fullName : `Jc. ${signupForm.fullName}`,
+      membershipId: `JCI-TI-PEND-${Math.floor(1000 + Math.random() * 9000)}`,
+      designation: 'Active Member / Entrepreneur',
+      chapter: signupForm.chapter,
+      phone: signupForm.phone || '',
+      email: signupForm.email.trim(),
+      password: signupForm.password,
+      whatsapp: signupForm.phone?.replace(/[^0-9]/g, '') || '',
+      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
+      bloodGroup: '',
+      birthday: '',
+      anniversary: '',
+      businessName: signupForm.businessName.trim(),
+      businessCategory: signupForm.businessCategory,
+      businessTagline: '',
+      businessAddress: '',
+      website: '',
+      memberDiscount: '',
+      tenantEnabled: false,
+      cardTheme: 'royal-blue',
+      approvalStatus: 'PENDING_APPROVAL',
+      accountStatus: 'ACTIVE',
+      source: 'Self-Signup',
+      products: []
+    };
 
     const updatedUsers = upsertStoredMember(userToSave);
-    saveStoredData('jci_auth_user', userToSave);
     DatabaseService.saveUser(userToSave, updatedUsers);
-
-    onLoginSuccess(userToSave);
+    setPendingSubmittedUser(userToSave);
   };
 
   return (
@@ -245,48 +241,50 @@ export default function AuthModal({ onClose, onLoginSuccess }) {
         </div>
 
         {/* Tab Toggle: Sign In vs Sign Up */}
-        <div style={{
-          display: 'flex',
-          padding: '4px',
-          margin: '16px 28px 0',
-          background: '#f1f5f9',
-          borderRadius: '12px'
-        }}>
-          <button
-            onClick={() => { setAuthMode('login'); setErrorMsg(''); }}
-            style={{
-              flex: 1,
-              padding: '8px',
-              borderRadius: '8px',
-              border: 'none',
-              background: authMode === 'login' ? '#ffffff' : 'transparent',
-              color: authMode === 'login' ? '#005696' : '#64748b',
-              fontWeight: authMode === 'login' ? '700' : '600',
-              fontSize: '0.84rem',
-              cursor: 'pointer',
-              boxShadow: authMode === 'login' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none'
-            }}
-          >
-            Sign In
-          </button>
-          <button
-            onClick={() => { setAuthMode('signup'); setErrorMsg(''); }}
-            style={{
-              flex: 1,
-              padding: '8px',
-              borderRadius: '8px',
-              border: 'none',
-              background: authMode === 'signup' ? '#ffffff' : 'transparent',
-              color: authMode === 'signup' ? '#005696' : '#64748b',
-              fontWeight: authMode === 'signup' ? '700' : '600',
-              fontSize: '0.84rem',
-              cursor: 'pointer',
-              boxShadow: authMode === 'signup' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none'
-            }}
-          >
-            Create Jaycee Account
-          </button>
-        </div>
+        {!pendingSubmittedUser && (
+          <div style={{
+            display: 'flex',
+            padding: '4px',
+            margin: '16px 28px 0',
+            background: '#f1f5f9',
+            borderRadius: '12px'
+          }}>
+            <button
+              onClick={() => { setAuthMode('login'); setErrorMsg(''); }}
+              style={{
+                flex: 1,
+                padding: '8px',
+                borderRadius: '8px',
+                border: 'none',
+                background: authMode === 'login' ? '#ffffff' : 'transparent',
+                color: authMode === 'login' ? '#005696' : '#64748b',
+                fontWeight: authMode === 'login' ? '700' : '600',
+                fontSize: '0.84rem',
+                cursor: 'pointer',
+                boxShadow: authMode === 'login' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none'
+              }}
+            >
+              Sign In
+            </button>
+            <button
+              onClick={() => { setAuthMode('signup'); setErrorMsg(''); }}
+              style={{
+                flex: 1,
+                padding: '8px',
+                borderRadius: '8px',
+                border: 'none',
+                background: authMode === 'signup' ? '#ffffff' : 'transparent',
+                color: authMode === 'signup' ? '#005696' : '#64748b',
+                fontWeight: authMode === 'signup' ? '700' : '600',
+                fontSize: '0.84rem',
+                cursor: 'pointer',
+                boxShadow: authMode === 'signup' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none'
+              }}
+            >
+              Create Jaycee Account
+            </button>
+          </div>
+        )}
 
         {/* Modal Scrollable Body */}
         <div style={{
@@ -297,6 +295,82 @@ export default function AuthModal({ onClose, onLoginSuccess }) {
           flexDirection: 'column',
           gap: '16px'
         }}>
+          {pendingSubmittedUser ? (
+            <div style={{ textAlign: 'center', padding: '12px 4px' }}>
+              <div style={{
+                width: '62px',
+                height: '62px',
+                borderRadius: '50%',
+                background: '#dcfce7',
+                color: '#16a34a',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                margin: '0 auto 14px'
+              }}>
+                <CheckCircle2 size={34} />
+              </div>
+              <h3 style={{ fontSize: '1.18rem', fontWeight: '800', color: '#0b1f44', marginBottom: '8px' }}>
+                Registration Sent for Admin Acceptance
+              </h3>
+              <p style={{ fontSize: '0.86rem', color: '#475569', lineHeight: '1.6', marginBottom: '16px' }}>
+                Thank you, <strong>{pendingSubmittedUser.fullName}</strong>! Your account ({pendingSubmittedUser.email}) has been queued for JCI Tirupati Innovations Chapter Admin &amp; Super Admin approval. Your public profile will go live as soon as your application is approved.
+              </p>
+              <div style={{
+                background: '#fffbeb',
+                border: '1px solid #fde68a',
+                borderRadius: '12px',
+                padding: '12px 14px',
+                fontSize: '0.78rem',
+                color: '#92400e',
+                marginBottom: '18px',
+                textAlign: 'left'
+              }}>
+                <strong>Want to prepare your profile in advance?</strong> Once submitted, you can sign in anytime on the <strong>Sign In</strong> tab to add products/services—your public page remains private until approved.
+              </div>
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmail(pendingSubmittedUser.email || '');
+                    setPendingSubmittedUser(null);
+                    setAuthMode('login');
+                  }}
+                  style={{
+                    flex: 1,
+                    background: '#005696',
+                    color: '#ffffff',
+                    border: 'none',
+                    padding: '10px',
+                    borderRadius: '10px',
+                    fontSize: '0.84rem',
+                    fontWeight: '700',
+                    cursor: 'pointer'
+                  }}
+                >
+                  Go to Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  style={{
+                    flex: 1,
+                    background: '#f1f5f9',
+                    color: '#334155',
+                    border: '1px solid #cbd5e1',
+                    padding: '10px',
+                    borderRadius: '10px',
+                    fontSize: '0.84rem',
+                    fontWeight: '700',
+                    cursor: 'pointer'
+                  }}
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
           {/* Error Message banner */}
           {errorMsg && (
             <div style={{
@@ -445,82 +519,6 @@ export default function AuthModal({ onClose, onLoginSuccess }) {
                 <span>Sign In to Jaycee Portal</span>
                 <ArrowRight size={16} />
               </button>
-
-              {/* 1-Click Role Accounts Quick Test Grid */}
-              <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #f1f5f9' }}>
-                <span style={{ fontSize: '0.72rem', fontWeight: '800', color: '#64748b', display: 'block', marginBottom: '8px', textTransform: 'uppercase' }}>
-                  Quick 1-Click Role Logins:
-                </span>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                  {/* Super Admin */}
-                  <button
-                    type="button"
-                    onClick={() => handleQuickLogin(DEMO_USERS[0])}
-                    style={{
-                      background: '#f8fafc',
-                      border: '1px solid #e2e8f0',
-                      borderRadius: '8px',
-                      padding: '8px 10px',
-                      textAlign: 'left',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    <div style={{ fontSize: '0.74rem', fontWeight: '800', color: '#0f172a' }}>Super Admin</div>
-                    <div style={{ fontSize: '0.68rem', color: '#0284c7' }}>superadmin@innovations.com</div>
-                  </button>
-
-                  {/* Admin (President) */}
-                  <button
-                    type="button"
-                    onClick={() => handleQuickLogin(DEMO_USERS[1])}
-                    style={{
-                      background: '#f8fafc',
-                      border: '1px solid #e2e8f0',
-                      borderRadius: '8px',
-                      padding: '8px 10px',
-                      textAlign: 'left',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    <div style={{ fontSize: '0.74rem', fontWeight: '800', color: '#0f172a' }}>Admin (President)</div>
-                    <div style={{ fontSize: '0.68rem', color: '#0284c7' }}>admin@innovations.com</div>
-                  </button>
-
-                  {/* Officer */}
-                  <button
-                    type="button"
-                    onClick={() => handleQuickLogin(DEMO_USERS[2])}
-                    style={{
-                      background: '#f8fafc',
-                      border: '1px solid #e2e8f0',
-                      borderRadius: '8px',
-                      padding: '8px 10px',
-                      textAlign: 'left',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    <div style={{ fontSize: '0.74rem', fontWeight: '800', color: '#0f172a' }}>Officer (Secretary)</div>
-                    <div style={{ fontSize: '0.68rem', color: '#0284c7' }}>officer@innovations.com</div>
-                  </button>
-
-                  {/* Member */}
-                  <button
-                    type="button"
-                    onClick={() => handleQuickLogin(DEMO_USERS[4])}
-                    style={{
-                      background: '#f8fafc',
-                      border: '1px solid #e2e8f0',
-                      borderRadius: '8px',
-                      padding: '8px 10px',
-                      textAlign: 'left',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    <div style={{ fontSize: '0.74rem', fontWeight: '800', color: '#0f172a' }}>Member (Entrepreneur)</div>
-                    <div style={{ fontSize: '0.68rem', color: '#0284c7' }}>member@innovations.com</div>
-                  </button>
-                </div>
-              </div>
             </form>
           )}
 
@@ -576,15 +574,14 @@ export default function AuthModal({ onClose, onLoginSuccess }) {
                   />
                 </div>
                 <div>
-                  <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>Role Type</label>
-                  <select
-                    value={signupForm.role}
-                    onChange={(e) => setSignupForm({ ...signupForm, role: e.target.value })}
+                  <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>Business Category</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Healthcare, IT, Builders"
+                    value={signupForm.businessCategory}
+                    onChange={(e) => setSignupForm({ ...signupForm, businessCategory: e.target.value })}
                     style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
-                  >
-                    <option value="member">Jaycee Member</option>
-                    <option value="officer">Chapter Officer / Board</option>
-                  </select>
+                  />
                 </div>
               </div>
 
@@ -613,9 +610,11 @@ export default function AuthModal({ onClose, onLoginSuccess }) {
                   marginTop: '8px'
                 }}
               >
-                Create Account & Go to Dashboard
+                Submit Registration for Admin Approval
               </button>
             </form>
+          )}
+            </>
           )}
         </div>
       </div>
