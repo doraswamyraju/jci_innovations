@@ -4732,6 +4732,8 @@ END:VCARD`;
                             <div style={{ fontSize: '0.74rem', color: '#0369a1', fontWeight: '700', marginTop: '3px', display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                               <span>💳 {pUser.paymentProof?.utr ? `UTR: ${pUser.paymentProof.utr}` : pUser.paymentProof?.receiptImage ? 'Payment Receipt Attached' : 'No Payment Proof Yet'}</span>
                               <span>•</span>
+                              <span>🪪 {pUser.aadhaarProof?.image ? 'Aadhaar Attached' : 'No Aadhaar'}</span>
+                              <span>•</span>
                               <span>🩸 {pUser.bloodGroup || 'N/A'}</span>
                               <span>•</span>
                               <span>🎂 {pUser.birthday || 'No Birthday'}</span>
@@ -5493,6 +5495,32 @@ END:VCARD`;
                       {inspectionApplicant.spouseName && <div>Name: {inspectionApplicant.spouseName}</div>}
                       {inspectionApplicant.anniversary && <div>Anniversary Date: {inspectionApplicant.anniversary}</div>}
                     </div>
+                  </div>
+                )}
+
+                {inspectionApplicant.aadhaarProof?.image ? (
+                  <div style={{ marginTop: '12px', background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: '12px', padding: '12px 14px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '6px' }}>
+                      <strong style={{ fontSize: '0.78rem', color: '#0369a1' }}>
+                        Aadhaar KYC Copy {inspectionApplicant.aadhaarProof.aadhaarNumber ? `(${inspectionApplicant.aadhaarProof.aadhaarNumber})` : ''}
+                      </strong>
+                      <a
+                        href={inspectionApplicant.aadhaarProof.image}
+                        download={inspectionApplicant.aadhaarProof.fileName || `${inspectionApplicant.fullName}-aadhaar.jpg`}
+                        style={{ fontSize: '0.74rem', fontWeight: '700', color: '#0284c7', textDecoration: 'underline' }}
+                      >
+                        Download Aadhaar
+                      </a>
+                    </div>
+                    <img
+                      src={inspectionApplicant.aadhaarProof.image}
+                      alt="Member Aadhaar Copy"
+                      style={{ maxWidth: '100%', maxHeight: '240px', borderRadius: '8px', border: '1px solid #bae6fd', objectFit: 'contain' }}
+                    />
+                  </div>
+                ) : (
+                  <div style={{ marginTop: '10px', fontSize: '0.76rem', color: '#64748b' }}>
+                    <strong>Aadhaar KYC Copy:</strong> Not uploaded yet
                   </div>
                 )}
               </div>

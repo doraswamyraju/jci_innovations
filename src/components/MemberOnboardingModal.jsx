@@ -17,7 +17,8 @@ import {
   AlertCircle,
   Sparkles,
   LogIn,
-  Heart
+  Heart,
+  ShieldCheck
 } from 'lucide-react';
 import JciLogo from './JciLogo';
 import { BUSINESS_CATEGORIES } from '../data/mockData';
@@ -76,6 +77,7 @@ export default function MemberOnboardingModal({
   const [errorMsg, setErrorMsg] = useState('');
   const [isCompressing, setIsCompressing] = useState(false);
   const [isSpouseCompressing, setIsSpouseCompressing] = useState(false);
+  const [isAadhaarCompressing, setIsAadhaarCompressing] = useState(false);
   const [showPass, setShowPass] = useState(false);
   const [showConfirmPass, setShowConfirmPass] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -95,6 +97,9 @@ export default function MemberOnboardingModal({
     chapter: 'JCI Tirupati Innovations',
     existingMembershipId: '',
     bio: '',
+    aadhaarImage: '',
+    aadhaarFileName: '',
+    aadhaarNumber: '',
     paymentReceiptImage: '',
     paymentReceiptFileName: '',
     paymentUTR: '',
@@ -132,6 +137,25 @@ export default function MemberOnboardingModal({
       setErrorMsg(err.message || 'Could not process spouse photo.');
     } finally {
       setIsSpouseCompressing(false);
+    }
+  };
+
+  const handleAadhaarUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErrorMsg('');
+    setIsAadhaarCompressing(true);
+    try {
+      const dataUrl = await readAndCompressImageFile(file, 960);
+      setForm((prev) => ({
+        ...prev,
+        aadhaarImage: dataUrl,
+        aadhaarFileName: file.name
+      }));
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not process Aadhaar copy image.');
+    } finally {
+      setIsAadhaarCompressing(false);
     }
   };
 
@@ -194,6 +218,10 @@ export default function MemberOnboardingModal({
     if (step === 1) {
       if (!form.fullName.trim() || !form.email.trim() || !form.phone.trim()) {
         setErrorMsg('Please fill your Full Name, Email, and WhatsApp / Phone Number.');
+        return;
+      }
+      if (!form.aadhaarImage) {
+        setErrorMsg('Please upload a clear copy (photo/scan) of your Aadhaar Card for JCI KYC verification.');
         return;
       }
       if (!form.paymentReceiptImage && !form.paymentUTR.trim()) {
@@ -299,6 +327,12 @@ export default function MemberOnboardingModal({
       approvalStatus: 'PENDING_APPROVAL',
       accountStatus: 'ACTIVE',
       source: initialUser?.source || 'Google Multi-Step Onboarding',
+      aadhaarProof: {
+        image: form.aadhaarImage,
+        fileName: form.aadhaarFileName,
+        aadhaarNumber: form.aadhaarNumber.trim(),
+        uploadedAt: new Date().toISOString()
+      },
       paymentProof: {
         receiptImage: form.paymentReceiptImage,
         fileName: form.paymentReceiptFileName,
@@ -841,6 +875,98 @@ export default function MemberOnboardingModal({
                             </div>
                           )}
                         </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Aadhaar Copy Upload (KYC) */}
+                  <div
+                    style={{
+                      background: '#f0f9ff',
+                      border: '1.5px solid #bae6fd',
+                      borderRadius: '16px',
+                      padding: '16px 18px'
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#0369a1', fontWeight: '800', fontSize: '0.86rem' }}>
+                        <ShieldCheck size={17} />
+                        <span>Aadhaar Card Copy Upload (Member KYC) *</span>
+                      </div>
+                      <span style={{ fontSize: '0.7rem', fontWeight: '700', color: '#0284c7', background: '#ffffff', padding: '2px 9px', borderRadius: '999px', border: '1px solid #bae6fd' }}>
+                        Admin Private Only
+                      </span>
+                    </div>
+
+                    <div className="responsive-grid-2" style={{ alignItems: 'center' }}>
+                      <div>
+                        <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                          Upload Aadhaar Copy (Front / Combined Image) *
+                        </label>
+                        <label
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '8px',
+                            padding: '11px 14px',
+                            background: '#ffffff',
+                            border: '1.5px dashed #38bdf8',
+                            borderRadius: '10px',
+                            color: '#0369a1',
+                            fontSize: '0.8rem',
+                            fontWeight: '700',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <Upload size={15} />
+                          <span>
+                            {isAadhaarCompressing
+                              ? 'Processing Aadhaar...'
+                              : form.aadhaarFileName
+                              ? `Selected: ${form.aadhaarFileName}`
+                              : 'Choose Aadhaar Copy Image'}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleAadhaarUpload}
+                            style={{ display: 'none' }}
+                          />
+                        </label>
+                      </div>
+
+                      <div>
+                        <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                          Aadhaar Number / Last 4 Digits (Optional)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. XXXX-XXXX-1234"
+                          value={form.aadhaarNumber}
+                          onChange={(e) => setForm({ ...form, aadhaarNumber: e.target.value })}
+                          style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem', background: '#ffffff' }}
+                        />
+                      </div>
+                    </div>
+
+                    {form.aadhaarImage && (
+                      <div style={{ marginTop: '10px', display: 'flex', alignItems: 'center', gap: '12px', background: '#ffffff', border: '1px solid #bae6fd', borderRadius: '10px', padding: '8px 12px' }}>
+                        <img
+                          src={form.aadhaarImage}
+                          alt="Aadhaar preview"
+                          style={{ height: '56px', width: '88px', borderRadius: '6px', objectFit: 'cover', border: '1px solid #cbd5e1' }}
+                        />
+                        <div style={{ flex: 1, fontSize: '0.76rem', color: '#0369a1', fontWeight: '700' }}>
+                          ✓ Aadhaar Copy Attached ({form.aadhaarFileName || 'Image'})
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setForm({ ...form, aadhaarImage: '', aadhaarFileName: '' })}
+                          style={{ background: '#fee2e2', color: '#b91c1c', border: 'none', padding: '5px 10px', borderRadius: '6px', fontSize: '0.72rem', fontWeight: '700', cursor: 'pointer' }}
+                        >
+                          Remove
+                        </button>
                       </div>
                     )}
                   </div>
