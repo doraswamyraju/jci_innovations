@@ -78,6 +78,7 @@ export default function MemberOnboardingModal({
   const [isCompressing, setIsCompressing] = useState(false);
   const [isSpouseCompressing, setIsSpouseCompressing] = useState(false);
   const [isAadhaarCompressing, setIsAadhaarCompressing] = useState(false);
+  const [isJciIdCompressing, setIsJciIdCompressing] = useState(false);
   const [showPass, setShowPass] = useState(false);
   const [showConfirmPass, setShowConfirmPass] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -94,6 +95,13 @@ export default function MemberOnboardingModal({
     spouseName: '',
     spouseAvatar: '',
     spouseFileName: '',
+    affiliationType: 'HOST_LO', // 'HOST_LO' | 'OTHER_LO'
+    homeChapterSelect: 'JCI Tirupati',
+    homeChapterCustom: '',
+    homeZone: 'Zone XXVI (26)',
+    jciPositionHeld: 'Active Jaycee Member',
+    jciIdProofImage: '',
+    jciIdProofFileName: '',
     chapter: 'JCI Tirupati Innovations',
     existingMembershipId: '',
     bio: '',
@@ -156,6 +164,25 @@ export default function MemberOnboardingModal({
       setErrorMsg(err.message || 'Could not process Aadhaar copy image.');
     } finally {
       setIsAadhaarCompressing(false);
+    }
+  };
+
+  const handleJciIdProofUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErrorMsg('');
+    setIsJciIdCompressing(true);
+    try {
+      const dataUrl = await readAndCompressImageFile(file, 900);
+      setForm((prev) => ({
+        ...prev,
+        jciIdProofImage: dataUrl,
+        jciIdProofFileName: file.name
+      }));
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not process JCI ID card image.');
+    } finally {
+      setIsJciIdCompressing(false);
     }
   };
 
@@ -224,7 +251,18 @@ export default function MemberOnboardingModal({
         setErrorMsg('Please upload a clear copy (photo/scan) of your Aadhaar Card for JCI KYC verification.');
         return;
       }
-      if (!form.paymentReceiptImage && !form.paymentUTR.trim()) {
+      if (form.affiliationType === 'OTHER_LO') {
+        const resolvedHomeChapter =
+          form.homeChapterSelect === 'Other' ? form.homeChapterCustom.trim() : form.homeChapterSelect;
+        if (!resolvedHomeChapter) {
+          setErrorMsg('Please enter your Home JCI Local Organization (LO) name.');
+          return;
+        }
+        if (!form.existingMembershipId.trim()) {
+          setErrorMsg('Please enter your existing JCI Membership ID for Other-LO verification.');
+          return;
+        }
+      } else if (!form.paymentReceiptImage && !form.paymentUTR.trim()) {
         setErrorMsg('Please upload your Membership Payment receipt/screenshot or enter your UPI/UTR transaction reference.');
         return;
       }
@@ -290,19 +328,29 @@ export default function MemberOnboardingModal({
     const cleanPhone = form.phone.trim();
     const waNumber = (form.businessPhone || cleanPhone).replace(/[^0-9]/g, '');
 
+    const isOtherLo = form.affiliationType === 'OTHER_LO';
+    const resolvedHomeChapter = isOtherLo
+      ? (form.homeChapterSelect === 'Other' ? form.homeChapterCustom.trim() : form.homeChapterSelect) || 'Partner JCI LO'
+      : 'JCI Tirupati Innovations';
+
     const savedMember = {
       id: initialUser?.id || `user-${Date.now()}`,
       role: 'member',
       memberTypeId: 'type-member',
-      memberTypeName: 'General Members',
+      memberTypeName: isOtherLo ? 'Partner LO Jaycees' : 'General Members',
       memberTypeSection: 'MEMBERS',
-      roleTitle: 'Member - Entrepreneur',
+      roleTitle: isOtherLo ? `Partner LO Jaycee • ${resolvedHomeChapter}` : 'Member - Entrepreneur',
       fullName: formattedName,
       membershipId:
         form.existingMembershipId.trim() ||
         `JCI-TI-PEND-${Math.floor(1000 + Math.random() * 9000)}`,
-      designation: 'Active Member / Entrepreneur',
-      chapter: 'JCI Tirupati Innovations',
+      designation: isOtherLo
+        ? (form.jciPositionHeld.trim() || 'Visiting / Partner LO Jaycee')
+        : 'Active Member / Entrepreneur',
+      affiliationType: form.affiliationType,
+      homeChapter: resolvedHomeChapter,
+      homeZone: isOtherLo ? (form.homeZone.trim() || 'Zone XXVI (26)') : 'Zone XXVI (26)',
+      chapter: resolvedHomeChapter,
       phone: cleanPhone,
       email: form.email.trim(),
       password: form.password,
@@ -326,33 +374,50 @@ export default function MemberOnboardingModal({
       cardTheme: 'royal-blue',
       approvalStatus: 'PENDING_APPROVAL',
       accountStatus: 'ACTIVE',
-      source: initialUser?.source || 'Google Multi-Step Onboarding',
+      source: isOtherLo
+        ? `Other LO Jaycee (${resolvedHomeChapter})`
+        : (initialUser?.source || 'Google Multi-Step Onboarding'),
       aadhaarProof: {
         image: form.aadhaarImage,
         fileName: form.aadhaarFileName,
         aadhaarNumber: form.aadhaarNumber.trim(),
         uploadedAt: new Date().toISOString()
       },
-      paymentProof: {
-        receiptImage: form.paymentReceiptImage,
-        fileName: form.paymentReceiptFileName,
-        utr: form.paymentUTR.trim(),
-        paidDate: form.paymentDate,
-        feeAmount: paymentConfig.feeAmountINR || '₹ 5,000'
-      },
+      jciIdProof: isOtherLo && form.jciIdProofImage
+        ? {
+            image: form.jciIdProofImage,
+            fileName: form.jciIdProofFileName,
+            uploadedAt: new Date().toISOString()
+          }
+        : null,
+      paymentProof: isOtherLo
+        ? null
+        : {
+            receiptImage: form.paymentReceiptImage,
+            fileName: form.paymentReceiptFileName,
+            utr: form.paymentUTR.trim(),
+            paidDate: form.paymentDate,
+            feeAmount: paymentConfig.feeAmountINR || '₹ 5,000'
+          },
       jciJourney: {
         memberSince: '2026',
         bio:
           form.bio.trim() ||
-          `${formattedName} is an active member and entrepreneur of ${form.chapter || 'JCI Tirupati Innovations'}.`,
+          (isOtherLo
+            ? `${formattedName} is an active JCI member of ${resolvedHomeChapter} connecting across the JCI Tirupati Innovations B2B Portal.`
+            : `${formattedName} is an active member and entrepreneur of JCI Tirupati Innovations.`),
         milestones: [
           {
             year: '2026',
-            role: 'Applicant • Membership Onboarding Completed',
-            highlight: `Joined ${form.chapter || 'JCI Tirupati Innovations'} via verified onboarding`
+            role: isOtherLo
+              ? `Partner LO Jaycee • ${resolvedHomeChapter}`
+              : 'Applicant • Membership Onboarding Completed',
+            highlight: isOtherLo
+              ? `Connected via ${resolvedHomeChapter} (${form.homeZone || 'Zone XXVI'})`
+              : 'Joined JCI Tirupati Innovations via verified onboarding'
           }
         ],
-        awards: ['JCI Tirupati Innovations Member']
+        awards: [isOtherLo ? `${resolvedHomeChapter} Member` : 'JCI Tirupati Innovations Member']
       },
       products: finalOfferings
     };
@@ -621,11 +686,70 @@ export default function MemberOnboardingModal({
                 <>
                   <div>
                     <h3 style={{ fontSize: '1.08rem', fontWeight: '800', color: '#0b1f44', margin: '0 0 4px 0' }}>
-                      1. JCI Membership Details
+                      1. Choose Membership Path &amp; JCI Details
                     </h3>
                     <p style={{ fontSize: '0.8rem', color: '#64748b', margin: 0 }}>
-                      Verify your identity details and upload membership fee payment proof.
+                      Select whether you are joining <strong>JCI Tirupati Innovations</strong> or connecting as an existing Jaycee from another JCI LO.
                     </p>
+                  </div>
+
+                  {/* 2-Path Affiliation Selector */}
+                  <div className="responsive-grid-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setErrorMsg('');
+                        setForm({ ...form, affiliationType: 'HOST_LO', chapter: 'JCI Tirupati Innovations' });
+                      }}
+                      style={{
+                        textAlign: 'left',
+                        padding: '12px 14px',
+                        borderRadius: '14px',
+                        cursor: 'pointer',
+                        border: form.affiliationType === 'HOST_LO' ? '2px solid #005696' : '1.5px solid #cbd5e1',
+                        background: form.affiliationType === 'HOST_LO' ? 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)' : '#ffffff'
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
+                        <span style={{ fontSize: '0.82rem', fontWeight: '800', color: '#0b1f44' }}>
+                          Join JCI Tirupati Innovations
+                        </span>
+                        <span style={{ fontSize: '0.66rem', fontWeight: '800', padding: '2px 7px', borderRadius: '999px', background: '#005696', color: '#ffffff' }}>
+                          Host LO
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '0.73rem', color: '#475569', lineHeight: 1.4 }}>
+                        New / Charter Member joining our LO with Aadhaar KYC &amp; Chapter Fee QR.
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setErrorMsg('');
+                        setForm({ ...form, affiliationType: 'OTHER_LO' });
+                      }}
+                      style={{
+                        textAlign: 'left',
+                        padding: '12px 14px',
+                        borderRadius: '14px',
+                        cursor: 'pointer',
+                        border: form.affiliationType === 'OTHER_LO' ? '2px solid #4f46e5' : '1.5px solid #cbd5e1',
+                        background: form.affiliationType === 'OTHER_LO' ? 'linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%)' : '#ffffff'
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
+                        <span style={{ fontSize: '0.82rem', fontWeight: '800', color: '#1e1b4b' }}>
+                          Already a Jaycee (Another LO)
+                        </span>
+                        <span style={{ fontSize: '0.66rem', fontWeight: '800', padding: '2px 7px', borderRadius: '999px', background: '#4f46e5', color: '#ffffff' }}>
+                          Partner LO
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '0.73rem', color: '#475569', lineHeight: 1.4 }}>
+                        Existing JCI member from another chapter joining our B2B portal &amp; network.
+                      </div>
+                    </button>
                   </div>
 
                   <div className="responsive-grid-2">
@@ -697,23 +821,36 @@ export default function MemberOnboardingModal({
                   <div className="responsive-grid-2">
                     <div>
                       <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
-                        Chapter (Local Organization)
+                        {form.affiliationType === 'OTHER_LO' ? 'Home JCI LO / Chapter *' : 'Chapter (Local Organization)'}
                       </label>
-                      <input
-                        type="text"
-                        readOnly
-                        value="JCI Tirupati Innovations"
-                        style={{
-                          width: '100%',
-                          padding: '9px 12px',
-                          border: '1px solid #cbd5e1',
-                          borderRadius: '8px',
-                          fontSize: '0.84rem',
-                          fontWeight: '700',
-                          color: '#005696',
-                          background: '#f1f5f9'
-                        }}
-                      />
+                      {form.affiliationType === 'OTHER_LO' ? (
+                        <select
+                          value={form.homeChapterSelect}
+                          onChange={(e) => setForm({ ...form, homeChapterSelect: e.target.value })}
+                          style={{ width: '100%', padding: '9px 12px', border: '1px solid #818cf8', borderRadius: '8px', fontSize: '0.84rem', fontWeight: '700', color: '#312e81', background: '#eef2ff' }}
+                        >
+                          <option value="JCI Tirupati">JCI Tirupati</option>
+                          <option value="JCI Tirupati Odyssey">JCI Tirupati Odyssey</option>
+                          <option value="JCI Tirupati Power">JCI Tirupati Power</option>
+                          <option value="Other">Other JCI India LO (Specify below)</option>
+                        </select>
+                      ) : (
+                        <input
+                          type="text"
+                          readOnly
+                          value="JCI Tirupati Innovations"
+                          style={{
+                            width: '100%',
+                            padding: '9px 12px',
+                            border: '1px solid #cbd5e1',
+                            borderRadius: '8px',
+                            fontSize: '0.84rem',
+                            fontWeight: '700',
+                            color: '#005696',
+                            background: '#f1f5f9'
+                          }}
+                        />
+                      )}
                     </div>
                     <div>
                       <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
@@ -971,7 +1108,118 @@ export default function MemberOnboardingModal({
                     )}
                   </div>
 
-                  {/* Membership Fee Payment QR & Proof Upload */}
+                  {/* Conditional: Other-LO Verification OR Host-LO Payment QR & Receipt Upload */}
+                  {form.affiliationType === 'OTHER_LO' ? (
+                    <div
+                      style={{
+                        background: 'linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%)',
+                        border: '1.5px solid #6366f1',
+                        borderRadius: '16px',
+                        padding: '18px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '12px'
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#312e81', fontWeight: '800', fontSize: '0.88rem' }}>
+                          <Building2 size={18} />
+                          <span>Existing JCI LO Membership Verification</span>
+                        </div>
+                        <span style={{ background: '#ffffff', color: '#4338ca', padding: '3px 10px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: '800', border: '1px solid #a5b4fc' }}>
+                          No Host LO Fee Required
+                        </span>
+                      </div>
+
+                      {form.homeChapterSelect === 'Other' && (
+                        <div>
+                          <label style={{ fontSize: '0.74rem', fontWeight: '800', color: '#312e81', display: 'block', marginBottom: '4px' }}>
+                            Enter Your JCI Local Organization (LO) Name *
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="e.g. JCI Vijayawada / JCI Hyderabad Metro"
+                            value={form.homeChapterCustom}
+                            onChange={(e) => setForm({ ...form, homeChapterCustom: e.target.value })}
+                            style={{ width: '100%', padding: '9px 12px', border: '1px solid #a5b4fc', borderRadius: '8px', fontSize: '0.84rem', background: '#ffffff' }}
+                          />
+                        </div>
+                      )}
+
+                      <div className="responsive-grid-2">
+                        <div>
+                          <label style={{ fontSize: '0.74rem', fontWeight: '800', color: '#312e81', display: 'block', marginBottom: '4px' }}>
+                            Existing JCI Membership ID *
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="e.g. JCI-IND-2026-4412"
+                            value={form.existingMembershipId}
+                            onChange={(e) => setForm({ ...form, existingMembershipId: e.target.value })}
+                            style={{ width: '100%', padding: '9px 12px', border: '1px solid #a5b4fc', borderRadius: '8px', fontSize: '0.84rem', background: '#ffffff' }}
+                          />
+                        </div>
+                        <div>
+                          <label style={{ fontSize: '0.74rem', fontWeight: '800', color: '#312e81', display: 'block', marginBottom: '4px' }}>
+                            JCI Zone &amp; Number
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="e.g. Zone XXVI (26)"
+                            value={form.homeZone}
+                            onChange={(e) => setForm({ ...form, homeZone: e.target.value })}
+                            style={{ width: '100%', padding: '9px 12px', border: '1px solid #a5b4fc', borderRadius: '8px', fontSize: '0.84rem', background: '#ffffff' }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="responsive-grid-2" style={{ alignItems: 'center' }}>
+                        <div>
+                          <label style={{ fontSize: '0.74rem', fontWeight: '800', color: '#312e81', display: 'block', marginBottom: '4px' }}>
+                            Current / Past Position in Home LO
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="e.g. Member / IPP / VP Business"
+                            value={form.jciPositionHeld}
+                            onChange={(e) => setForm({ ...form, jciPositionHeld: e.target.value })}
+                            style={{ width: '100%', padding: '9px 12px', border: '1px solid #a5b4fc', borderRadius: '8px', fontSize: '0.84rem', background: '#ffffff' }}
+                          />
+                        </div>
+                        <div>
+                          <label style={{ fontSize: '0.74rem', fontWeight: '800', color: '#312e81', display: 'block', marginBottom: '4px' }}>
+                            Upload JCI ID Card / LO Letter (Optional)
+                          </label>
+                          <label
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '8px',
+                              padding: '9px 12px',
+                              background: '#ffffff',
+                              border: '1.5px dashed #6366f1',
+                              borderRadius: '8px',
+                              color: '#4338ca',
+                              fontSize: '0.78rem',
+                              fontWeight: '700',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            <Upload size={14} />
+                            <span>
+                              {isJciIdCompressing
+                                ? 'Processing...'
+                                : form.jciIdProofFileName
+                                ? `Attached: ${form.jciIdProofFileName}`
+                                : 'Upload JCI ID Card'}
+                            </span>
+                            <input type="file" accept="image/*" onChange={handleJciIdProofUpload} style={{ display: 'none' }} />
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
                   <div
                     style={{
                       background: 'linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)',
@@ -1095,6 +1343,7 @@ export default function MemberOnboardingModal({
                       </div>
                     </div>
                   </div>
+                  )}
                 </>
               )}
 

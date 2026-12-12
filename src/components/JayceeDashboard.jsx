@@ -5411,14 +5411,33 @@ END:VCARD`;
                         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                           <img src={pUser.avatar} alt={pUser.fullName} style={{ width: '40px', height: '40px', borderRadius: '50%', objectFit: 'cover' }} />
                           <div>
-                            <div style={{ fontWeight: '800', fontSize: '0.88rem', color: '#0f172a' }}>
-                              {pUser.fullName} <span style={{ fontSize: '0.7rem', color: '#b45309', fontWeight: '700' }}>({pUser.source || 'Self-Signup'})</span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                              <span style={{ fontWeight: '800', fontSize: '0.88rem', color: '#0f172a' }}>
+                                {pUser.fullName}
+                              </span>
+                              <span style={{
+                                fontSize: '0.66rem',
+                                fontWeight: '800',
+                                padding: '2px 8px',
+                                borderRadius: '999px',
+                                background: pUser.affiliationType === 'OTHER_LO' ? '#e0e7ff' : '#fef3c7',
+                                color: pUser.affiliationType === 'OTHER_LO' ? '#3730a3' : '#92400e',
+                                textTransform: 'uppercase'
+                              }}>
+                                {pUser.affiliationType === 'OTHER_LO'
+                                  ? `Other LO Jaycee • ${pUser.homeChapter || pUser.chapter}`
+                                  : 'Host LO Applicant'}
+                              </span>
                             </div>
                             <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
                               {pUser.email} • {pUser.phone || 'No phone'} • {pUser.businessName || 'No business entered'} ({pUser.businessCategory || 'Member'})
                             </div>
                             <div style={{ fontSize: '0.74rem', color: '#0369a1', fontWeight: '700', marginTop: '3px', display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                              <span>💳 {pUser.paymentProof?.utr ? `UTR: ${pUser.paymentProof.utr}` : pUser.paymentProof?.receiptImage ? 'Payment Receipt Attached' : 'No Payment Proof Yet'}</span>
+                              {pUser.affiliationType === 'OTHER_LO' ? (
+                                <span>🏛️ Home LO ID: {pUser.membershipId || 'N/A'} ({pUser.homeZone || 'Zone XXVI'})</span>
+                              ) : (
+                                <span>💳 {pUser.paymentProof?.utr ? `UTR: ${pUser.paymentProof.utr}` : pUser.paymentProof?.receiptImage ? 'Payment Receipt Attached' : 'No Payment Proof Yet'}</span>
+                              )}
                               <span>•</span>
                               <span>🪪 {pUser.aadhaarProof?.image ? 'Aadhaar Attached' : 'No Aadhaar'}</span>
                               <span>•</span>
@@ -6096,6 +6115,19 @@ END:VCARD`;
                   fileName: member.aadhaarProof.fileName || `${member.fullName}-aadhaar.jpg`
                 });
               }
+              if (member.jciIdProof?.image) {
+                items.push({
+                  id: `${member.id}-jci-id`,
+                  kind: 'AADHAAR',
+                  badge: 'Other LO JCI ID',
+                  badgeBg: '#e0e7ff',
+                  badgeColor: '#3730a3',
+                  title: `JCI ID Card (${member.homeChapter || member.chapter})`,
+                  subtitle: member.membershipId || 'Partner LO Verification',
+                  imageUrl: member.jciIdProof.image,
+                  fileName: member.jciIdProof.fileName || `${member.fullName}-jci-id.jpg`
+                });
+              }
               if (member.paymentProof?.receiptImage) {
                 items.push({
                   id: `${member.id}-payment`,
@@ -6572,6 +6604,8 @@ END:VCARD`;
                   1. Personal &amp; JCI Membership Details
                 </div>
                 <div style={{ fontSize: '0.82rem', color: '#334155', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '8px 14px' }}>
+                  <div><strong>Affiliation:</strong> {inspectionApplicant.affiliationType === 'OTHER_LO' ? `Partner LO (${inspectionApplicant.homeChapter || inspectionApplicant.chapter})` : 'Host LO (JCI Tirupati Innovations)'}</div>
+                  <div><strong>JCI ID / Zone:</strong> {inspectionApplicant.membershipId || 'Pending'} ({inspectionApplicant.homeZone || 'Zone XXVI'})</div>
                   <div><strong>Email:</strong> {inspectionApplicant.email || 'N/A'}</div>
                   <div><strong>Phone:</strong> {inspectionApplicant.phone || 'N/A'}</div>
                   <div><strong>Blood Group:</strong> {inspectionApplicant.bloodGroup || 'N/A'}</div>
@@ -6684,7 +6718,33 @@ END:VCARD`;
                 )}
               </div>
 
-              {/* 4. Membership Payment Proof */}
+              {/* 4. Membership Payment Proof OR Partner LO Credentials */}
+              {inspectionApplicant.affiliationType === 'OTHER_LO' ? (
+                <div style={{ border: '1px solid #a5b4fc', background: '#eef2ff', borderRadius: '14px', padding: '14px 16px' }}>
+                  <div style={{ fontSize: '0.72rem', fontWeight: '800', color: '#3730a3', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '10px' }}>
+                    4. Partner LO Jaycee Verification (No Host LO Fee)
+                  </div>
+                  <div style={{ fontSize: '0.8rem', color: '#312e81', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '8px', marginBottom: '10px' }}>
+                    <div><strong>Home JCI LO:</strong> {inspectionApplicant.homeChapter || inspectionApplicant.chapter}</div>
+                    <div><strong>Existing JCI ID:</strong> {inspectionApplicant.membershipId || 'N/A'}</div>
+                    <div><strong>Zone:</strong> {inspectionApplicant.homeZone || 'Zone XXVI (26)'}</div>
+                    <div><strong>Designation:</strong> {inspectionApplicant.designation || 'Partner LO Member'}</div>
+                  </div>
+                  {inspectionApplicant.jciIdProof?.image ? (
+                    <div style={{ textAlign: 'center', marginTop: '8px' }}>
+                      <img
+                        src={inspectionApplicant.jciIdProof.image}
+                        alt="JCI ID Card"
+                        style={{ maxWidth: '100%', maxHeight: '320px', borderRadius: '10px', border: '1px solid #818cf8', objectFit: 'contain' }}
+                      />
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: '0.78rem', color: '#4338ca' }}>
+                      No JCI ID card photo uploaded — verify Member ID with {inspectionApplicant.homeChapter || 'Home LO'}.
+                    </div>
+                  )}
+                </div>
+              ) : (
               <div style={{ border: '1px solid #fde68a', background: '#fffbeb', borderRadius: '14px', padding: '14px 16px' }}>
                 <div style={{ fontSize: '0.72rem', fontWeight: '800', color: '#92400e', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '10px' }}>
                   4. Membership Fee Payment Proof
@@ -6708,6 +6768,7 @@ END:VCARD`;
                   </div>
                 )}
               </div>
+              )}
 
               {/* Modal Actions */}
               <div style={{ display: 'flex', gap: '10px', marginTop: '4px', flexWrap: 'wrap' }}>
