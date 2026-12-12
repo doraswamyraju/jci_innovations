@@ -194,8 +194,8 @@ export default function AuthModal({ siteSettings, onClose, onLoginSuccess }) {
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <JciLogo height={44} />
             <div>
-              <h2 style={{ fontSize: '1.25rem', fontWeight: '800', color: '#005696', margin: 0 }}>
-                JCI Innovations
+              <h2 style={{ fontSize: '1.14rem', fontWeight: '800', color: '#005696', margin: 0, lineHeight: 1.2 }}>
+                JCI Tirupati Innovations
               </h2>
               <span style={{ fontSize: '0.76rem', color: '#64748b', fontWeight: '500' }}>
                 Secure Member Authentication & RBAC

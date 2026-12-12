@@ -55,7 +55,7 @@ function buildDefaultJourney(user) {
         highlight: 'Inducted into JCI Tirupati Innovations • Zone XXVI (26)'
       }
     ],
-    awards: ['Verified JCI Innovations Member']
+    awards: ['Verified JCI Tirupati Innovations Member']
   };
 }
 

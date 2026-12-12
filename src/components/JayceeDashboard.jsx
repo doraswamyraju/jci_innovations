@@ -1443,8 +1443,8 @@ END:VCARD`;
               <JciLogo height={32} />
             </div>
             <div>
-              <div style={{ fontSize: '0.96rem', fontWeight: '800', color: '#ffffff', letterSpacing: '-0.02em', lineHeight: '1.2' }}>
-                JCI Innovations
+              <div style={{ fontSize: '0.84rem', fontWeight: '800', color: '#ffffff', letterSpacing: '-0.02em', lineHeight: '1.2' }}>
+                JCI Tirupati Innovations
               </div>
               <div style={{ fontSize: '0.68rem', fontWeight: '700', color: '#38bdf8', letterSpacing: '0.04em', textTransform: 'uppercase' }}>
                 Zone XXVI (26) • Hub
