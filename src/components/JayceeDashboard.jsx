@@ -1353,7 +1353,7 @@ export default function JayceeDashboard({
       `🤝 *Leadership:* \n` +
       `Jc. Er. P. Ramachandra Raju (President 2026)\n` +
       `Jc. Adv. S. Venkat Reddy (Secretary 2026)\n\n` +
-      `🔗 *RSVP / Details:* https://innovations.sriddha.com`;
+      `🔗 *RSVP / Details:* ${typeof window !== 'undefined' ? window.location.origin : 'https://jcitirupatiinnovations.com'}`;
     navigator.clipboard.writeText(text);
     showToast('✓ WhatsApp Broadcast invite copied to clipboard!');
   };

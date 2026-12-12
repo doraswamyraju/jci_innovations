@@ -106,7 +106,7 @@ export default function AuthModal({ siteSettings, onClose, onLoginSuccess }) {
       setIsGoogleLoading(false);
       console.error(err);
       if (err.code === 'auth/unauthorized-domain') {
-        setErrorMsg('Domain not authorized in Firebase! Please add "innovations.sriddha.com" to Firebase Console -> Authentication -> Settings -> Authorized Domains.');
+        setErrorMsg('Domain not authorized in Firebase! Please add "jcitirupatiinnovations.com" to Firebase Console -> Authentication -> Settings -> Authorized Domains.');
       } else if (err.code === 'auth/popup-closed-by-user') {
         setErrorMsg('Google login popup was closed. Please try again.');
       } else {

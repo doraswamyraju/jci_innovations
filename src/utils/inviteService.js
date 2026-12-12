@@ -11,7 +11,7 @@ export function generateInviteToken() {
 }
 
 export function buildAccountSetupUrl(email, token) {
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://innovations.sriddha.com';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://jcitirupatiinnovations.com';
   return `${origin}/#setup-account?email=${encodeURIComponent(email || '')}&token=${encodeURIComponent(token || '')}`;
 }
 
