@@ -144,7 +144,7 @@ export function syncMembersReplaceToServer(usersList, deletedKeys = getDeletedUs
 /**
  * Upserts a member into localStorage 'jci_users' and syncs to VPS API.
  */
-export function upsertStoredMember(memberRecord) {
+export function upsertStoredMember(memberRecord, options = {}) {
   clearDeletedUserMark(memberRecord?.id);
   clearDeletedUserMark(memberRecord?.email);
   const all = getAllMembersRaw();
@@ -160,7 +160,9 @@ export function upsertStoredMember(memberRecord) {
     nextList = [memberRecord, ...all];
   }
   saveStoredData('jci_users', nextList);
-  syncMemberUpsertToServer(memberRecord);
+  if (!options.skipServerSync) {
+    syncMemberUpsertToServer(memberRecord);
+  }
   return nextList;
 }
 

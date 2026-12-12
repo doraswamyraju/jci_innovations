@@ -311,6 +311,38 @@ export default function JayceeDashboard({
     });
   }, []);
 
+  // Re-sync live member roster when switching to Officers & Members, focusing tab, or polling as Admin
+  useEffect(() => {
+    const syncLatestMembers = () => {
+      fetchMembersFromServer().then((serverMembers) => {
+        if (Array.isArray(serverMembers)) {
+          setUsersList(serverMembers);
+        }
+      });
+    };
+
+    if (activeTab === 'users') {
+      syncLatestMembers();
+    }
+
+    const handleWindowFocus = () => {
+      if (['super_admin', 'president'].includes(currentUser?.role) || activeTab === 'users') {
+        syncLatestMembers();
+      }
+    };
+
+    window.addEventListener('focus', handleWindowFocus);
+    let intervalId = null;
+    if (['super_admin', 'president'].includes(currentUser?.role)) {
+      intervalId = setInterval(syncLatestMembers, 25000);
+    }
+
+    return () => {
+      window.removeEventListener('focus', handleWindowFocus);
+      if (intervalId) clearInterval(intervalId);
+    };
+  }, [activeTab, currentUser?.role]);
+
   // Close topbar dropdowns when clicking outside
   useEffect(() => {
     const handleOutsideClick = (e) => {
@@ -1690,16 +1722,30 @@ END:VCARD`;
                 <Users size={17} color={activeTab === 'users' ? '#38bdf8' : '#94a3b8'} />
                 <span>Officers & Members</span>
               </div>
-              <span style={{
-                background: pendingApprovalMembers.length > 0 ? '#f59e0b' : (activeTab === 'users' ? '#38bdf8' : 'rgba(255, 255, 255, 0.1)'),
-                color: pendingApprovalMembers.length > 0 || activeTab === 'users' ? '#06122c' : '#cbd5e1',
-                fontSize: '0.68rem',
-                fontWeight: '800',
-                padding: '2px 8px',
-                borderRadius: '999px'
-              }}>
-                {chapterMembersList.length}
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                {pendingApprovalMembers.length > 0 && (
+                  <span style={{
+                    background: '#f59e0b',
+                    color: '#06122c',
+                    fontSize: '0.66rem',
+                    fontWeight: '800',
+                    padding: '2px 7px',
+                    borderRadius: '999px'
+                  }}>
+                    {pendingApprovalMembers.length} Pending
+                  </span>
+                )}
+                <span style={{
+                  background: activeTab === 'users' ? '#38bdf8' : 'rgba(255, 255, 255, 0.1)',
+                  color: activeTab === 'users' ? '#06122c' : '#cbd5e1',
+                  fontSize: '0.68rem',
+                  fontWeight: '800',
+                  padding: '2px 8px',
+                  borderRadius: '999px'
+                }}>
+                  {chapterMembersList.length}
+                </span>
+              </div>
             </button>
           )}
 
@@ -2317,6 +2363,48 @@ END:VCARD`;
                 }}
               >
                 Preview Draft Profile
+              </button>
+            </div>
+          )}
+
+          {canManageChapter && pendingApprovalMembers.length > 0 && activeTab !== 'users' && (
+            <div style={{
+              background: 'linear-gradient(90deg, #fffbeb 0%, #fef3c7 100%)',
+              border: '1.5px solid #f59e0b',
+              borderRadius: '14px',
+              padding: '13px 18px',
+              marginBottom: '18px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '12px'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#92400e', fontSize: '0.84rem', fontWeight: '600' }}>
+                <AlertCircle size={18} color="#d97706" style={{ flexShrink: 0 }} />
+                <span>
+                  <strong>{pendingApprovalMembers.length} New Member Signup(s) Awaiting Review:</strong>{' '}
+                  {pendingApprovalMembers.map(m => m.fullName).join(', ')} submitted onboarding &amp; payment details.
+                </span>
+              </div>
+              <button
+                onClick={() => setActiveTab('users')}
+                style={{
+                  background: '#0b1f44',
+                  border: 'none',
+                  color: '#ffffff',
+                  padding: '8px 14px',
+                  borderRadius: '8px',
+                  fontSize: '0.78rem',
+                  fontWeight: '700',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px'
+                }}
+              >
+                <Eye size={14} />
+                <span>Inspect &amp; Approve Signups</span>
               </button>
             </div>
           )}
@@ -4639,26 +4727,30 @@ END:VCARD`;
                               {pUser.fullName} <span style={{ fontSize: '0.7rem', color: '#b45309', fontWeight: '700' }}>({pUser.source || 'Self-Signup'})</span>
                             </div>
                             <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
-                              {pUser.email} • {pUser.businessName || 'No business entered'} ({pUser.businessCategory || 'Member'})
+                              {pUser.email} • {pUser.phone || 'No phone'} • {pUser.businessName || 'No business entered'} ({pUser.businessCategory || 'Member'})
                             </div>
-                            {(pUser.paymentProof?.utr || pUser.paymentProof?.receiptImage) && (
-                              <div style={{ fontSize: '0.74rem', color: '#0369a1', fontWeight: '700', marginTop: '3px' }}>
-                                💳 UTR: {pUser.paymentProof?.utr || 'Receipt Attached'} • {Array.isArray(pUser.products) ? `${pUser.products.length} Offerings` : '0 Offerings'}
-                              </div>
-                            )}
+                            <div style={{ fontSize: '0.74rem', color: '#0369a1', fontWeight: '700', marginTop: '3px', display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                              <span>💳 {pUser.paymentProof?.utr ? `UTR: ${pUser.paymentProof.utr}` : pUser.paymentProof?.receiptImage ? 'Payment Receipt Attached' : 'No Payment Proof Yet'}</span>
+                              <span>•</span>
+                              <span>🩸 {pUser.bloodGroup || 'N/A'}</span>
+                              <span>•</span>
+                              <span>🎂 {pUser.birthday || 'No Birthday'}</span>
+                              <span>•</span>
+                              <span>{pUser.maritalStatus === 'MARRIED' ? `💍 Married${pUser.anniversary ? ` (${pUser.anniversary})` : ''}` : 'Unmarried'}</span>
+                              <span>•</span>
+                              <span>📦 {Array.isArray(pUser.products) ? `${pUser.products.length} Offerings` : '0 Offerings'}</span>
+                            </div>
                           </div>
                         </div>
 
                         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                          {(pUser.paymentProof?.receiptImage || pUser.paymentProof?.utr) && (
-                            <button
-                              onClick={() => setInspectionApplicant(pUser)}
-                              style={{ background: '#eff6ff', color: '#0369a1', border: '1px solid #bae6fd', padding: '7px 12px', borderRadius: '8px', fontSize: '0.76rem', fontWeight: '700', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px' }}
-                            >
-                              <Eye size={14} />
-                              <span>View Payment &amp; Details</span>
-                            </button>
-                          )}
+                          <button
+                            onClick={() => setInspectionApplicant(pUser)}
+                            style={{ background: '#eff6ff', color: '#0369a1', border: '1px solid #bae6fd', padding: '7px 12px', borderRadius: '8px', fontSize: '0.76rem', fontWeight: '700', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px' }}
+                          >
+                            <Eye size={14} />
+                            <span>View Full Details</span>
+                          </button>
                           <button
                             onClick={() => handleApprovePendingMember(pUser.id)}
                             style={{ background: '#10b981', color: '#ffffff', border: 'none', padding: '7px 14px', borderRadius: '8px', fontSize: '0.76rem', fontWeight: '700', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px' }}
@@ -4946,6 +5038,27 @@ END:VCARD`;
                                   >
                                     <Mail size={12} />
                                     <span>Invite</span>
+                                  </button>
+
+                                  <button
+                                    onClick={() => setInspectionApplicant(user)}
+                                    style={{
+                                      background: '#f1f5f9',
+                                      color: '#0f172a',
+                                      border: '1px solid #cbd5e1',
+                                      padding: '4px 8px',
+                                      borderRadius: '6px',
+                                      fontSize: '0.72rem',
+                                      fontWeight: '600',
+                                      cursor: 'pointer',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: '3px'
+                                    }}
+                                    title="View Full Signup & Profile Details"
+                                  >
+                                    <Eye size={12} />
+                                    <span>View</span>
                                   </button>
 
                                   <button
@@ -5276,14 +5389,14 @@ END:VCARD`;
         </main>
       </div>
 
-      {/* SUB-MODAL: PENDING APPLICANT PAYMENT PROOF & DETAILS VIEWER */}
+      {/* SUB-MODAL: COMPLETE MEMBER & SIGNUP APPLICATION INSPECTOR */}
       {inspectionApplicant && (
         <div style={{
           position: 'fixed',
           inset: 0,
           zIndex: 1350,
-          background: 'rgba(15, 23, 42, 0.68)',
-          backdropFilter: 'blur(4px)',
+          background: 'rgba(15, 23, 42, 0.72)',
+          backdropFilter: 'blur(5px)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -5291,94 +5404,221 @@ END:VCARD`;
         }}>
           <div style={{
             background: '#ffffff',
-            borderRadius: '18px',
+            borderRadius: '20px',
             width: '100%',
-            maxWidth: '560px',
-            maxHeight: '90vh',
+            maxWidth: '720px',
+            maxHeight: '92vh',
             overflowY: 'auto',
             padding: '24px',
-            boxShadow: '0 24px 48px rgba(0,0,0,0.22)'
+            boxShadow: '0 24px 48px rgba(0,0,0,0.26)'
           }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <div>
-                <div style={{ fontSize: '0.7rem', fontWeight: '800', color: '#b45309', textTransform: 'uppercase' }}>
-                  Membership Application Review
+            {/* Header */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', paddingBottom: '16px', borderBottom: '1px solid #e2e8f0', marginBottom: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <img
+                  src={inspectionApplicant.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80'}
+                  alt={inspectionApplicant.fullName}
+                  style={{ width: '54px', height: '54px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #cbd5e1' }}
+                />
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span style={{
+                      fontSize: '0.68rem',
+                      fontWeight: '800',
+                      textTransform: 'uppercase',
+                      padding: '2px 8px',
+                      borderRadius: '999px',
+                      background: inspectionApplicant.approvalStatus === 'PENDING_APPROVAL' ? '#fef3c7' : '#dcfce7',
+                      color: inspectionApplicant.approvalStatus === 'PENDING_APPROVAL' ? '#92400e' : '#166534'
+                    }}>
+                      {inspectionApplicant.approvalStatus === 'PENDING_APPROVAL' ? 'Pending Admin Approval' : 'Approved Member'}
+                    </span>
+                    {inspectionApplicant.source && (
+                      <span style={{ fontSize: '0.7rem', fontWeight: '700', color: '#64748b' }}>
+                        Source: {inspectionApplicant.source}
+                      </span>
+                    )}
+                  </div>
+                  <h3 style={{ fontSize: '1.2rem', fontWeight: '800', color: '#0b1f44', margin: '3px 0 2px' }}>
+                    {inspectionApplicant.fullName}
+                  </h3>
+                  <div style={{ fontSize: '0.76rem', color: '#475569' }}>
+                    {inspectionApplicant.membershipId || 'No ID'} • {inspectionApplicant.chapter || 'JCI Tirupati Innovations'} • {inspectionApplicant.designation || inspectionApplicant.roleTitle}
+                  </div>
                 </div>
-                <h3 style={{ fontSize: '1.15rem', fontWeight: '800', color: '#0b1f44', margin: 0 }}>
-                  {inspectionApplicant.fullName}
-                </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setInspectionApplicant(null)}
-                style={{ background: '#f1f5f9', border: 'none', borderRadius: '8px', padding: '6px', cursor: 'pointer', color: '#475569' }}
+                style={{ background: '#f1f5f9', border: 'none', borderRadius: '8px', padding: '7px', cursor: 'pointer', color: '#475569' }}
               >
                 <X size={18} />
               </button>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '14px', fontSize: '0.82rem', color: '#334155', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                <div><strong>Email:</strong> {inspectionApplicant.email}</div>
-                <div><strong>Phone:</strong> {inspectionApplicant.phone || 'N/A'}</div>
-                <div><strong>Birthday:</strong> {inspectionApplicant.birthday || 'Not specified'}</div>
-                <div><strong>Marital Status:</strong> {inspectionApplicant.maritalStatus === 'MARRIED' ? 'Married' : 'Unmarried'}</div>
-                {inspectionApplicant.maritalStatus === 'MARRIED' && inspectionApplicant.anniversary && (
-                  <div><strong>Wedding Date:</strong> {inspectionApplicant.anniversary}</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              {/* 1. Personal & JCI Details */}
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '14px 16px' }}>
+                <div style={{ fontSize: '0.72rem', fontWeight: '800', color: '#005696', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '10px' }}>
+                  1. Personal &amp; JCI Membership Details
+                </div>
+                <div style={{ fontSize: '0.82rem', color: '#334155', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '8px 14px' }}>
+                  <div><strong>Email:</strong> {inspectionApplicant.email || 'N/A'}</div>
+                  <div><strong>Phone:</strong> {inspectionApplicant.phone || 'N/A'}</div>
+                  <div><strong>Blood Group:</strong> {inspectionApplicant.bloodGroup || 'N/A'}</div>
+                  <div><strong>Birthday:</strong> {inspectionApplicant.birthday || 'Not provided'}</div>
+                  <div><strong>Marital Status:</strong> {inspectionApplicant.maritalStatus === 'MARRIED' ? 'Married' : 'Unmarried / Single'}</div>
+                  {inspectionApplicant.maritalStatus === 'MARRIED' && (
+                    <div><strong>Wedding Anniversary:</strong> {inspectionApplicant.anniversary || 'Not specified'}</div>
+                  )}
+                </div>
+
+                {inspectionApplicant.jciJourney?.bio && (
+                  <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #e2e8f0', fontSize: '0.8rem', color: '#475569' }}>
+                    <strong style={{ color: '#0f172a' }}>JCI Bio / Introduction:</strong> {inspectionApplicant.jciJourney.bio}
+                  </div>
                 )}
-                <div><strong>Business:</strong> {inspectionApplicant.businessName || 'N/A'}</div>
-                <div><strong>Category:</strong> {inspectionApplicant.businessCategory || 'N/A'}</div>
-                <div><strong>UTR Reference:</strong> {inspectionApplicant.paymentProof?.utr || 'Not provided'}</div>
-                <div><strong>Offerings:</strong> {Array.isArray(inspectionApplicant.products) ? inspectionApplicant.products.length : 0} item(s)</div>
+
+                {inspectionApplicant.maritalStatus === 'MARRIED' && (inspectionApplicant.spouseAvatar || inspectionApplicant.spouseName) && (
+                  <div style={{ marginTop: '12px', display: 'flex', alignItems: 'center', gap: '12px', background: '#fff1f2', border: '1px solid #fecdd3', borderRadius: '12px', padding: '10px 14px' }}>
+                    {inspectionApplicant.spouseAvatar && (
+                      <img
+                        src={inspectionApplicant.spouseAvatar}
+                        alt="Spouse"
+                        style={{ width: '54px', height: '54px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #e11d48' }}
+                      />
+                    )}
+                    <div style={{ fontSize: '0.8rem', color: '#9f1239' }}>
+                      <strong>Spouse Details</strong>
+                      {inspectionApplicant.spouseName && <div>Name: {inspectionApplicant.spouseName}</div>}
+                      {inspectionApplicant.anniversary && <div>Anniversary Date: {inspectionApplicant.anniversary}</div>}
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {inspectionApplicant.maritalStatus === 'MARRIED' && inspectionApplicant.spouseAvatar && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', background: '#fff1f2', border: '1px solid #fecdd3', borderRadius: '12px', padding: '10px 14px' }}>
-                  <img
-                    src={inspectionApplicant.spouseAvatar}
-                    alt="Spouse Photo"
-                    style={{ width: '52px', height: '52px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #e11d48' }}
-                  />
-                  <div style={{ fontSize: '0.8rem', color: '#9f1239' }}>
-                    <strong>Spouse Photo Attached</strong>
-                    {inspectionApplicant.spouseName && <div>Name: {inspectionApplicant.spouseName}</div>}
-                  </div>
+              {/* 2. Business Profile */}
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '14px 16px' }}>
+                <div style={{ fontSize: '0.72rem', fontWeight: '800', color: '#005696', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '10px' }}>
+                  2. Business / Enterprise Details
                 </div>
-              )}
+                <div style={{ fontSize: '0.82rem', color: '#334155', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '8px 14px' }}>
+                  <div><strong>Business Name:</strong> {inspectionApplicant.businessName || 'Not provided'}</div>
+                  <div><strong>Category:</strong> {inspectionApplicant.businessCategory || 'Not specified'}</div>
+                  <div><strong>Business WhatsApp:</strong> {inspectionApplicant.whatsapp || inspectionApplicant.phone || 'Not provided'}</div>
+                  <div><strong>Website:</strong> {inspectionApplicant.website ? <a href={inspectionApplicant.website.startsWith('http') ? inspectionApplicant.website : `https://${inspectionApplicant.website}`} target="_blank" rel="noreferrer" style={{ color: '#0284c7' }}>{inspectionApplicant.website}</a> : 'Not provided'}</div>
+                  <div style={{ gridColumn: '1 / -1' }}><strong>Tagline / Summary:</strong> {inspectionApplicant.businessTagline || 'Not provided'}</div>
+                  <div style={{ gridColumn: '1 / -1' }}><strong>Business Address:</strong> {inspectionApplicant.businessAddress || 'Not provided'}</div>
+                  {inspectionApplicant.memberDiscount && (
+                    <div style={{ gridColumn: '1 / -1', color: '#047857' }}><strong>Jaycee Member Privilege / Discount:</strong> {inspectionApplicant.memberDiscount}</div>
+                  )}
+                </div>
+              </div>
 
-              {inspectionApplicant.paymentProof?.receiptImage ? (
-                <div style={{ border: '1px solid #fde68a', background: '#fffbeb', borderRadius: '12px', padding: '14px', textAlign: 'center' }}>
-                  <div style={{ fontSize: '0.76rem', fontWeight: '800', color: '#92400e', marginBottom: '8px' }}>
-                    Uploaded Membership Payment Screenshot / Receipt ({inspectionApplicant.paymentProof.feeAmount || 'Fee'})
+              {/* 3. Products & Services Submitted */}
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '14px 16px' }}>
+                <div style={{ fontSize: '0.72rem', fontWeight: '800', color: '#005696', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '10px' }}>
+                  3. Products &amp; Services ({Array.isArray(inspectionApplicant.products) ? inspectionApplicant.products.length : 0})
+                </div>
+                {Array.isArray(inspectionApplicant.products) && inspectionApplicant.products.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {inspectionApplicant.products.map((prod, pIdx) => (
+                      <div key={pIdx} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '10px 12px', fontSize: '0.8rem' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          <strong style={{ color: '#0b1f44', fontSize: '0.86rem' }}>{prod.name}</strong>
+                          <span style={{
+                            fontSize: '0.72rem',
+                            fontWeight: '700',
+                            padding: '2px 8px',
+                            borderRadius: '999px',
+                            background: prod.displayMode === 'ENQUIRY' ? '#fef3c7' : '#e0f2fe',
+                            color: prod.displayMode === 'ENQUIRY' ? '#92400e' : '#0369a1'
+                          }}>
+                            {prod.displayMode === 'ENQUIRY' ? 'Enquiry Only' : (prod.price || 'Price Mode')}
+                          </span>
+                        </div>
+                        {prod.category && <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '2px' }}>Category: {prod.category}</div>}
+                        {prod.desc && <div style={{ color: '#475569', marginTop: '4px' }}>{prod.desc}</div>}
+                      </div>
+                    ))}
                   </div>
-                  <img
-                    src={inspectionApplicant.paymentProof.receiptImage}
-                    alt="Applicant Payment Receipt"
-                    style={{ maxWidth: '100%', maxHeight: '340px', borderRadius: '10px', border: '1px solid #fcd34d', objectFit: 'contain' }}
-                  />
-                </div>
-              ) : (
-                <div style={{ background: '#fffbeb', border: '1px dashed #fcd34d', borderRadius: '12px', padding: '14px', fontSize: '0.8rem', color: '#92400e', textAlign: 'center' }}>
-                  No payment screenshot uploaded (UTR Reference: <strong>{inspectionApplicant.paymentProof?.utr || 'None'}</strong>).
-                </div>
-              )}
+                ) : (
+                  <div style={{ fontSize: '0.8rem', color: '#64748b', fontStyle: 'italic' }}>
+                    Applicant did not add products/services during signup (can add anytime from dashboard).
+                  </div>
+                )}
+              </div>
 
-              <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const targetId = inspectionApplicant.id;
-                    setInspectionApplicant(null);
-                    handleApprovePendingMember(targetId);
-                  }}
-                  style={{ flex: 1, background: '#10b981', color: '#ffffff', border: 'none', padding: '10px', borderRadius: '10px', fontSize: '0.84rem', fontWeight: '700', cursor: 'pointer' }}
-                >
-                  Approve Payment &amp; Go Live
-                </button>
+              {/* 4. Membership Payment Proof */}
+              <div style={{ border: '1px solid #fde68a', background: '#fffbeb', borderRadius: '14px', padding: '14px 16px' }}>
+                <div style={{ fontSize: '0.72rem', fontWeight: '800', color: '#92400e', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '10px' }}>
+                  4. Membership Fee Payment Proof
+                </div>
+                <div style={{ fontSize: '0.8rem', color: '#78350f', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '8px', marginBottom: '10px' }}>
+                  <div><strong>Fee Amount:</strong> {inspectionApplicant.paymentProof?.feeAmount || 'N/A'}</div>
+                  <div><strong>UTR Reference:</strong> {inspectionApplicant.paymentProof?.utr || 'Not entered'}</div>
+                  <div><strong>Payment Date:</strong> {inspectionApplicant.paymentProof?.paidDate || 'Not specified'}</div>
+                </div>
+                {inspectionApplicant.paymentProof?.receiptImage ? (
+                  <div style={{ textAlign: 'center', marginTop: '8px' }}>
+                    <img
+                      src={inspectionApplicant.paymentProof.receiptImage}
+                      alt="Applicant Payment Receipt"
+                      style={{ maxWidth: '100%', maxHeight: '360px', borderRadius: '10px', border: '1px solid #fcd34d', objectFit: 'contain' }}
+                    />
+                  </div>
+                ) : (
+                  <div style={{ fontSize: '0.78rem', color: '#92400e', textAlign: 'center', padding: '8px' }}>
+                    No payment screenshot image uploaded.
+                  </div>
+                )}
+              </div>
+
+              {/* Modal Actions */}
+              <div style={{ display: 'flex', gap: '10px', marginTop: '4px', flexWrap: 'wrap' }}>
+                {inspectionApplicant.approvalStatus === 'PENDING_APPROVAL' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targetId = inspectionApplicant.id;
+                        setInspectionApplicant(null);
+                        handleApprovePendingMember(targetId);
+                      }}
+                      style={{ flex: 1, background: '#10b981', color: '#ffffff', border: 'none', padding: '11px 16px', borderRadius: '10px', fontSize: '0.84rem', fontWeight: '700', cursor: 'pointer' }}
+                    >
+                      Approve Payment &amp; Go Live
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targetId = inspectionApplicant.id;
+                        setInspectionApplicant(null);
+                        handleRejectPendingMember(targetId);
+                      }}
+                      style={{ background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca', padding: '11px 16px', borderRadius: '10px', fontSize: '0.84rem', fontWeight: '700', cursor: 'pointer' }}
+                    >
+                      Reject
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = inspectionApplicant;
+                      setInspectionApplicant(null);
+                      setEditingUser({ ...target });
+                      setShowEditUserModal(true);
+                    }}
+                    style={{ flex: 1, background: '#005696', color: '#ffffff', border: 'none', padding: '11px 16px', borderRadius: '10px', fontSize: '0.84rem', fontWeight: '700', cursor: 'pointer' }}
+                  >
+                    Edit Profile &amp; Portfolio
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setInspectionApplicant(null)}
-                  style={{ background: '#f1f5f9', color: '#334155', border: '1px solid #cbd5e1', padding: '10px 18px', borderRadius: '10px', fontSize: '0.84rem', fontWeight: '700', cursor: 'pointer' }}
+                  style={{ background: '#f1f5f9', color: '#334155', border: '1px solid #cbd5e1', padding: '11px 20px', borderRadius: '10px', fontSize: '0.84rem', fontWeight: '700', cursor: 'pointer' }}
                 >
                   Close
                 </button>

@@ -22,8 +22,7 @@ import {
 import JciLogo from './JciLogo';
 import { BUSINESS_CATEGORIES } from '../data/mockData';
 import { getSiteSettings, fetchSiteSettingsFromCloud, readAndCompressImageFile } from '../utils/siteSettings';
-import { slugifyProductName, upsertStoredMember } from '../utils/memberData';
-import { DatabaseService } from '../services/databaseService';
+import { slugifyProductName, upsertStoredMember, syncMemberUpsertToServer } from '../utils/memberData';
 
 const STEPS = [
   { id: 1, title: 'JCI Details & Payment', short: 'Membership', icon: UserCheck },
@@ -79,6 +78,7 @@ export default function MemberOnboardingModal({
   const [isSpouseCompressing, setIsSpouseCompressing] = useState(false);
   const [showPass, setShowPass] = useState(false);
   const [showConfirmPass, setShowConfirmPass] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedMember, setSubmittedMember] = useState(null);
 
   const [form, setForm] = useState({
@@ -229,9 +229,11 @@ export default function MemberOnboardingModal({
     }
   };
 
-  const handleFinalSubmit = (e) => {
+  const handleFinalSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
+    if (isSubmitting) return;
+    setIsSubmitting(true);
 
     let finalOfferings = [...offerings];
     // Auto-include any filled-in draft offering if user didn't click "+ Add Offering"
@@ -321,10 +323,21 @@ export default function MemberOnboardingModal({
       products: finalOfferings
     };
 
-    const updatedUsers = upsertStoredMember(savedMember);
-    DatabaseService.saveUser(savedMember, updatedUsers);
-    setSubmittedMember(savedMember);
-    if (onCompleteSignup) onCompleteSignup(savedMember);
+    try {
+      upsertStoredMember(savedMember, { skipServerSync: true });
+      const syncRes = await syncMemberUpsertToServer(savedMember);
+      if (!syncRes?.ok) {
+        setErrorMsg(syncRes?.error || 'Could not reach server to sync your signup. Your draft was saved locally—please retry submitting.');
+        setIsSubmitting(false);
+        return;
+      }
+      setSubmittedMember(savedMember);
+      if (onCompleteSignup) onCompleteSignup(savedMember);
+    } catch (err) {
+      setErrorMsg(err?.message || 'Unable to submit application right now. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -1385,11 +1398,12 @@ export default function MemberOnboardingModal({
                 ) : (
                   <button
                     type="submit"
+                    disabled={isSubmitting}
                     className="btn btn-gold"
-                    style={{ borderRadius: '10px', fontWeight: '800' }}
+                    style={{ borderRadius: '10px', fontWeight: '800', opacity: isSubmitting ? 0.7 : 1, cursor: isSubmitting ? 'not-allowed' : 'pointer' }}
                   >
                     <Sparkles size={16} />
-                    <span>Submit Application for Admin Approval</span>
+                    <span>{isSubmitting ? 'Submitting to Chapter Admin...' : 'Submit Application for Admin Approval'}</span>
                   </button>
                 )}
               </div>
