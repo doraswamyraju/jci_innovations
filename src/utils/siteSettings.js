@@ -1,3 +1,5 @@
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { db } from '../config/firebase';
 import { loadStoredData, saveStoredData } from './storage';
 import { getPublicChapterMembers, resolveMemberProducts } from './memberData';
 
@@ -41,6 +43,41 @@ export function getSiteSettings() {
   };
 }
 
+export async function syncSiteSettingsToCloud(normalizedSettings) {
+  try {
+    await setDoc(doc(db, 'site_config', 'main'), normalizedSettings, { merge: true });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err?.message || 'Cloud sync unavailable' };
+  }
+}
+
+export async function fetchSiteSettingsFromCloud() {
+  try {
+    const snap = await getDoc(doc(db, 'site_config', 'main'));
+    if (!snap.exists()) {
+      return getSiteSettings();
+    }
+    const cloudData = snap.data() || {};
+    const localCurrent = getSiteSettings();
+    const merged = {
+      ...DEFAULT_SITE_SETTINGS,
+      ...localCurrent,
+      ...cloudData,
+      publicB2BMode: cloudData.publicB2BMode === 'LIVE_METRICS' ? 'LIVE_METRICS' : 'REFERRAL_DESK',
+      membershipPaymentQR: {
+        ...DEFAULT_PAYMENT_QR_CONFIG,
+        ...(localCurrent.membershipPaymentQR || {}),
+        ...(cloudData.membershipPaymentQR || {})
+      }
+    };
+    saveStoredData(SITE_SETTINGS_STORAGE_KEY, merged);
+    return merged;
+  } catch {
+    return getSiteSettings();
+  }
+}
+
 export function saveSiteSettings(nextSettings) {
   const current = getSiteSettings();
   const normalized = {
@@ -58,14 +95,15 @@ export function saveSiteSettings(nextSettings) {
     updatedAt: new Date().toISOString()
   };
   saveStoredData(SITE_SETTINGS_STORAGE_KEY, normalized);
+  syncSiteSettingsToCloud(normalized);
   return normalized;
 }
 
 /**
  * Compresses an uploaded image file cleanly into a lightweight DataURL
- * so QR codes and payment receipts store reliably without bloating storage.
+ * (with white background fill so transparent PNG QR codes stay crisp).
  */
-export function readAndCompressImageFile(file, maxDim = 900) {
+export function readAndCompressImageFile(file, maxDim = 640) {
   return new Promise((resolve, reject) => {
     if (!file) {
       reject(new Error('No file selected'));
@@ -93,8 +131,10 @@ export function readAndCompressImageFile(file, maxDim = 900) {
           resolve(rawDataUrl);
           return;
         }
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
         ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
+        resolve(canvas.toDataURL('image/jpeg', 0.8));
       };
       img.src = rawDataUrl;
     };

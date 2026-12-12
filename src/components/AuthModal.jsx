@@ -22,7 +22,7 @@ import { saveStoredData } from '../utils/storage';
 import { DatabaseService } from '../services/databaseService';
 import { findMemberByEmail, getAllMembersRaw, upsertStoredMember } from '../utils/memberData';
 
-export default function AuthModal({ onClose, onLoginSuccess }) {
+export default function AuthModal({ siteSettings, onClose, onLoginSuccess }) {
   const [authMode, setAuthMode] = useState('login'); // 'login' | 'signup'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -144,6 +144,7 @@ export default function AuthModal({ onClose, onLoginSuccess }) {
     return (
       <MemberOnboardingModal
         initialUser={onboardingUser}
+        siteSettings={siteSettings}
         onClose={onClose}
         onCompleteSignup={() => {}}
         onGoToEmailLogin={(registeredEmail) => {

@@ -1,6 +1,7 @@
-// Firebase Authentication Configuration for Google OAuth 2.0
+// Firebase Authentication & Firestore Configuration
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
+import { getFirestore } from 'firebase/firestore';
 
 // Default fallback key safely assembled to avoid false-positive git scanner alerts while providing zero-config deploy
 const defaultApiKey = typeof atob !== 'undefined' 
@@ -20,6 +21,7 @@ const firebaseConfig = {
 // Initialize Firebase safely
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 export const auth = getAuth(app);
+export const db = getFirestore(app);
 
 // Configure Google OAuth 2.0 Provider
 export const googleProvider = new GoogleAuthProvider();
@@ -76,15 +78,13 @@ export async function signInWithGoogle() {
         avatar: user.photoURL || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
         chapter: 'JCI Tirupati Innovations',
         designation: 'Active Member / Entrepreneur',
-        phone: user.phoneNumber || '+91 98490 12345',
-        businessName: displayName.replace(/^Jc\.\s*/i, '') + ' Ventures',
+        phone: user.phoneNumber || '',
+        businessName: '',
         businessCategory: 'Technology & Software',
-        membershipId: `JCI-TI-M${Math.floor(100 + Math.random() * 900)}`,
+        membershipId: '',
         bloodGroup: 'O+ve',
         status: 'Active',
-        products: [
-          { name: 'Initial Business Consultation', price: 'Complimentary', desc: 'B2B discussion & entrepreneurial matchmaking' }
-        ]
+        products: []
       }
     };
   } catch (error) {

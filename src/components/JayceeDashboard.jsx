@@ -60,7 +60,14 @@ import {
   clearDeletedUserMark,
   DEMO_USER_IDS
 } from '../utils/memberData';
-import { getSiteSettings, saveSiteSettings, computeActualChapterMetrics, readAndCompressImageFile } from '../utils/siteSettings';
+import {
+  getSiteSettings,
+  saveSiteSettings,
+  fetchSiteSettingsFromCloud,
+  syncSiteSettingsToCloud,
+  computeActualChapterMetrics,
+  readAndCompressImageFile
+} from '../utils/siteSettings';
 import {
   getMemberTypes,
   addMemberType,
@@ -272,6 +279,16 @@ export default function JayceeDashboard({
       });
     }
   }, [authenticatedUser]);
+
+  // Sync latest Payment QR & site settings from cloud on dashboard open
+  useEffect(() => {
+    fetchSiteSettingsFromCloud().then((cloud) => {
+      if (cloud) {
+        setLocalSiteSettings(cloud);
+        setPaymentQrForm(cloud.membershipPaymentQR || {});
+      }
+    });
+  }, []);
 
   // Close topbar dropdowns when clicking outside
   useEffect(() => {
@@ -485,26 +502,36 @@ export default function JayceeDashboard({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const compressed = await readAndCompressImageFile(file, 720);
+      const compressed = await readAndCompressImageFile(file, 520);
       const nextQr = { ...paymentQrForm, qrImageDataUrl: compressed };
       setPaymentQrForm(nextQr);
       const updated = onUpdateSiteSettings
         ? onUpdateSiteSettings({ membershipPaymentQR: nextQr })
         : saveSiteSettings({ ...localSiteSettings, membershipPaymentQR: nextQr });
       setLocalSiteSettings(updated);
-      showToast('✓ Membership Payment QR image uploaded & active for signups!');
+      const cloudRes = await syncSiteSettingsToCloud(updated);
+      showToast(
+        cloudRes.ok
+          ? '✓ Membership Payment QR uploaded & synced to Firebase Cloud!'
+          : `✓ QR saved locally (Cloud note: ${cloudRes.error})`
+      );
     } catch (err) {
       showToast(err.message || 'Unable to process Payment QR image.');
     }
   };
 
-  const handleSavePaymentQrConfig = (e) => {
+  const handleSavePaymentQrConfig = async (e) => {
     e.preventDefault();
     const updated = onUpdateSiteSettings
       ? onUpdateSiteSettings({ membershipPaymentQR: paymentQrForm })
       : saveSiteSettings({ ...localSiteSettings, membershipPaymentQR: paymentQrForm });
     setLocalSiteSettings(updated);
-    showToast('✓ Chapter Membership Payment QR settings saved!');
+    const cloudRes = await syncSiteSettingsToCloud(updated);
+    showToast(
+      cloudRes.ok
+        ? '✓ Payment QR, Fee & UPI settings saved & synced to cloud!'
+        : `✓ Saved locally (Cloud note: ${cloudRes.error})`
+    );
   };
 
   // User Management Handlers (Admin & Super Admin)
@@ -4427,6 +4454,18 @@ END:VCARD`;
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                     <div>
                       <label style={{ fontSize: '0.7rem', fontWeight: '700', color: '#64748b', display: 'block', marginBottom: '3px' }}>
+                        Payee / Account Name
+                      </label>
+                      <input
+                        type="text"
+                        value={paymentQrForm.payeeName || ''}
+                        onChange={(e) => setPaymentQrForm({ ...paymentQrForm, payeeName: e.target.value })}
+                        placeholder="JCI Tirupati Innovations"
+                        style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '7px 10px', fontSize: '0.8rem' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ fontSize: '0.7rem', fontWeight: '700', color: '#64748b', display: 'block', marginBottom: '3px' }}>
                         Chapter UPI ID
                       </label>
                       <input
@@ -4449,21 +4488,26 @@ END:VCARD`;
                         style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '7px 10px', fontSize: '0.8rem' }}
                       />
                     </div>
-                    <div style={{ gridColumn: '1 / -1', display: 'flex', gap: '8px' }}>
+                    <div>
+                      <label style={{ fontSize: '0.7rem', fontWeight: '700', color: '#64748b', display: 'block', marginBottom: '3px' }}>
+                        Instructions
+                      </label>
                       <input
                         type="text"
                         value={paymentQrForm.instructions || ''}
                         onChange={(e) => setPaymentQrForm({ ...paymentQrForm, instructions: e.target.value })}
                         placeholder="Payment instructions shown to applicants..."
-                        style={{ flex: 1, border: '1px solid #cbd5e1', borderRadius: '8px', padding: '7px 10px', fontSize: '0.8rem' }}
+                        style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '7px 10px', fontSize: '0.8rem' }}
                       />
+                    </div>
+                    <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end' }}>
                       <button
                         type="submit"
                         style={{
                           background: '#0f172a',
                           color: '#ffffff',
                           border: 'none',
-                          padding: '7px 14px',
+                          padding: '8px 16px',
                           borderRadius: '8px',
                           fontSize: '0.78rem',
                           fontWeight: '700',
@@ -4471,7 +4515,7 @@ END:VCARD`;
                           whiteSpace: 'nowrap'
                         }}
                       >
-                        Save QR Config
+                        Save QR, Fee &amp; UPI Config
                       </button>
                     </div>
                   </div>
@@ -5254,11 +5298,30 @@ END:VCARD`;
               <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '14px', fontSize: '0.82rem', color: '#334155', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                 <div><strong>Email:</strong> {inspectionApplicant.email}</div>
                 <div><strong>Phone:</strong> {inspectionApplicant.phone || 'N/A'}</div>
+                <div><strong>Birthday:</strong> {inspectionApplicant.birthday || 'Not specified'}</div>
+                <div><strong>Marital Status:</strong> {inspectionApplicant.maritalStatus === 'MARRIED' ? 'Married' : 'Unmarried'}</div>
+                {inspectionApplicant.maritalStatus === 'MARRIED' && inspectionApplicant.anniversary && (
+                  <div><strong>Wedding Date:</strong> {inspectionApplicant.anniversary}</div>
+                )}
                 <div><strong>Business:</strong> {inspectionApplicant.businessName || 'N/A'}</div>
                 <div><strong>Category:</strong> {inspectionApplicant.businessCategory || 'N/A'}</div>
                 <div><strong>UTR Reference:</strong> {inspectionApplicant.paymentProof?.utr || 'Not provided'}</div>
                 <div><strong>Offerings:</strong> {Array.isArray(inspectionApplicant.products) ? inspectionApplicant.products.length : 0} item(s)</div>
               </div>
+
+              {inspectionApplicant.maritalStatus === 'MARRIED' && inspectionApplicant.spouseAvatar && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', background: '#fff1f2', border: '1px solid #fecdd3', borderRadius: '12px', padding: '10px 14px' }}>
+                  <img
+                    src={inspectionApplicant.spouseAvatar}
+                    alt="Spouse Photo"
+                    style={{ width: '52px', height: '52px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #e11d48' }}
+                  />
+                  <div style={{ fontSize: '0.8rem', color: '#9f1239' }}>
+                    <strong>Spouse Photo Attached</strong>
+                    {inspectionApplicant.spouseName && <div>Name: {inspectionApplicant.spouseName}</div>}
+                  </div>
+                </div>
+              )}
 
               {inspectionApplicant.paymentProof?.receiptImage ? (
                 <div style={{ border: '1px solid #fde68a', background: '#fffbeb', borderRadius: '12px', padding: '14px', textAlign: 'center' }}>

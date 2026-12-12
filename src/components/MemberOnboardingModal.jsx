@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   ArrowRight,
@@ -16,11 +16,12 @@ import {
   Trash2,
   AlertCircle,
   Sparkles,
-  LogIn
+  LogIn,
+  Heart
 } from 'lucide-react';
 import JciLogo from './JciLogo';
-import { BUSINESS_CATEGORIES, TIRUPATI_CHAPTERS } from '../data/mockData';
-import { getSiteSettings, readAndCompressImageFile } from '../utils/siteSettings';
+import { BUSINESS_CATEGORIES } from '../data/mockData';
+import { getSiteSettings, fetchSiteSettingsFromCloud, readAndCompressImageFile } from '../utils/siteSettings';
 import { slugifyProductName, upsertStoredMember } from '../utils/memberData';
 import { DatabaseService } from '../services/databaseService';
 
@@ -43,12 +44,29 @@ const EMPTY_OFFERING_DRAFT = {
 
 export default function MemberOnboardingModal({
   initialUser,
+  siteSettings: propSiteSettings,
   onClose,
   onCompleteSignup,
   onGoToEmailLogin
 }) {
-  const siteSettings = getSiteSettings();
-  const paymentConfig = siteSettings.membershipPaymentQR || {};
+  const [liveSiteSettings, setLiveSiteSettings] = useState(() => propSiteSettings || getSiteSettings());
+
+  useEffect(() => {
+    let mounted = true;
+    if (propSiteSettings) {
+      setLiveSiteSettings(propSiteSettings);
+    }
+    fetchSiteSettingsFromCloud().then((cloudSettings) => {
+      if (mounted && cloudSettings) {
+        setLiveSiteSettings(cloudSettings);
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [propSiteSettings]);
+
+  const paymentConfig = liveSiteSettings?.membershipPaymentQR || {};
 
   const fallbackUpiUri = `upi://pay?pa=${encodeURIComponent(paymentConfig.upiId || 'jcitirupatiinnovations@sbi')}&pn=${encodeURIComponent(paymentConfig.payeeName || 'JCI Tirupati Innovations')}&tn=${encodeURIComponent('JCI Membership Fee')}`;
   const chapterQrSrc =
@@ -58,6 +76,7 @@ export default function MemberOnboardingModal({
   const [step, setStep] = useState(1);
   const [errorMsg, setErrorMsg] = useState('');
   const [isCompressing, setIsCompressing] = useState(false);
+  const [isSpouseCompressing, setIsSpouseCompressing] = useState(false);
   const [showPass, setShowPass] = useState(false);
   const [showConfirmPass, setShowConfirmPass] = useState(false);
   const [submittedMember, setSubmittedMember] = useState(null);
@@ -68,8 +87,12 @@ export default function MemberOnboardingModal({
     phone: initialUser?.phone || '',
     bloodGroup: initialUser?.bloodGroup || 'O+ve',
     birthday: initialUser?.birthday || '',
-    anniversary: initialUser?.anniversary || '',
-    chapter: initialUser?.chapter || 'JCI Tirupati Innovations',
+    maritalStatus: 'UNMARRIED', // 'UNMARRIED' | 'MARRIED'
+    anniversary: '',
+    spouseName: '',
+    spouseAvatar: '',
+    spouseFileName: '',
+    chapter: 'JCI Tirupati Innovations',
     existingMembershipId: '',
     bio: '',
     paymentReceiptImage: '',
@@ -92,6 +115,25 @@ export default function MemberOnboardingModal({
     ...EMPTY_OFFERING_DRAFT,
     category: initialUser?.businessCategory || 'Technology & Software'
   });
+
+  const handleSpousePhotoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErrorMsg('');
+    setIsSpouseCompressing(true);
+    try {
+      const dataUrl = await readAndCompressImageFile(file, 600);
+      setForm((prev) => ({
+        ...prev,
+        spouseAvatar: dataUrl,
+        spouseFileName: file.name
+      }));
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not process spouse photo.');
+    } finally {
+      setIsSpouseCompressing(false);
+    }
+  };
 
   const handleReceiptUpload = async (e) => {
     const file = e.target.files?.[0];
@@ -230,7 +272,7 @@ export default function MemberOnboardingModal({
         form.existingMembershipId.trim() ||
         `JCI-TI-PEND-${Math.floor(1000 + Math.random() * 9000)}`,
       designation: 'Active Member / Entrepreneur',
-      chapter: form.chapter || 'JCI Tirupati Innovations',
+      chapter: 'JCI Tirupati Innovations',
       phone: cleanPhone,
       email: form.email.trim(),
       password: form.password,
@@ -240,7 +282,10 @@ export default function MemberOnboardingModal({
         'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
       bloodGroup: form.bloodGroup || 'O+ve',
       birthday: form.birthday.trim(),
-      anniversary: form.anniversary.trim(),
+      maritalStatus: form.maritalStatus,
+      anniversary: form.maritalStatus === 'MARRIED' ? form.anniversary.trim() : '',
+      spouseName: form.maritalStatus === 'MARRIED' && form.anniversary ? form.spouseName.trim() : '',
+      spouseAvatar: form.maritalStatus === 'MARRIED' && form.anniversary ? form.spouseAvatar : '',
       businessName: form.businessName.trim(),
       businessCategory: form.businessCategory,
       businessTagline: form.businessTagline.trim(),
@@ -607,28 +652,184 @@ export default function MemberOnboardingModal({
                       <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
                         Chapter (Local Organization)
                       </label>
-                      <select
-                        value={form.chapter}
-                        onChange={(e) => setForm({ ...form, chapter: e.target.value })}
-                        style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
-                      >
-                        {TIRUPATI_CHAPTERS.map((ch) => (
-                          <option key={ch.id} value={ch.name}>{ch.name}</option>
-                        ))}
-                      </select>
+                      <input
+                        type="text"
+                        readOnly
+                        value="JCI Tirupati Innovations"
+                        style={{
+                          width: '100%',
+                          padding: '9px 12px',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: '8px',
+                          fontSize: '0.84rem',
+                          fontWeight: '700',
+                          color: '#005696',
+                          background: '#f1f5f9'
+                        }}
+                      />
                     </div>
                     <div>
                       <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
-                        Birthday / Wedding Anniversary (Optional)
+                        Date of Birth (Birthday)
                       </label>
                       <input
-                        type="text"
-                        placeholder="e.g. 14 May / 22 Nov"
+                        type="date"
                         value={form.birthday}
                         onChange={(e) => setForm({ ...form, birthday: e.target.value })}
                         style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
                       />
                     </div>
+                  </div>
+
+                  {/* Marital Status & Conditional Wedding Anniversary + Spouse Photo */}
+                  <div
+                    style={{
+                      background: '#f8fafc',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: '14px',
+                      padding: '14px 16px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '12px'
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', fontWeight: '800', color: '#0f172a' }}>
+                        <Heart size={16} color="#e11d48" />
+                        <span>Marital Status</span>
+                      </div>
+                      <div style={{ display: 'flex', gap: '8px' }}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setForm({
+                              ...form,
+                              maritalStatus: 'UNMARRIED',
+                              anniversary: '',
+                              spouseName: '',
+                              spouseAvatar: '',
+                              spouseFileName: ''
+                            })
+                          }
+                          style={{
+                            padding: '6px 14px',
+                            borderRadius: '999px',
+                            fontSize: '0.76rem',
+                            fontWeight: '700',
+                            cursor: 'pointer',
+                            border: form.maritalStatus === 'UNMARRIED' ? '2px solid #005696' : '1px solid #cbd5e1',
+                            background: form.maritalStatus === 'UNMARRIED' ? '#e0f2fe' : '#ffffff',
+                            color: form.maritalStatus === 'UNMARRIED' ? '#005696' : '#475569'
+                          }}
+                        >
+                          Unmarried / Single
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setForm({ ...form, maritalStatus: 'MARRIED' })}
+                          style={{
+                            padding: '6px 14px',
+                            borderRadius: '999px',
+                            fontSize: '0.76rem',
+                            fontWeight: '700',
+                            cursor: 'pointer',
+                            border: form.maritalStatus === 'MARRIED' ? '2px solid #e11d48' : '1px solid #cbd5e1',
+                            background: form.maritalStatus === 'MARRIED' ? '#ffe4e6' : '#ffffff',
+                            color: form.maritalStatus === 'MARRIED' ? '#be123c' : '#475569'
+                          }}
+                        >
+                          Married
+                        </button>
+                      </div>
+                    </div>
+
+                    {form.maritalStatus === 'MARRIED' && (
+                      <div className="responsive-grid-2">
+                        <div>
+                          <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                            Wedding Anniversary Date
+                          </label>
+                          <input
+                            type="date"
+                            value={form.anniversary}
+                            onChange={(e) => setForm({ ...form, anniversary: e.target.value })}
+                            style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem', background: '#ffffff' }}
+                          />
+                        </div>
+
+                        {form.anniversary && (
+                          <div>
+                            <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                              Spouse Name (Optional)
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="e.g. Smt. K. Lakshmi"
+                              value={form.spouseName}
+                              onChange={(e) => setForm({ ...form, spouseName: e.target.value })}
+                              style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem', background: '#ffffff' }}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {form.maritalStatus === 'MARRIED' && form.anniversary && (
+                      <div>
+                        <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#be123c', display: 'block', marginBottom: '4px' }}>
+                          Upload Spouse Photo (for Chapter Anniversary Wishes)
+                        </label>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                          <label
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '8px',
+                              padding: '8px 14px',
+                              background: '#ffffff',
+                              border: '1.5px dashed #fb7185',
+                              borderRadius: '10px',
+                              color: '#be123c',
+                              fontSize: '0.78rem',
+                              fontWeight: '700',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            <Upload size={15} />
+                            <span>
+                              {isSpouseCompressing
+                                ? 'Processing photo...'
+                                : form.spouseFileName
+                                ? `Selected: ${form.spouseFileName}`
+                                : 'Choose Spouse Photo'}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={handleSpousePhotoUpload}
+                              style={{ display: 'none' }}
+                            />
+                          </label>
+
+                          {form.spouseAvatar && (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <img
+                                src={form.spouseAvatar}
+                                alt="Spouse preview"
+                                style={{ width: '46px', height: '46px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #fb7185' }}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setForm({ ...form, spouseAvatar: '', spouseFileName: '' })}
+                                style={{ background: '#fee2e2', color: '#b91c1c', border: 'none', padding: '5px 9px', borderRadius: '6px', fontSize: '0.72rem', fontWeight: '700', cursor: 'pointer' }}
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Membership Fee Payment QR & Proof Upload */}

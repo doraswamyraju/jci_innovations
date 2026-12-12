@@ -39,6 +39,7 @@ import {
 import {
   getSiteSettings,
   saveSiteSettings,
+  fetchSiteSettingsFromCloud,
   filterRealConnects
 } from './utils/siteSettings';
 import { DatabaseService } from './services/databaseService';
@@ -123,6 +124,14 @@ export default function App() {
   const [liveCelebrationFlyer, setLiveCelebrationFlyer] = useState(() => {
     return loadStoredData('jci_celebration_flyer', null);
   });
+
+  useEffect(() => {
+    fetchSiteSettingsFromCloud().then((cloudSettings) => {
+      if (cloudSettings) {
+        setSiteSettings(cloudSettings);
+      }
+    });
+  }, []);
 
   useEffect(() => {
     const handleHashChange = () => {
@@ -585,6 +594,7 @@ export default function App() {
 
       {isAuthOpen && (
         <AuthModal
+          siteSettings={siteSettings}
           onClose={() => setIsAuthOpen(false)}
           onLoginSuccess={handleLoginSuccess}
         />
