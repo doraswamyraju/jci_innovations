@@ -324,12 +324,12 @@ export default function JayceeDashboard({
       });
     };
 
-    if (activeTab === 'users') {
+    if (activeTab === 'users' || activeTab === 'documents') {
       syncLatestMembers();
     }
 
     const handleWindowFocus = () => {
-      if (['super_admin', 'president'].includes(currentUser?.role) || activeTab === 'users') {
+      if (['super_admin', 'president'].includes(currentUser?.role) || activeTab === 'users' || activeTab === 'documents') {
         syncLatestMembers();
       }
     };
@@ -408,6 +408,11 @@ export default function JayceeDashboard({
   // Edit User Modal State
   const [showEditUserModal, setShowEditUserModal] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
+
+  // Admin Member Documents Vault State
+  const [docSearchQuery, setDocSearchQuery] = useState('');
+  const [docCategoryFilter, setDocCategoryFilter] = useState('ALL');
+  const [previewDocument, setPreviewDocument] = useState(null);
 
   // UI state
   const [toastMessage, setToastMessage] = useState('');
@@ -1908,6 +1913,47 @@ END:VCARD`;
             </button>
           )}
 
+          {canManageChapter && (
+            <button
+              onClick={() => { setActiveTab('documents'); setMobileSidebarOpen(false); }}
+              className="sidebar-nav-item"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '10px 13px',
+                borderRadius: '11px',
+                border: activeTab === 'documents' ? '1px solid rgba(56, 189, 248, 0.4)' : '1px solid transparent',
+                borderLeft: activeTab === 'documents' ? '3px solid #38bdf8' : '3px solid transparent',
+                background: activeTab === 'documents' ? 'rgba(56, 189, 248, 0.18)' : 'transparent',
+                color: activeTab === 'documents' ? '#ffffff' : '#cbd5e1',
+                fontWeight: activeTab === 'documents' ? '700' : '500',
+                fontSize: '0.84rem',
+                cursor: 'pointer',
+                textAlign: 'left'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <FileText size={17} color={activeTab === 'documents' ? '#38bdf8' : '#94a3b8'} />
+                <span>Member Documents</span>
+              </div>
+              <span style={{
+                background: activeTab === 'documents' ? '#38bdf8' : 'rgba(255, 255, 255, 0.1)',
+                color: activeTab === 'documents' ? '#06122c' : '#cbd5e1',
+                fontSize: '0.68rem',
+                fontWeight: '800',
+                padding: '2px 8px',
+                borderRadius: '999px'
+              }}>
+                {chapterMembersList.reduce((acc, m) => {
+                  const extraDocs = Array.isArray(m.documents) ? m.documents.length : 0;
+                  const prodImgs = Array.isArray(m.products) ? m.products.filter(p => p?.image).length : 0;
+                  return acc + (m.aadhaarProof?.image ? 1 : 0) + (m.paymentProof?.receiptImage ? 1 : 0) + (m.spouseAvatar ? 1 : 0) + (m.avatar ? 1 : 0) + extraDocs + prodImgs;
+                }, 0)}
+              </span>
+            </button>
+          )}
+
           {/* Super Admin Only: Member Types & Portfolios */}
           {isSuperAdmin && (
             <>
@@ -2036,6 +2082,7 @@ END:VCARD`;
                 {activeTab === 'handover' && 'Presidential Succession & Cabinet Appointments'}
                 {activeTab === 'showcase' && 'Business of the Day Showcase Scheduler'}
                 {activeTab === 'users' && 'Chapter Officers & Members Management'}
+                {activeTab === 'documents' && 'Member Documents & Resources Vault'}
                 {activeTab === 'member-types' && 'Member Types & Inner Portfolios Setup'}
               </h1>
               <div style={{ fontSize: '0.73rem', color: '#64748b', fontWeight: '500' }}>
@@ -6029,8 +6076,427 @@ END:VCARD`;
               </div>
             </div>
           )}
+
+          {/* ===================================================================
+              VIEW 11: ADMIN MEMBER DOCUMENTS & RESOURCES VAULT
+             =================================================================== */}
+          {activeTab === 'documents' && canManageChapter && (() => {
+            const getMemberDocs = (member) => {
+              const items = [];
+              if (member.aadhaarProof?.image) {
+                items.push({
+                  id: `${member.id}-aadhaar`,
+                  kind: 'AADHAAR',
+                  badge: 'Aadhaar KYC',
+                  badgeBg: '#e0f2fe',
+                  badgeColor: '#0369a1',
+                  title: 'Aadhaar Card Copy',
+                  subtitle: member.aadhaarProof.aadhaarNumber ? `Ref: ${member.aadhaarProof.aadhaarNumber}` : 'Uploaded KYC Document',
+                  imageUrl: member.aadhaarProof.image,
+                  fileName: member.aadhaarProof.fileName || `${member.fullName}-aadhaar.jpg`
+                });
+              }
+              if (member.paymentProof?.receiptImage) {
+                items.push({
+                  id: `${member.id}-payment`,
+                  kind: 'PAYMENT',
+                  badge: 'Payment Receipt',
+                  badgeBg: '#fef3c7',
+                  badgeColor: '#92400e',
+                  title: `Membership Fee Receipt (${member.paymentProof.feeAmount || 'Fee'})`,
+                  subtitle: [
+                    member.paymentProof.utr ? `UTR: ${member.paymentProof.utr}` : null,
+                    member.paymentProof.paidDate || null
+                  ].filter(Boolean).join(' • ') || 'Uploaded Screenshot',
+                  imageUrl: member.paymentProof.receiptImage,
+                  fileName: member.paymentProof.fileName || `${member.fullName}-receipt.jpg`
+                });
+              }
+              if (member.avatar) {
+                items.push({
+                  id: `${member.id}-avatar`,
+                  kind: 'PROFILE_FAMILY',
+                  badge: 'Profile Photo',
+                  badgeBg: '#dcfce7',
+                  badgeColor: '#166534',
+                  title: 'Member Profile Avatar',
+                  subtitle: member.designation || 'Member Photo',
+                  imageUrl: member.avatar,
+                  fileName: `${member.fullName}-avatar.jpg`
+                });
+              }
+              if (member.spouseAvatar) {
+                items.push({
+                  id: `${member.id}-spouse`,
+                  kind: 'PROFILE_FAMILY',
+                  badge: 'Spouse Photo',
+                  badgeBg: '#ffe4e6',
+                  badgeColor: '#be123c',
+                  title: 'Spouse Photo',
+                  subtitle: member.spouseName ? `Spouse: ${member.spouseName}` : 'Anniversary Wishes Photo',
+                  imageUrl: member.spouseAvatar,
+                  fileName: `${member.fullName}-spouse.jpg`
+                });
+              }
+              if (Array.isArray(member.products)) {
+                member.products.forEach((prod, pIdx) => {
+                  if (prod?.image) {
+                    items.push({
+                      id: `${member.id}-prod-${pIdx}`,
+                      kind: 'BUSINESS_PRODUCT',
+                      badge: 'Product Image',
+                      badgeBg: '#f3e8ff',
+                      badgeColor: '#7e22ce',
+                      title: prod.name || `Offering #${pIdx + 1}`,
+                      subtitle: prod.category || member.businessCategory || 'Product / Service',
+                      imageUrl: prod.image,
+                      fileName: `${member.fullName}-product-${pIdx + 1}.jpg`
+                    });
+                  }
+                });
+              }
+              if (Array.isArray(member.documents)) {
+                member.documents.forEach((docItem, dIdx) => {
+                  if (docItem?.image) {
+                    items.push({
+                      id: docItem.id || `${member.id}-doc-${dIdx}`,
+                      kind: 'BUSINESS_PRODUCT',
+                      badge: 'Business Doc',
+                      badgeBg: '#ede9fe',
+                      badgeColor: '#5b21b6',
+                      title: docItem.title || `Resource #${dIdx + 1}`,
+                      subtitle: docItem.category || 'Uploaded Resource',
+                      imageUrl: docItem.image,
+                      fileName: docItem.fileName || `${member.fullName}-doc-${dIdx + 1}.jpg`
+                    });
+                  }
+                });
+              }
+              return items;
+            };
+
+            const memberGroups = chapterMembersList
+              .filter((m) => {
+                const q = docSearchQuery.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  (m.fullName || '').toLowerCase().includes(q) ||
+                  (m.email || '').toLowerCase().includes(q) ||
+                  (m.businessName || '').toLowerCase().includes(q) ||
+                  (m.membershipId || '').toLowerCase().includes(q)
+                );
+              })
+              .map((m) => {
+                const allDocs = getMemberDocs(m);
+                const visibleDocs = docCategoryFilter === 'ALL'
+                  ? allDocs
+                  : allDocs.filter((d) => d.kind === docCategoryFilter);
+                return { member: m, allDocs, visibleDocs };
+              })
+              .filter((g) => g.visibleDocs.length > 0 || (docCategoryFilter === 'ALL' && !docSearchQuery.trim()));
+
+            const totalAadhaar = chapterMembersList.filter(m => m.aadhaarProof?.image).length;
+            const totalReceipts = chapterMembersList.filter(m => m.paymentProof?.receiptImage).length;
+            const totalBizResources = chapterMembersList.reduce((sum, m) => {
+              const p = Array.isArray(m.products) ? m.products.filter(x => x?.image).length : 0;
+              const d = Array.isArray(m.documents) ? m.documents.filter(x => x?.image).length : 0;
+              return sum + p + d;
+            }, 0);
+
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                {/* Header */}
+                <div style={{
+                  background: 'linear-gradient(135deg, #06122c 0%, #0b1f44 100%)',
+                  borderRadius: '18px',
+                  padding: '22px 24px',
+                  color: '#ffffff',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '14px'
+                }}>
+                  <div>
+                    <div style={{ fontSize: '0.72rem', fontWeight: '800', color: '#38bdf8', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                      ADMIN PRIVATE VAULT • KYC, PAYMENTS &amp; RESOURCES
+                    </div>
+                    <h2 style={{ fontSize: '1.3rem', fontWeight: '800', color: '#ffffff', margin: '4px 0' }}>
+                      Member Documents &amp; Uploaded Images Repository
+                    </h2>
+                    <p style={{ fontSize: '0.82rem', color: '#cbd5e1', margin: 0 }}>
+                      Inspect and download every Aadhaar copy, payment screenshot, family photo, brochure, and product image uploaded by each member.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleSyncDatabase}
+                    style={{
+                      background: '#f59e0b',
+                      color: '#06122c',
+                      border: 'none',
+                      padding: '10px 16px',
+                      borderRadius: '10px',
+                      fontSize: '0.82rem',
+                      fontWeight: '800',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px'
+                    }}
+                  >
+                    <Repeat size={15} />
+                    <span>Refresh from Server</span>
+                  </button>
+                </div>
+
+                {/* KPI Summary */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '14px' }}>
+                  <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '16px' }}>
+                    <div style={{ fontSize: '0.7rem', fontWeight: '800', color: '#64748b' }}>AADHAAR KYC COPIES</div>
+                    <div style={{ fontSize: '1.4rem', fontWeight: '800', color: '#0369a1', marginTop: '4px' }}>{totalAadhaar}</div>
+                  </div>
+                  <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '16px' }}>
+                    <div style={{ fontSize: '0.7rem', fontWeight: '800', color: '#64748b' }}>PAYMENT RECEIPTS</div>
+                    <div style={{ fontSize: '1.4rem', fontWeight: '800', color: '#b45309', marginTop: '4px' }}>{totalReceipts}</div>
+                  </div>
+                  <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '16px' }}>
+                    <div style={{ fontSize: '0.7rem', fontWeight: '800', color: '#64748b' }}>BUSINESS &amp; PRODUCT FILES</div>
+                    <div style={{ fontSize: '1.4rem', fontWeight: '800', color: '#7c3aed', marginTop: '4px' }}>{totalBizResources}</div>
+                  </div>
+                  <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '16px' }}>
+                    <div style={{ fontSize: '0.7rem', fontWeight: '800', color: '#64748b' }}>TOTAL MEMBERS TRACKED</div>
+                    <div style={{ fontSize: '1.4rem', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>{chapterMembersList.length}</div>
+                  </div>
+                </div>
+
+                {/* Search & Category Filter */}
+                <div style={{
+                  background: '#ffffff',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '14px',
+                  padding: '14px 18px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '12px'
+                }}>
+                  <div style={{ position: 'relative', minWidth: '240px', flex: 1 }}>
+                    <Search size={16} color="#94a3b8" style={{ position: 'absolute', left: '12px', top: '10px' }} />
+                    <input
+                      type="text"
+                      placeholder="Filter by member name, email, business, or ID..."
+                      value={docSearchQuery}
+                      onChange={(e) => setDocSearchQuery(e.target.value)}
+                      style={{ width: '100%', padding: '8px 12px 8px 36px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.82rem', outline: 'none' }}
+                    />
+                  </div>
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    {[
+                      { id: 'ALL', label: 'All Uploads' },
+                      { id: 'AADHAAR', label: 'Aadhaar KYC' },
+                      { id: 'PAYMENT', label: 'Payment Receipts' },
+                      { id: 'PROFILE_FAMILY', label: 'Photos (Member & Spouse)' },
+                      { id: 'BUSINESS_PRODUCT', label: 'Business Docs & Products' }
+                    ].map((pill) => (
+                      <button
+                        key={pill.id}
+                        type="button"
+                        onClick={() => setDocCategoryFilter(pill.id)}
+                        style={{
+                          padding: '6px 12px',
+                          borderRadius: '8px',
+                          fontSize: '0.76rem',
+                          fontWeight: '700',
+                          cursor: 'pointer',
+                          border: docCategoryFilter === pill.id ? '1px solid #005696' : '1px solid #e2e8f0',
+                          background: docCategoryFilter === pill.id ? '#005696' : '#f8fafc',
+                          color: docCategoryFilter === pill.id ? '#ffffff' : '#475569'
+                        }}
+                      >
+                        {pill.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Per-Member Document Vault Cards */}
+                {memberGroups.length === 0 ? (
+                  <div style={{ background: '#ffffff', border: '1px dashed #cbd5e1', borderRadius: '16px', padding: '36px', textAlign: 'center', color: '#64748b', fontSize: '0.88rem' }}>
+                    No uploaded documents match your filter right now.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                    {memberGroups.map(({ member, visibleDocs }) => (
+                      <div key={member.id} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '18px 20px', boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', paddingBottom: '12px', marginBottom: '14px', borderBottom: '1px solid #f1f5f9' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                            <img src={member.avatar} alt={member.fullName} style={{ width: '44px', height: '44px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #cbd5e1' }} />
+                            <div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                <span style={{ fontWeight: '800', fontSize: '0.94rem', color: '#0b1f44' }}>{member.fullName}</span>
+                                <span style={{
+                                  fontSize: '0.68rem',
+                                  fontWeight: '800',
+                                  padding: '2px 8px',
+                                  borderRadius: '999px',
+                                  background: member.approvalStatus === 'PENDING_APPROVAL' ? '#fef3c7' : '#dcfce7',
+                                  color: member.approvalStatus === 'PENDING_APPROVAL' ? '#92400e' : '#166534'
+                                }}>
+                                  {member.approvalStatus === 'PENDING_APPROVAL' ? 'Pending Approval' : 'Approved'}
+                                </span>
+                              </div>
+                              <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                                {member.email} • {member.businessName || 'No business name'} • {visibleDocs.length} file(s)
+                              </div>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setInspectionApplicant(member)}
+                            style={{ background: '#eff6ff', color: '#0369a1', border: '1px solid #bae6fd', padding: '7px 12px', borderRadius: '8px', fontSize: '0.76rem', fontWeight: '700', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px' }}
+                          >
+                            <Eye size={14} />
+                            <span>Inspect Full Member</span>
+                          </button>
+                        </div>
+
+                        {visibleDocs.length === 0 ? (
+                          <div style={{ fontSize: '0.78rem', color: '#94a3b8', fontStyle: 'italic' }}>
+                            No documents or images uploaded by this member yet.
+                          </div>
+                        ) : (
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '12px' }}>
+                            {visibleDocs.map((docItem) => (
+                              <div key={docItem.id} style={{ border: '1px solid #e2e8f0', borderRadius: '12px', padding: '10px', background: '#f8fafc', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                <div
+                                  onClick={() => setPreviewDocument({
+                                    memberName: member.fullName,
+                                    memberEmail: member.email,
+                                    ...docItem
+                                  })}
+                                  style={{ position: 'relative', borderRadius: '8px', overflow: 'hidden', background: '#ffffff', border: '1px solid #e2e8f0', height: '132px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                                >
+                                  <img
+                                    src={docItem.imageUrl}
+                                    alt={docItem.title}
+                                    style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                                  />
+                                </div>
+                                <div>
+                                  <span style={{ display: 'inline-block', fontSize: '0.64rem', fontWeight: '800', padding: '2px 7px', borderRadius: '999px', background: docItem.badgeBg, color: docItem.badgeColor, marginBottom: '4px' }}>
+                                    {docItem.badge}
+                                  </span>
+                                  <div style={{ fontSize: '0.8rem', fontWeight: '800', color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                    {docItem.title}
+                                  </div>
+                                  <div style={{ fontSize: '0.7rem', color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                    {docItem.subtitle}
+                                  </div>
+                                </div>
+                                <div style={{ display: 'flex', gap: '6px', marginTop: 'auto' }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => setPreviewDocument({
+                                      memberName: member.fullName,
+                                      memberEmail: member.email,
+                                      ...docItem
+                                    })}
+                                    style={{ flex: 1, background: '#ffffff', color: '#0369a1', border: '1px solid #bae6fd', padding: '5px 8px', borderRadius: '7px', fontSize: '0.72rem', fontWeight: '700', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
+                                  >
+                                    <Eye size={13} />
+                                    <span>Preview</span>
+                                  </button>
+                                  <a
+                                    href={docItem.imageUrl}
+                                    download={docItem.fileName}
+                                    style={{ flex: 1, background: '#005696', color: '#ffffff', textDecoration: 'none', padding: '5px 8px', borderRadius: '7px', fontSize: '0.72rem', fontWeight: '700', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
+                                  >
+                                    <Download size={13} />
+                                    <span>Download</span>
+                                  </a>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </main>
       </div>
+
+      {/* LIGHTBOX MODAL: DOCUMENT / RESOURCE FULL PREVIEW */}
+      {previewDocument && (
+        <div
+          onClick={() => setPreviewDocument(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1400,
+            background: 'rgba(6, 18, 44, 0.82)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px'
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#ffffff',
+              borderRadius: '18px',
+              width: '100%',
+              maxWidth: '760px',
+              maxHeight: '92vh',
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
+              boxShadow: '0 24px 60px rgba(0,0,0,0.35)'
+            }}
+          >
+            <div style={{ padding: '14px 20px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+              <div>
+                <div style={{ fontSize: '0.7rem', fontWeight: '800', color: '#0369a1', textTransform: 'uppercase' }}>
+                  {previewDocument.memberName} • {previewDocument.badge}
+                </div>
+                <div style={{ fontSize: '1rem', fontWeight: '800', color: '#0b1f44' }}>{previewDocument.title}</div>
+                <div style={{ fontSize: '0.74rem', color: '#64748b' }}>{previewDocument.subtitle}</div>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <a
+                  href={previewDocument.imageUrl}
+                  download={previewDocument.fileName}
+                  style={{ background: '#005696', color: '#ffffff', textDecoration: 'none', padding: '7px 14px', borderRadius: '8px', fontSize: '0.78rem', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '5px' }}
+                >
+                  <Download size={14} />
+                  <span>Download</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPreviewDocument(null)}
+                  style={{ background: '#f1f5f9', border: 'none', borderRadius: '8px', padding: '7px', cursor: 'pointer', color: '#475569' }}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+            <div style={{ padding: '20px', background: '#f8fafc', overflowY: 'auto', textAlign: 'center' }}>
+              <img
+                src={previewDocument.imageUrl}
+                alt={previewDocument.title}
+                style={{ maxWidth: '100%', maxHeight: '70vh', borderRadius: '12px', objectFit: 'contain', boxShadow: '0 4px 20px rgba(0,0,0,0.1)' }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* SUB-MODAL: COMPLETE MEMBER & SIGNUP APPLICATION INSPECTOR */}
       {inspectionApplicant && (
