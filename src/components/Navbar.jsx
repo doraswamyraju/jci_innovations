@@ -42,7 +42,12 @@ export default function Navbar({
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
-    if (currentRoute === 'members' || currentRoute === 'profile') {
+    if (
+      currentRoute === 'members' ||
+      currentRoute === 'profile' ||
+      currentRoute === 'member-products' ||
+      currentRoute === 'member-product-detail'
+    ) {
       setActiveLink('our-members');
     } else if (currentRoute === 'about-us') {
       setActiveLink('about-us');

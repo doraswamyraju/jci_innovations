@@ -11,13 +11,14 @@ import Footer from './components/Footer';
 import MemberCardsShowcase from './components/MemberCardsShowcase';
 import MembersDirectoryPage from './components/MembersDirectoryPage';
 import MemberProfilePage from './components/MemberProfilePage';
+import MemberProductsPage from './components/MemberProductsPage';
+import MemberProductDetailPage from './components/MemberProductDetailPage';
 import AboutUsPage from './components/AboutUsPage';
 import BusinessNetworkPage from './components/BusinessNetworkPage';
 import ActivitiesPage from './components/ActivitiesPage';
 import ContactPage from './components/ContactPage';
 import AccountSetupPage from './components/AccountSetupPage';
 
-import BusinessShowcaseModal from './components/BusinessShowcaseModal';
 import JayceeRegistrationModal from './components/JayceeRegistrationModal';
 import AdminApprovalQueueModal from './components/AdminApprovalQueueModal';
 import LogConnectModal from './components/LogConnectModal';
@@ -27,50 +28,75 @@ import AuthModal from './components/AuthModal';
 
 import { PENDING_JAYCEE_APPLICATIONS, RECENT_CONNECT_FEED, BUSINESSES } from './data/mockData';
 import { loadStoredData, saveStoredData } from './utils/storage';
-import { resolveProfileForViewer, upsertStoredMember, findMemberByEmail } from './utils/memberData';
+import {
+  resolveProfileForViewer,
+  upsertStoredMember,
+  findMemberByEmail,
+  resolveBusinessToMember,
+  findMemberProduct,
+  slugifyProductName
+} from './utils/memberData';
 import { DatabaseService } from './services/databaseService';
 
 function parseHashRoute() {
-  if (typeof window === 'undefined') return { view: 'home', profileId: null, query: {} };
+  if (typeof window === 'undefined') return { view: 'home', profileId: null, productSlug: null, query: {} };
   const rawHash = window.location.hash || '';
   const [hashPath, queryString] = rawHash.split('?');
   const params = new URLSearchParams(queryString || '');
 
   if (hashPath === '#members' || hashPath === '#/members') {
-    return { view: 'members', profileId: null, query: {} };
+    return { view: 'members', profileId: null, productSlug: null, query: {} };
   }
   if (hashPath === '#about-us' || hashPath === '#/about-us') {
-    return { view: 'about-us', profileId: null, query: {} };
+    return { view: 'about-us', profileId: null, productSlug: null, query: {} };
   }
   if (hashPath === '#business-network' || hashPath === '#/business-network') {
-    return { view: 'business-network', profileId: null, query: {} };
+    return { view: 'business-network', profileId: null, productSlug: null, query: {} };
   }
   if (hashPath === '#activities' || hashPath === '#/activities') {
-    return { view: 'activities', profileId: null, query: {} };
+    return { view: 'activities', profileId: null, productSlug: null, query: {} };
   }
   if (hashPath === '#contact' || hashPath === '#/contact') {
-    return { view: 'contact', profileId: null, query: {} };
+    return { view: 'contact', profileId: null, productSlug: null, query: {} };
   }
   if (hashPath === '#setup-account' || hashPath === '#/setup-account') {
     return {
       view: 'setup-account',
       profileId: null,
+      productSlug: null,
       query: {
         email: params.get('email') || '',
         token: params.get('token') || ''
       }
     };
   }
-  if (hashPath.startsWith('#profile/')) {
-    const id = decodeURIComponent(hashPath.replace('#profile/', ''));
-    return { view: 'profile', profileId: id, query: {} };
+  if (hashPath.startsWith('#profile/') || hashPath.startsWith('#/profile/')) {
+    const rest = hashPath.replace(/^#\/?profile\//, '');
+    const parts = rest.split('/').filter(Boolean);
+    const profileId = decodeURIComponent(parts[0] || '');
+    if (parts[1] === 'products' && parts[2]) {
+      return {
+        view: 'member-product-detail',
+        profileId,
+        productSlug: decodeURIComponent(parts[2]),
+        query: {}
+      };
+    }
+    if (parts[1] === 'products') {
+      return {
+        view: 'member-products',
+        profileId,
+        productSlug: null,
+        query: {}
+      };
+    }
+    return { view: 'profile', profileId, productSlug: null, query: {} };
   }
-  return { view: 'home', profileId: null, query: {} };
+  return { view: 'home', profileId: null, productSlug: null, query: {} };
 }
 
 export default function App() {
   const [routeState, setRouteState] = useState(() => parseHashRoute());
-  const [selectedBusiness, setSelectedBusiness] = useState(null);
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
   const [isAdminQueueOpen, setIsAdminQueueOpen] = useState(false);
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(false);
@@ -126,9 +152,36 @@ export default function App() {
     const targetId = member?.id;
     if (!targetId) return;
     window.location.hash = `#profile/${encodeURIComponent(targetId)}`;
-    setRouteState({ view: 'profile', profileId: targetId, query: {} });
+    setRouteState({ view: 'profile', profileId: targetId, productSlug: null, query: {} });
     setIsJayceePortalOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenMemberAllProducts = (member) => {
+    const targetId = member?.id;
+    if (!targetId) return;
+    window.location.hash = `#profile/${encodeURIComponent(targetId)}/products`;
+    setRouteState({ view: 'member-products', profileId: targetId, productSlug: null, query: {} });
+    setIsJayceePortalOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenMemberProductDetail = (member, product, index = 0) => {
+    const targetId = member?.id;
+    if (!targetId || !product) return;
+    const slug = product.slug || slugifyProductName(product.name, index);
+    window.location.hash = `#profile/${encodeURIComponent(targetId)}/products/${encodeURIComponent(slug)}`;
+    setRouteState({ view: 'member-product-detail', profileId: targetId, productSlug: slug, query: {} });
+    setIsJayceePortalOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenBusinessAsMemberPage = (biz) => {
+    if (!biz) return;
+    const targetMember = resolveBusinessToMember(biz);
+    if (targetMember) {
+      handleNavigateProfile(targetMember);
+    }
   };
 
   const handleNavigateHomeSection = (sectionId) => {
@@ -249,9 +302,26 @@ export default function App() {
     );
   }
 
-  const profileResolution = routeState.view === 'profile'
+  const isProfileSubRoute =
+    routeState.view === 'profile' ||
+    routeState.view === 'member-products' ||
+    routeState.view === 'member-product-detail';
+
+  let profileResolution = isProfileSubRoute
     ? resolveProfileForViewer(routeState.profileId, authenticatedUser)
     : { member: null, status: null };
+
+  if (isProfileSubRoute && profileResolution.status === 'not_found' && routeState.profileId) {
+    const matchedBiz = BUSINESSES.find((b) => b.id === routeState.profileId);
+    if (matchedBiz) {
+      profileResolution = { member: resolveBusinessToMember(matchedBiz), status: 'approved' };
+    }
+  }
+
+  const activeDetailProduct =
+    routeState.view === 'member-product-detail' && profileResolution.member
+      ? findMemberProduct(profileResolution.member, routeState.productSlug)
+      : null;
 
   return (
     <div className="app-root">
@@ -289,11 +359,58 @@ export default function App() {
           profileStatus={profileResolution.status}
           onBackToMembers={handleNavigateMembers}
           onBackHome={() => handleNavigatePage('home')}
+          onOpenAllProducts={handleOpenMemberAllProducts}
+          onOpenProductDetail={handleOpenMemberProductDetail}
           onOpenLogConnect={(biz) => {
             setLogConnectTargetBiz(biz || null);
             setIsLogConnectOpen(true);
           }}
         />
+      ) : routeState.view === 'member-products' ? (
+        profileResolution.status === 'approved' || profileResolution.status === 'pending_owner' ? (
+          <MemberProductsPage
+            member={profileResolution.member}
+            onBackToProfile={handleNavigateProfile}
+            onBackToMembers={handleNavigateMembers}
+            onOpenProductDetail={handleOpenMemberProductDetail}
+          />
+        ) : (
+          <MemberProfilePage
+            member={profileResolution.member}
+            profileStatus={profileResolution.status}
+            onBackToMembers={handleNavigateMembers}
+            onBackHome={() => handleNavigatePage('home')}
+            onOpenAllProducts={handleOpenMemberAllProducts}
+            onOpenProductDetail={handleOpenMemberProductDetail}
+            onOpenLogConnect={(biz) => {
+              setLogConnectTargetBiz(biz || null);
+              setIsLogConnectOpen(true);
+            }}
+          />
+        )
+      ) : routeState.view === 'member-product-detail' ? (
+        profileResolution.status === 'approved' || profileResolution.status === 'pending_owner' ? (
+          <MemberProductDetailPage
+            member={profileResolution.member}
+            product={activeDetailProduct}
+            onBackToProfile={handleNavigateProfile}
+            onBackToAllProducts={handleOpenMemberAllProducts}
+            onOpenProductDetail={handleOpenMemberProductDetail}
+          />
+        ) : (
+          <MemberProfilePage
+            member={profileResolution.member}
+            profileStatus={profileResolution.status}
+            onBackToMembers={handleNavigateMembers}
+            onBackHome={() => handleNavigatePage('home')}
+            onOpenAllProducts={handleOpenMemberAllProducts}
+            onOpenProductDetail={handleOpenMemberProductDetail}
+            onOpenLogConnect={(biz) => {
+              setLogConnectTargetBiz(biz || null);
+              setIsLogConnectOpen(true);
+            }}
+          />
+        )
       ) : routeState.view === 'about-us' ? (
         <AboutUsPage
           onBackHome={() => handleNavigatePage('home')}
@@ -307,7 +424,7 @@ export default function App() {
             setLogConnectTargetBiz(null);
             setIsLogConnectOpen(true);
           }}
-          onSelectBusiness={(biz) => setSelectedBusiness(biz)}
+          onSelectBusiness={handleOpenBusinessAsMemberPage}
           onOpenRegister={() => setIsRegisterOpen(true)}
         />
       ) : routeState.view === 'activities' ? (
@@ -340,7 +457,7 @@ export default function App() {
               setLogConnectTargetBiz(null);
               setIsLogConnectOpen(true);
             }}
-            onSelectBusiness={(biz) => setSelectedBusiness(biz)}
+            onSelectBusiness={handleOpenBusinessAsMemberPage}
             onNavigateMembers={handleNavigateMembers}
             businessOfTheDay={businessOfTheDay}
           />
@@ -351,7 +468,7 @@ export default function App() {
           />
 
           <DailyHighlights
-            onSelectBusiness={(biz) => setSelectedBusiness(biz)}
+            onSelectBusiness={handleOpenBusinessAsMemberPage}
             customBusinessOfTheDay={customBizOfTheDay}
             liveCelebrationFlyer={liveCelebrationFlyer}
             onNavigateMembers={handleNavigateMembers}
@@ -366,7 +483,7 @@ export default function App() {
           />
 
           <BusinessDirectory
-            onSelectBusiness={(biz) => setSelectedBusiness(biz)}
+            onSelectBusiness={handleOpenBusinessAsMemberPage}
             onOpenRegister={() => setIsRegisterOpen(true)}
             onOpenBusinessNetworkPage={() => handleNavigatePage('business-network')}
           />
@@ -397,17 +514,6 @@ export default function App() {
         onNavigateHomeSection={handleNavigateHomeSection}
         onNavigateMembers={handleNavigateMembers}
       />
-
-      {selectedBusiness && (
-        <BusinessShowcaseModal
-          business={selectedBusiness}
-          onClose={() => setSelectedBusiness(null)}
-          onOpenLogConnect={(biz) => {
-            setLogConnectTargetBiz(biz);
-            setIsLogConnectOpen(true);
-          }}
-        />
-      )}
 
       {isRegisterOpen && (
         <JayceeRegistrationModal

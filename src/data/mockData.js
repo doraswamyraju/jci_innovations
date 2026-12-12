@@ -525,9 +525,56 @@ export const DEMO_USERS = [
       awards: ['Best Emerging Leader Award (Zone XXVI)', '100% Efficiency President Nominee', 'JCI Senator Track']
     },
     products: [
-      { name: 'Structural Engineering & Stability Testing', price: '₹ 35,000', desc: 'Certified structural drawings for commercial & multi-story apartments' },
-      { name: 'Turnkey Residential Villa Construction', price: '₹ 2,400/sqft', desc: 'Premium materials, earthquake-resistant design, 5-year guarantee' },
-      { name: 'TUDA & Municipal Plan Approvals', price: '₹ 15,000', desc: 'End-to-end liaison and legal documentation clearances' }
+      {
+        name: 'Structural Engineering & Stability Testing',
+        category: 'Engineering & Design',
+        displayMode: 'PRICE',
+        price: '₹ 35,000',
+        featured: true,
+        image: 'https://images.unsplash.com/photo-1503387762-592deb58ef4e?w=800&auto=format&fit=crop&q=80',
+        desc: 'Certified structural drawings for commercial & multi-story apartments.',
+        highlights: ['IS Code Compliant Designs', 'Soil Bearing Capacity Review', 'Licensed Structural Stamp']
+      },
+      {
+        name: 'Turnkey Residential Villa Construction',
+        category: 'Turnkey Construction',
+        displayMode: 'PRICE',
+        price: '₹ 2,400 / sqft',
+        featured: true,
+        image: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=800&auto=format&fit=crop&q=80',
+        desc: 'Premium materials, earthquake-resistant design, and 5-year structural guarantee.',
+        highlights: ['A-Grade Steel & Cement', '3D Interior Walkthrough', 'On-Time Stage Milestones']
+      },
+      {
+        name: 'Commercial Complex & Institutional Contracts',
+        category: 'Commercial Contracting',
+        displayMode: 'ENQUIRY',
+        price: '',
+        featured: true,
+        image: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=800&auto=format&fit=crop&q=80',
+        desc: 'End-to-end civil execution, MEP coordination, and custom BOQ estimation for large commercial spaces.',
+        highlights: ['Custom BOQ Estimation', 'Dedicated Site Engineer', 'Fire & Safety Compliance']
+      },
+      {
+        name: 'TUDA & Municipal Plan Approvals',
+        category: 'Approvals & Liaison',
+        displayMode: 'PRICE',
+        price: '₹ 15,000',
+        featured: true,
+        image: 'https://images.unsplash.com/photo-1554469384-e58fac16e23a?w=800&auto=format&fit=crop&q=80',
+        desc: 'End-to-end liaison and legal documentation clearances across Tirupati Urban Development Authority.',
+        highlights: ['Online BPMS Filing', 'Setback & FAR Audit', 'Fast-Track Follow-up']
+      },
+      {
+        name: 'Renovation & Retrofitting Consultation',
+        category: 'Renovation',
+        displayMode: 'ENQUIRY',
+        price: '',
+        featured: false,
+        image: 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=800&auto=format&fit=crop&q=80',
+        desc: 'Non-destructive testing, column strengthening, and modern facade upgrades for existing buildings.',
+        highlights: ['Rebound Hammer Test', 'Waterproofing Audit', 'Custom Quote After Site Visit']
+      }
     ]
   },
   {
@@ -721,9 +768,56 @@ export const DEMO_USERS = [
       awards: ['Top B2B Connect Generator 2025', 'Innovation Excellence Pin']
     },
     products: [
-      { name: 'Custom ERP & Business Portals', price: '₹ 60,000+', desc: 'Multi-branch operations, invoicing, inventory & analytics' },
-      { name: 'Full-Stack Mobile Apps (Android/iOS)', price: '₹ 80,000+', desc: 'React Native & Flutter mobile applications' },
-      { name: 'E-commerce & WhatsApp Ordering Bots', price: '₹ 35,000', desc: 'Automated catalog ordering and UPI payment integration' }
+      {
+        name: 'Custom ERP & Business Portals',
+        category: 'Enterprise Software',
+        displayMode: 'PRICE',
+        price: '₹ 60,000+',
+        featured: true,
+        image: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=800&auto=format&fit=crop&q=80',
+        desc: 'Multi-branch operations, GST invoicing, inventory, HR & live management analytics.',
+        highlights: ['Role-Based Dashboards', 'Cloud Backups', 'Mobile-Ready Access']
+      },
+      {
+        name: 'Full-Stack Mobile Apps (Android & iOS)',
+        category: 'Mobile Engineering',
+        displayMode: 'PRICE',
+        price: '₹ 80,000+',
+        featured: true,
+        image: 'https://images.unsplash.com/photo-1512941937669-90a1b58e7e9c?w=800&auto=format&fit=crop&q=80',
+        desc: 'React Native & Flutter mobile applications built for startups and scaling local enterprises.',
+        highlights: ['Play Store & App Store Publishing', 'Push Notifications', 'Payment Gateway Ready']
+      },
+      {
+        name: 'Enterprise Cloud & AI Workflow Automation',
+        category: 'Cloud & AI',
+        displayMode: 'ENQUIRY',
+        price: '',
+        featured: true,
+        image: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=800&auto=format&fit=crop&q=80',
+        desc: 'Custom AI assistants, CRM automation, and scalable AWS/GCP cloud migration tailored to your business.',
+        highlights: ['Free Architecture Audit', 'Dedicated SLA Support', 'Custom Quote']
+      },
+      {
+        name: 'E-commerce & WhatsApp Ordering Bots',
+        category: 'E-Commerce',
+        displayMode: 'PRICE',
+        price: '₹ 35,000',
+        featured: true,
+        image: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=800&auto=format&fit=crop&q=80',
+        desc: 'Automated catalog ordering, order alerts, and instant UPI payment integration.',
+        highlights: ['Zero Commission Storefront', 'WhatsApp Order Alerts', 'Admin Inventory Panel']
+      },
+      {
+        name: 'UI/UX Redesign & Brand Digital Kit',
+        category: 'Design & Branding',
+        displayMode: 'ENQUIRY',
+        price: '',
+        featured: false,
+        image: 'https://images.unsplash.com/photo-1561070791-2526d30994b5?w=800&auto=format&fit=crop&q=80',
+        desc: 'Complete website redesign, high-converting landing pages, and corporate design systems.',
+        highlights: ['Figma Interactive Prototypes', 'SEO & Speed Optimization', 'Custom Quote']
+      }
     ]
   },
   {
@@ -760,9 +854,87 @@ export const DEMO_USERS = [
       awards: ['Community Health Hero Recognition']
     },
     products: [
-      { name: 'Joint Replacement & Arthroscopy Consultation', price: 'Free for Jaycees', desc: 'Minimally invasive knee and hip surgical assessment' },
-      { name: 'Sports Rehabilitation Package', price: '₹ 4,000', desc: 'Targeted recovery for athletes, runners, and martial artists' },
-      { name: 'Bone Density & Arthritis Clinic', price: '₹ 1,200', desc: 'Preventative DEXA screening and pain management' }
+      { name: 'Joint Replacement & Arthroscopy Consultation', price: 'Free for Jaycees', displayMode: 'PRICE', featured: true, desc: 'Minimally invasive knee and hip surgical assessment' },
+      { name: 'Sports Rehabilitation Package', price: '₹ 4,000', displayMode: 'PRICE', featured: true, desc: 'Targeted recovery for athletes, runners, and martial artists' },
+      { name: 'Robotic Knee Replacement Surgery Plan', price: '', displayMode: 'ENQUIRY', featured: true, desc: 'Personalized surgical plan, implant selection, and insurance cashless estimate.' },
+      { name: 'Bone Density & Arthritis Clinic', price: '₹ 1,200', displayMode: 'PRICE', featured: false, desc: 'Preventative DEXA screening and pain management' }
+    ]
+  },
+  {
+    id: 'user-saptagiri-infra',
+    role: 'member',
+    roleTitle: 'Member - Entrepreneur',
+    fullName: 'Jc. T. Venkatesh Chowdary',
+    membershipId: 'JCI-TI-2026-M061',
+    designation: 'Immediate Past President (JCI Odyssey) & Member',
+    chapter: 'JCI Tirupati Odyssey',
+    phone: '+91 98850 78901',
+    email: 'sales@saptagiriinfra.example.com',
+    password: 'Member@2027',
+    whatsapp: '919885078901',
+    avatar: 'https://images.unsplash.com/photo-1541888946425-d0fbb180c5f5?w=200&auto=format&fit=crop&q=80',
+    bloodGroup: 'B+ve',
+    birthday: '08 April',
+    anniversary: '19 November',
+    businessName: 'Saptagiri Infra & Precast Developers',
+    businessCategory: 'Construction & Real Estate',
+    businessTagline: 'Premium Residential Layouts, Commercial Spaces & Eco-Precast Blocks',
+    businessAddress: '4th Floor, Tirumala Bypass Road, Tirupati',
+    website: 'https://saptagiriinfra.example.com',
+    memberDiscount: 'Zero Documentation Charges + Special Square Foot Member Rates for Jaycees',
+    tenantEnabled: true,
+    cardTheme: 'executive-gold',
+    jciJourney: {
+      memberSince: '2018',
+      bio: 'Real estate developer and Past President committed to eco-friendly precast construction and collaborative trade across Tirupati’s 4 LOs.',
+      milestones: [
+        { year: '2026', role: 'Immediate Past President & B2B Mentor', highlight: 'Generated ₹45L+ infrastructure & plot connects in Tirupati' },
+        { year: '2018', role: 'Joined Tirupati Jaycees', highlight: 'Active Zone XXVI trade & fellowship builder' }
+      ],
+      awards: ['Best B2B Trade Partner Award']
+    },
+    products: [
+      { name: 'TUDA Approved Gated Community Plots', displayMode: 'PRICE', price: '₹ 2,850 / sqft', featured: true, desc: 'Clear-title open plots with 40ft blacktop roads and avenue plantation.' },
+      { name: 'Eco Precast Boundary & Wall Panels', displayMode: 'PRICE', price: '₹ 95 / sqft', featured: true, desc: 'Fast-track thermal insulated concrete building systems.' },
+      { name: 'Joint Venture & Commercial Land Development', displayMode: 'ENQUIRY', price: '', featured: true, desc: 'Turnkey development partnerships for commercial & residential layouts.' }
+    ]
+  },
+  {
+    id: 'user-vibrant-solar',
+    role: 'officer',
+    roleTitle: 'Chapter Officer',
+    fullName: 'Jc. P. Rajesh Varma',
+    membershipId: 'JCI-TI-2026-DIRC',
+    designation: 'Director (Clean Energy & Sustainability)',
+    chapter: 'JCI Tirupati Power',
+    phone: '+91 99899 45678',
+    email: 'solar@vibranttirupati.example.com',
+    password: 'Officer@2027',
+    whatsapp: '919989945678',
+    avatar: 'https://images.unsplash.com/photo-1509391365360-2e959784a276?w=200&auto=format&fit=crop&q=80',
+    bloodGroup: 'A+ve',
+    birthday: '27 June',
+    anniversary: '03 December',
+    businessName: 'Vibrant Solar & Renewable Energies',
+    businessCategory: 'Manufacturing & Fabrication',
+    businessTagline: 'Rooftop On-Grid & Off-Grid Solar Power Systems with PM Surya Ghar Subsidy',
+    businessAddress: 'Industrial Estate, Auto Nagar, Tirupati',
+    website: 'https://vibranttirupati.example.com',
+    memberDiscount: '₹ 10,000 Extra Cash Discount on 3kW+ Residential Rooftop Solar Installations',
+    tenantEnabled: true,
+    cardTheme: 'royal-blue',
+    jciJourney: {
+      memberSince: '2021',
+      bio: 'Clean energy EPC founder driving green solar adoption across homes, clinics, and cold storages in Tirupati.',
+      milestones: [
+        { year: '2026', role: 'Director (Sustainability)', highlight: 'Installed 250kW+ clean solar power across Tirupati enterprises' }
+      ],
+      awards: ['Green Tirupati Impact Recognition']
+    },
+    products: [
+      { name: 'Residential 3kW - 10kW On-Grid Solar', displayMode: 'PRICE', price: '₹ 1,85,000 (Before Subsidy)', featured: true, desc: 'Bifacial panels with PM Surya Ghar central subsidy & APSPDCL net metering.' },
+      { name: 'Commercial & Industrial 50kW+ Solar EPC', displayMode: 'ENQUIRY', price: '', featured: true, desc: 'Custom ROI engineered rooftop plants cutting electricity bills up to 80%.' },
+      { name: 'Solar Water Heaters & Agricultural Pumps', displayMode: 'PRICE', price: '₹ 24,500+', featured: true, desc: 'Heavy-duty pressurized heating systems with 5-year warranty.' }
     ]
   }
 ];

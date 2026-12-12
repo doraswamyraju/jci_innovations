@@ -1,6 +1,15 @@
 import { DEMO_USERS, BUSINESSES } from '../data/mockData';
 import { loadStoredData, saveStoredData } from './storage';
 
+const CATEGORY_DEFAULT_IMAGES = {
+  'Technology & Software': 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=800&auto=format&fit=crop&q=80',
+  'Construction & Real Estate': 'https://images.unsplash.com/photo-1503387762-592deb58ef4e?w=800&auto=format&fit=crop&q=80',
+  'Healthcare & Clinics': 'https://images.unsplash.com/photo-1579684385127-1ef15d508118?w=800&auto=format&fit=crop&q=80',
+  'Legal & Financial Services': 'https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?w=800&auto=format&fit=crop&q=80',
+  'Hospitality & Events': 'https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=800&auto=format&fit=crop&q=80',
+  'Manufacturing & Fabrication': 'https://images.unsplash.com/photo-1509391365360-2e959784a276?w=800&auto=format&fit=crop&q=80'
+};
+
 function buildDefaultJourney(user) {
   return {
     memberSince: '2026',
@@ -14,6 +23,14 @@ function buildDefaultJourney(user) {
     ],
     awards: ['Verified JCI Innovations Member']
   };
+}
+
+export function slugifyProductName(name = '', index = 0) {
+  const clean = String(name)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return clean || `offering-${index + 1}`;
 }
 
 /**
@@ -195,4 +212,115 @@ export function findMatchingBusiness(member) {
         (member.fullName && b.ownerName.toLowerCase() === member.fullName.toLowerCase())
     ) || null
   );
+}
+
+/**
+ * Resolves a BUSINESSES directory card into its owner's member record
+ * so clicking any business opens their dedicated /#profile/<id> website.
+ */
+export function resolveBusinessToMember(biz) {
+  if (!biz) return null;
+  const publicMembers = getPublicChapterMembers();
+  const match = publicMembers.find(
+    (m) =>
+      (biz.name && m.businessName?.toLowerCase() === biz.name.toLowerCase()) ||
+      (biz.ownerName && m.fullName?.toLowerCase() === biz.ownerName.toLowerCase()) ||
+      (biz.email && m.email?.toLowerCase() === biz.email.toLowerCase())
+  );
+  if (match) return match;
+
+  // Fallback synthetic member wrapper linked to biz.id
+  return {
+    id: biz.id,
+    role: 'member',
+    roleTitle: 'Verified Business Member',
+    fullName: biz.ownerName,
+    membershipId: `JCI-TI-${biz.id.toUpperCase()}`,
+    designation: biz.ownerDesignation || 'Jaycee Entrepreneur',
+    chapter: biz.chapter || 'JCI Tirupati Innovations',
+    phone: biz.phone,
+    whatsapp: biz.whatsapp,
+    email: biz.email,
+    avatar: biz.logo,
+    website: biz.website,
+    businessName: biz.name,
+    businessCategory: biz.category,
+    businessTagline: biz.tagline,
+    businessAddress: biz.address,
+    memberDiscount: biz.memberOffer,
+    approvalStatus: 'APPROVED',
+    products: (biz.productsAndServices || []).map((p) => ({
+      name: p.name,
+      desc: p.desc,
+      displayMode: 'ENQUIRY',
+      featured: true
+    }))
+  };
+}
+
+/**
+ * Normalizes a member's complete list of products/services with slug, displayMode ('PRICE' | 'ENQUIRY'),
+ * featured flag, image fallback, and highlights.
+ */
+export function resolveMemberProducts(member) {
+  if (!member) return [];
+  const matchedBiz = findMatchingBusiness(member);
+  const rawList =
+    Array.isArray(member.products) && member.products.length > 0
+      ? member.products
+      : matchedBiz?.productsAndServices || [];
+
+  const fallbackImg =
+    matchedBiz?.coverImage ||
+    CATEGORY_DEFAULT_IMAGES[member.businessCategory] ||
+    'https://images.unsplash.com/photo-1497366216548-37526070297c?w=800&auto=format&fit=crop&q=80';
+
+  const usedSlugs = new Set();
+
+  return rawList.map((item, idx) => {
+    let baseSlug = item.slug || slugifyProductName(item.name, idx);
+    let slug = baseSlug;
+    let counter = 2;
+    while (usedSlugs.has(slug)) {
+      slug = `${baseSlug}-${counter++}`;
+    }
+    usedSlugs.add(slug);
+
+    const hasPrice = Boolean(item.price && String(item.price).trim().length > 0);
+    const displayMode = item.displayMode
+      ? item.displayMode.toUpperCase() === 'ENQUIRY'
+        ? 'ENQUIRY'
+        : 'PRICE'
+      : hasPrice
+      ? 'PRICE'
+      : 'ENQUIRY';
+
+    return {
+      ...item,
+      slug,
+      index: idx,
+      category: item.category || member.businessCategory || 'Products & Services',
+      displayMode: displayMode === 'PRICE' && !hasPrice ? 'ENQUIRY' : displayMode,
+      price: item.price || '',
+      featured: item.featured !== false,
+      image: item.image || fallbackImg,
+      desc: item.desc || 'Verified offering provided by JCI Tirupati Innovations member enterprise.',
+      fullDesc:
+        item.fullDesc ||
+        `${item.desc || ''} Delivered with trusted Jaycee accountability by ${member.businessName || member.fullName} in ${member.businessAddress || 'Tirupati'}.`.trim(),
+      highlights:
+        Array.isArray(item.highlights) && item.highlights.length > 0
+          ? item.highlights
+          : [
+              'JCI Verified Member Quality Assurance',
+              member.memberDiscount ? `Member Privilege: ${member.memberDiscount}` : 'Dedicated Customer Support in Tirupati',
+              'Direct Owner Consultation via Call or WhatsApp'
+            ]
+    };
+  });
+}
+
+export function findMemberProduct(member, productSlug) {
+  const products = resolveMemberProducts(member);
+  return products.find((p) => p.slug === productSlug) || null;
 }

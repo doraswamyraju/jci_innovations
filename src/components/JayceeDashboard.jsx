@@ -51,7 +51,7 @@ import confetti from 'canvas-confetti';
 import JciLogo from './JciLogo';
 import { loadStoredData, saveStoredData, exportToCSV, formatINR } from '../utils/storage';
 import { DatabaseService } from '../services/databaseService';
-import { getAllMembersRaw } from '../utils/memberData';
+import { getAllMembersRaw, slugifyProductName } from '../utils/memberData';
 import { generateInviteToken, buildAccountSetupUrl, sendMemberSetupInviteEmail } from '../utils/inviteService';
 
 import { 
@@ -384,8 +384,19 @@ export default function JayceeDashboard({
     nextFollowUpDate: ''
   });
 
+  const EMPTY_PRODUCT_FORM = {
+    name: '',
+    category: '',
+    displayMode: 'PRICE',
+    price: '',
+    featured: true,
+    image: '',
+    desc: '',
+    highlightsText: ''
+  };
   const [showAddProductModal, setShowAddProductModal] = useState(false);
-  const [newProductForm, setNewProductForm] = useState({ name: '', price: '', desc: '' });
+  const [editingProductIndex, setEditingProductIndex] = useState(null);
+  const [newProductForm, setNewProductForm] = useState(EMPTY_PRODUCT_FORM);
 
   // Flyer Studio state
   const [flyerType, setFlyerType] = useState('BIRTHDAY');
@@ -687,14 +698,66 @@ export default function JayceeDashboard({
     });
   };
 
+  const openAddProductModal = () => {
+    setEditingProductIndex(null);
+    setNewProductForm({
+      ...EMPTY_PRODUCT_FORM,
+      category: currentUser.businessCategory || ''
+    });
+    setShowAddProductModal(true);
+  };
+
+  const openEditProductModal = (prod, idx) => {
+    setEditingProductIndex(idx);
+    setNewProductForm({
+      name: prod.name || '',
+      category: prod.category || currentUser.businessCategory || '',
+      displayMode: prod.displayMode || (prod.price ? 'PRICE' : 'ENQUIRY'),
+      price: prod.price || '',
+      featured: prod.featured !== false,
+      image: prod.image || '',
+      desc: prod.desc || '',
+      highlightsText: Array.isArray(prod.highlights) ? prod.highlights.join('\n') : ''
+    });
+    setShowAddProductModal(true);
+  };
+
   const handleAddProduct = (e) => {
     e.preventDefault();
-    if (!newProductForm.name) return;
-    const nextProducts = [...userProducts, newProductForm];
+    if (!newProductForm.name?.trim()) return;
+    const targetIdx = editingProductIndex !== null ? editingProductIndex : userProducts.length;
+    const existingItem = editingProductIndex !== null ? userProducts[editingProductIndex] : null;
+    const highlights = (newProductForm.highlightsText || '')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean);
+
+    const savedOffering = {
+      name: newProductForm.name.trim(),
+      slug: existingItem?.slug || slugifyProductName(newProductForm.name, targetIdx),
+      category: newProductForm.category?.trim() || currentUser.businessCategory || 'Offerings',
+      displayMode: newProductForm.displayMode === 'ENQUIRY' ? 'ENQUIRY' : 'PRICE',
+      price: newProductForm.displayMode === 'ENQUIRY' ? '' : (newProductForm.price || '').trim(),
+      featured: newProductForm.featured !== false,
+      image: (newProductForm.image || '').trim(),
+      desc: (newProductForm.desc || '').trim(),
+      highlights
+    };
+
+    const nextProducts =
+      editingProductIndex !== null
+        ? userProducts.map((item, i) => (i === editingProductIndex ? savedOffering : item))
+        : [...userProducts, savedOffering];
+
     syncProductsToDirectory(nextProducts);
     setShowAddProductModal(false);
-    setNewProductForm({ name: '', price: '', desc: '' });
-    showToast('✓ Product / Service added & synced to your public Digital Card profile!');
+    setEditingProductIndex(null);
+    setNewProductForm(EMPTY_PRODUCT_FORM);
+    showToast(
+      editingProductIndex !== null
+        ? '✓ Offering updated & synced to your storefront & detail pages!'
+        : '✓ Product / Service added & synced to your storefront & catalog!'
+    );
   };
 
   const handleDeleteProduct = (index) => {
@@ -2295,7 +2358,7 @@ END:VCARD`;
                 <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                   <button
                     onClick={() => {
-                      window.location.hash = `#profile/${currentUser.id}`;
+                      window.location.hash = `#profile/${encodeURIComponent(currentUser.id)}`;
                       if (onExitToWebsite) onExitToWebsite();
                     }}
                     style={{
@@ -2313,10 +2376,32 @@ END:VCARD`;
                     }}
                   >
                     <ExternalLink size={15} />
-                    <span>View Live Profile</span>
+                    <span>Member Website</span>
                   </button>
                   <button
-                    onClick={() => setShowAddProductModal(true)}
+                    onClick={() => {
+                      window.location.hash = `#profile/${encodeURIComponent(currentUser.id)}/products`;
+                      if (onExitToWebsite) onExitToWebsite();
+                    }}
+                    style={{
+                      background: '#eff6ff',
+                      color: '#0369a1',
+                      border: '1px solid #bae6fd',
+                      padding: '9px 14px',
+                      borderRadius: '8px',
+                      fontSize: '0.82rem',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px'
+                    }}
+                  >
+                    <Package size={15} />
+                    <span>All Products Page</span>
+                  </button>
+                  <button
+                    onClick={openAddProductModal}
                     style={{
                       background: '#005696',
                       color: '#ffffff',
@@ -2379,40 +2464,104 @@ END:VCARD`;
                 </h3>
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
-                  {userProducts.map((prod, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        background: '#f8fafc',
-                        border: '1px solid #e2e8f0',
-                        borderRadius: '12px',
-                        padding: '18px',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '8px'
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                  {userProducts.map((rawProd, idx) => {
+                    const slug = rawProd.slug || slugifyProductName(rawProd.name, idx);
+                    const isEnquiryMode = rawProd.displayMode === 'ENQUIRY' || (!rawProd.displayMode && !rawProd.price);
+                    const isFeatured = rawProd.featured !== false;
+                    return (
+                      <div
+                        key={idx}
+                        style={{
+                          background: '#f8fafc',
+                          border: '1px solid #e2e8f0',
+                          borderRadius: '14px',
+                          padding: '18px',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '10px'
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                            <span style={{
+                              background: isEnquiryMode ? '#fef3c7' : '#dcfce7',
+                              color: isEnquiryMode ? '#92400e' : '#15803d',
+                              padding: '3px 8px',
+                              borderRadius: '999px',
+                              fontSize: '0.68rem',
+                              fontWeight: '800'
+                            }}>
+                              {isEnquiryMode ? 'ENQUIRY CTA' : 'SHOWING PRICE'}
+                            </span>
+                            <span style={{
+                              background: isFeatured ? '#dbeafe' : '#e2e8f0',
+                              color: isFeatured ? '#1d4ed8' : '#475569',
+                              padding: '3px 8px',
+                              borderRadius: '999px',
+                              fontSize: '0.68rem',
+                              fontWeight: '700'
+                            }}>
+                              {isFeatured ? 'Featured on Landing' : 'Full Catalog Only'}
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
+                            <button
+                              onClick={() => openEditProductModal(rawProd, idx)}
+                              title="Edit product"
+                              style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '4px 7px', color: '#005696', cursor: 'pointer' }}
+                            >
+                              <Edit3 size={14} />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteProduct(idx)}
+                              title="Delete product"
+                              style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '6px', padding: '4px 7px', color: '#ef4444', cursor: 'pointer' }}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </div>
+
                         <h4 style={{ fontSize: '0.98rem', fontWeight: '700', color: '#0f172a', margin: 0 }}>
-                          {prod.name}
+                          {rawProd.name}
                         </h4>
+
+                        <div style={{ fontSize: '0.88rem', fontWeight: '800', color: isEnquiryMode ? '#b45309' : '#005696' }}>
+                          {isEnquiryMode ? 'Request Custom Quote / Enquiry Button' : (rawProd.price || 'Price not set')}
+                        </div>
+
+                        <p style={{ fontSize: '0.8rem', color: '#64748b', margin: 0, lineHeight: '1.45', flex: 1 }}>
+                          {rawProd.desc}
+                        </p>
+
                         <button
-                          onClick={() => handleDeleteProduct(idx)}
-                          style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer' }}
+                          type="button"
+                          onClick={() => {
+                            window.location.hash = `#profile/${encodeURIComponent(currentUser.id)}/products/${encodeURIComponent(slug)}`;
+                            if (onExitToWebsite) onExitToWebsite();
+                          }}
+                          style={{
+                            marginTop: '4px',
+                            background: '#ffffff',
+                            border: '1px solid #cbd5e1',
+                            color: '#005696',
+                            padding: '7px 12px',
+                            borderRadius: '8px',
+                            fontSize: '0.78rem',
+                            fontWeight: '700',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '6px'
+                          }}
                         >
-                          <Trash2 size={16} />
+                          <ExternalLink size={13} />
+                          <span>Open Dedicated Product Page</span>
                         </button>
                       </div>
-
-                      <div style={{ fontSize: '0.88rem', fontWeight: '800', color: '#005696' }}>
-                        {prod.price}
-                      </div>
-
-                      <p style={{ fontSize: '0.8rem', color: '#64748b', margin: 0, lineHeight: '1.4' }}>
-                        {prod.desc}
-                      </p>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -4622,22 +4771,31 @@ END:VCARD`;
             background: '#ffffff',
             borderRadius: '16px',
             width: '100%',
-            maxWidth: '440px',
+            maxWidth: '540px',
+            maxHeight: '90vh',
+            overflowY: 'auto',
             padding: '24px',
             boxShadow: '0 20px 40px rgba(0,0,0,0.1)'
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <h3 style={{ fontSize: '1.15rem', fontWeight: '700', color: '#0f172a', margin: 0 }}>
-                Add Product / Service Offering
+                {editingProductIndex !== null ? 'Edit Product / Service Offering' : 'Add Product / Service Offering'}
               </h3>
-              <button onClick={() => setShowAddProductModal(false)} style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAddProductModal(false);
+                  setEditingProductIndex(null);
+                }}
+                style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer' }}
+              >
                 <X size={18} />
               </button>
             </div>
 
             <form onSubmit={handleAddProduct} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div>
-                <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px' }}>Offering Name</label>
+                <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px' }}>Offering Name *</label>
                 <input
                   type="text"
                   required
@@ -4649,30 +4807,122 @@ END:VCARD`;
               </div>
 
               <div>
-                <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px' }}>Indicative Price / Rate</label>
-                <input
-                  type="text"
-                  placeholder="e.g. ₹ 2,400 / sqft"
-                  value={newProductForm.price}
-                  onChange={(e) => setNewProductForm({ ...newProductForm, price: e.target.value })}
-                  style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
-                />
+                <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '6px' }}>Pricing Display Option</label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setNewProductForm({ ...newProductForm, displayMode: 'PRICE' })}
+                    style={{
+                      padding: '9px 10px',
+                      borderRadius: '8px',
+                      fontSize: '0.8rem',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                      border: newProductForm.displayMode === 'PRICE' ? '2px solid #005696' : '1px solid #cbd5e1',
+                      background: newProductForm.displayMode === 'PRICE' ? '#eff6ff' : '#ffffff',
+                      color: newProductForm.displayMode === 'PRICE' ? '#005696' : '#475569'
+                    }}
+                  >
+                    Show Fixed / Starting Price
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNewProductForm({ ...newProductForm, displayMode: 'ENQUIRY' })}
+                    style={{
+                      padding: '9px 10px',
+                      borderRadius: '8px',
+                      fontSize: '0.8rem',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                      border: newProductForm.displayMode === 'ENQUIRY' ? '2px solid #b45309' : '1px solid #cbd5e1',
+                      background: newProductForm.displayMode === 'ENQUIRY' ? '#fffbeb' : '#ffffff',
+                      color: newProductForm.displayMode === 'ENQUIRY' ? '#b45309' : '#475569'
+                    }}
+                  >
+                    Enquiry Button Only
+                  </button>
+                </div>
+              </div>
+
+              {newProductForm.displayMode === 'PRICE' ? (
+                <div>
+                  <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px' }}>Indicative Price / Rate *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. ₹ 2,400 / sqft"
+                    value={newProductForm.price}
+                    onChange={(e) => setNewProductForm({ ...newProductForm, price: e.target.value })}
+                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
+                  />
+                </div>
+              ) : (
+                <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '8px', padding: '10px 12px', fontSize: '0.76rem', color: '#92400e' }}>
+                  Visitors will see a <strong>Request Quote / Send Enquiry</strong> button instead of a public price tag.
+                </div>
+              )}
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                <div>
+                  <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px' }}>Category</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Consulting, EPC, Software"
+                    value={newProductForm.category}
+                    onChange={(e) => setNewProductForm({ ...newProductForm, category: e.target.value })}
+                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px' }}>Image URL (Optional)</label>
+                  <input
+                    type="url"
+                    placeholder="https://..."
+                    value={newProductForm.image}
+                    onChange={(e) => setNewProductForm({ ...newProductForm, image: e.target.value })}
+                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
+                  />
+                </div>
               </div>
 
               <div>
                 <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px' }}>Description</label>
                 <textarea
                   rows={3}
+                  placeholder="Describe scope, benefits, and deliverables..."
                   value={newProductForm.desc}
                   onChange={(e) => setNewProductForm({ ...newProductForm, desc: e.target.value })}
                   style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
                 />
               </div>
 
-              <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
+              <div>
+                <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px' }}>Key Deliverables / Highlights (one per line)</label>
+                <textarea
+                  rows={3}
+                  placeholder="Site Feasibility Inspection&#10;Turnkey Execution&#10;5-Year Warranty"
+                  value={newProductForm.highlightsText}
+                  onChange={(e) => setNewProductForm({ ...newProductForm, highlightsText: e.target.value })}
+                  style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
+                />
+              </div>
+
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.82rem', color: '#334155', fontWeight: '600', cursor: 'pointer', padding: '4px 0' }}>
+                <input
+                  type="checkbox"
+                  checked={newProductForm.featured !== false}
+                  onChange={(e) => setNewProductForm({ ...newProductForm, featured: e.target.checked })}
+                />
+                <span>Feature on my Member Website Landing Page (unchecked items appear on All Products page)</span>
+              </label>
+
+              <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
                 <button
                   type="button"
-                  onClick={() => setShowAddProductModal(false)}
+                  onClick={() => {
+                    setShowAddProductModal(false);
+                    setEditingProductIndex(null);
+                  }}
                   style={{ flex: 1, background: '#f1f5f9', border: 'none', color: '#475569', padding: '9px', borderRadius: '8px', fontSize: '0.82rem', cursor: 'pointer' }}
                 >
                   Cancel
@@ -4681,7 +4931,7 @@ END:VCARD`;
                   type="submit"
                   style={{ flex: 1, background: '#005696', border: 'none', color: '#ffffff', padding: '9px', borderRadius: '8px', fontSize: '0.82rem', fontWeight: '700', cursor: 'pointer' }}
                 >
-                  Publish Offering
+                  {editingProductIndex !== null ? 'Save Offering Changes' : 'Publish Offering'}
                 </button>
               </div>
             </form>
