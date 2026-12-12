@@ -1,5 +1,6 @@
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { apiGet, apiPost } from '../services/vpsApi';
 import { loadStoredData, saveStoredData } from './storage';
 import { getPublicChapterMembers, resolveMemberProducts } from './memberData';
 
@@ -44,15 +45,45 @@ export function getSiteSettings() {
 }
 
 export async function syncSiteSettingsToCloud(normalizedSettings) {
+  const vpsRes = await apiPost('/api/site-settings', normalizedSettings);
+  if (vpsRes.ok) {
+    // Also mirror silently to Firestore when available
+    try {
+      await setDoc(doc(db, 'site_config', 'main'), normalizedSettings, { merge: true });
+    } catch {
+      // VPS sync already succeeded
+    }
+    return { ok: true, channel: 'vps' };
+  }
+
   try {
     await setDoc(doc(db, 'site_config', 'main'), normalizedSettings, { merge: true });
-    return { ok: true };
+    return { ok: true, channel: 'firestore' };
   } catch (err) {
-    return { ok: false, error: err?.message || 'Cloud sync unavailable' };
+    return { ok: false, error: vpsRes.error || err?.message || 'Server sync unavailable' };
   }
 }
 
 export async function fetchSiteSettingsFromCloud() {
+  const vpsRes = await apiGet('/api/site-settings');
+  if (vpsRes.ok && vpsRes.data?.siteSettings) {
+    const cloudData = vpsRes.data.siteSettings;
+    const localCurrent = getSiteSettings();
+    const merged = {
+      ...DEFAULT_SITE_SETTINGS,
+      ...localCurrent,
+      ...cloudData,
+      publicB2BMode: cloudData.publicB2BMode === 'LIVE_METRICS' ? 'LIVE_METRICS' : 'REFERRAL_DESK',
+      membershipPaymentQR: {
+        ...DEFAULT_PAYMENT_QR_CONFIG,
+        ...(localCurrent.membershipPaymentQR || {}),
+        ...(cloudData.membershipPaymentQR || {})
+      }
+    };
+    saveStoredData(SITE_SETTINGS_STORAGE_KEY, merged);
+    return merged;
+  }
+
   try {
     const snap = await getDoc(doc(db, 'site_config', 'main'));
     if (!snap.exists()) {

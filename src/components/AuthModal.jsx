@@ -20,7 +20,7 @@ import MemberOnboardingModal from './MemberOnboardingModal';
 import { signInWithGoogle } from '../config/firebase';
 import { saveStoredData } from '../utils/storage';
 import { DatabaseService } from '../services/databaseService';
-import { findMemberByEmail, getAllMembersRaw, upsertStoredMember } from '../utils/memberData';
+import { findMemberByEmail, getAllMembersRaw, upsertStoredMember, fetchMembersFromServer } from '../utils/memberData';
 
 export default function AuthModal({ siteSettings, onClose, onLoginSuccess }) {
   const [authMode, setAuthMode] = useState('login'); // 'login' | 'signup'
@@ -45,10 +45,11 @@ export default function AuthModal({ siteSettings, onClose, onLoginSuccess }) {
   });
 
   // Handle standard Email & Password Login against live Admin-managed directory
-  const handleLoginSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
 
+    await fetchMembersFromServer();
     const trimmedEmail = email.trim().toLowerCase();
     const liveUsers = getAllMembersRaw();
     const foundUser = liveUsers.find(
@@ -73,6 +74,7 @@ export default function AuthModal({ siteSettings, onClose, onLoginSuccess }) {
 
     try {
       const response = await signInWithGoogle();
+      await fetchMembersFromServer();
       setIsGoogleLoading(false);
       const googleUser = response.user;
       const existingMatch = findMemberByEmail(googleUser.email);
@@ -114,7 +116,7 @@ export default function AuthModal({ siteSettings, onClose, onLoginSuccess }) {
   };
 
   // Start Email Multi-Step Signup Wizard
-  const handleSignupSubmit = (e) => {
+  const handleSignupSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
     if (!signupForm.fullName.trim() || !signupForm.email.trim()) {
@@ -122,6 +124,7 @@ export default function AuthModal({ siteSettings, onClose, onLoginSuccess }) {
       return;
     }
 
+    await fetchMembersFromServer();
     const existingMatch = findMemberByEmail(signupForm.email);
     if (existingMatch) {
       setErrorMsg('An account with this email already exists in the chapter directory. Please switch to the Sign In tab.');

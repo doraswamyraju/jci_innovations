@@ -58,6 +58,9 @@ import {
   slugifyProductName,
   markUsersDeleted,
   clearDeletedUserMark,
+  getDeletedUserKeys,
+  fetchMembersFromServer,
+  syncMembersReplaceToServer,
   DEMO_USER_IDS
 } from '../utils/memberData';
 import {
@@ -70,6 +73,7 @@ import {
 } from '../utils/siteSettings';
 import {
   getMemberTypes,
+  fetchMemberTypesFromServer,
   addMemberType,
   deleteMemberType,
   addPortfolioToMemberType,
@@ -280,12 +284,23 @@ export default function JayceeDashboard({
     }
   }, [authenticatedUser]);
 
-  // Sync latest Payment QR & site settings from cloud on dashboard open
+  // Sync latest Payment QR, site settings, member types, and roster from VPS cloud on dashboard open
   useEffect(() => {
     fetchSiteSettingsFromCloud().then((cloud) => {
       if (cloud) {
         setLocalSiteSettings(cloud);
         setPaymentQrForm(cloud.membershipPaymentQR || {});
+      }
+    });
+    fetchMemberTypesFromServer().then((types) => {
+      if (Array.isArray(types)) setMemberTypes(types);
+    });
+    fetchMembersFromServer().then((serverMembers) => {
+      if (Array.isArray(serverMembers)) {
+        setUsersList(serverMembers);
+      } else {
+        // First time VPS backend sees an initialized roster: seed current clean roster
+        syncMembersReplaceToServer(getAllMembersRaw(), getDeletedUserKeys());
       }
     });
   }, []);
@@ -482,7 +497,7 @@ export default function JayceeDashboard({
     setTimeout(() => setToastMessage(''), 3500);
   };
 
-  const handleTogglePublicB2BMode = (nextMode) => {
+  const handleTogglePublicB2BMode = async (nextMode) => {
     const updated = onUpdateSiteSettings
       ? onUpdateSiteSettings({ publicB2BMode: nextMode })
       : saveSiteSettings({
@@ -491,6 +506,7 @@ export default function JayceeDashboard({
           updatedBy: currentUser.fullName
         });
     setLocalSiteSettings(updated);
+    await syncSiteSettingsToCloud(updated);
     showToast(
       nextMode === 'LIVE_METRICS'
         ? '✓ Website switched to Actual Live Business & Connects Mode!'
@@ -987,6 +1003,7 @@ export default function JayceeDashboard({
       setUsersList(nextUsers);
       saveStoredData('jci_users', nextUsers);
       saveStoredData('jci_db_users', nextUsers);
+      syncMembersReplaceToServer(nextUsers, getDeletedUserKeys());
       showToast(`✓ Removed ${demoTargets.length} demo member(s) permanently.`);
     }
   };

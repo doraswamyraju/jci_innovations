@@ -1,4 +1,5 @@
 import { loadStoredData, saveStoredData } from './storage';
+import { apiGet, apiPost } from '../services/vpsApi';
 
 export const MEMBER_TYPES_STORAGE_KEY = 'jci_member_types_config';
 
@@ -55,9 +56,19 @@ export function getMemberTypes() {
   }));
 }
 
+export async function fetchMemberTypesFromServer() {
+  const res = await apiGet('/api/member-types');
+  if (res.ok && Array.isArray(res.data?.memberTypes) && res.data.memberTypes.length > 0) {
+    saveStoredData(MEMBER_TYPES_STORAGE_KEY, res.data.memberTypes);
+    return getMemberTypes();
+  }
+  return getMemberTypes();
+}
+
 export function saveMemberTypes(list) {
   const normalized = Array.isArray(list) && list.length > 0 ? list : DEFAULT_MEMBER_TYPES;
   saveStoredData(MEMBER_TYPES_STORAGE_KEY, normalized);
+  apiPost('/api/member-types', { memberTypes: normalized });
   return normalized;
 }
 

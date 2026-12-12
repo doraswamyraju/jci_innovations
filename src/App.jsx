@@ -34,7 +34,8 @@ import {
   findMemberByEmail,
   resolveBusinessToMember,
   findMemberProduct,
-  slugifyProductName
+  slugifyProductName,
+  fetchMembersFromServer
 } from './utils/memberData';
 import {
   getSiteSettings,
@@ -42,6 +43,8 @@ import {
   fetchSiteSettingsFromCloud,
   filterRealConnects
 } from './utils/siteSettings';
+import { fetchMemberTypesFromServer } from './utils/memberHierarchy';
+import { apiGet, apiPost } from './services/vpsApi';
 import { DatabaseService } from './services/databaseService';
 
 function parseHashRoute() {
@@ -118,6 +121,7 @@ export default function App() {
   const [applications, setApplications] = useState(() => loadStoredData('jci_applications', PENDING_JAYCEE_APPLICATIONS));
   const [connectFeed, setConnectFeed] = useState(() => filterRealConnects(loadStoredData('jci_connect_feed', [])));
   const [siteSettings, setSiteSettings] = useState(() => getSiteSettings());
+  const [dataSyncVersion, setDataSyncVersion] = useState(0);
   const [customBizOfTheDay, setCustomBizOfTheDay] = useState(() => {
     return loadStoredData('jci_active_spotlight', BUSINESSES.find(b => b.isBusinessOfTheDay) || BUSINESSES[0]);
   });
@@ -126,9 +130,22 @@ export default function App() {
   });
 
   useEffect(() => {
-    fetchSiteSettingsFromCloud().then((cloudSettings) => {
+    Promise.all([
+      fetchSiteSettingsFromCloud(),
+      fetchMembersFromServer(),
+      fetchMemberTypesFromServer(),
+      apiGet('/api/connects')
+    ]).then(([cloudSettings, serverMembers, , connectsRes]) => {
       if (cloudSettings) {
         setSiteSettings(cloudSettings);
+      }
+      if (connectsRes?.ok && Array.isArray(connectsRes.data?.connectFeed)) {
+        const clean = filterRealConnects(connectsRes.data.connectFeed);
+        setConnectFeed(clean);
+        saveStoredData('jci_connect_feed', clean);
+      }
+      if (serverMembers || cloudSettings) {
+        setDataSyncVersion((v) => v + 1);
       }
     });
   }, []);
@@ -299,6 +316,7 @@ export default function App() {
     setConnectFeed(prev => {
       const next = [newConnect, ...filterRealConnects(prev)];
       saveStoredData('jci_connect_feed', next);
+      apiPost('/api/connects', { connectFeed: next });
       return next;
     });
   };
@@ -326,6 +344,7 @@ export default function App() {
         onExitToWebsite={() => {
           setIsJayceePortalOpen(false);
           setSiteSettings(getSiteSettings());
+          setDataSyncVersion((v) => v + 1);
           setRouteState(parseHashRoute());
         }}
         onLogout={handleLogout}
@@ -384,6 +403,7 @@ export default function App() {
 
       {routeState.view === 'members' ? (
         <MembersDirectoryPage
+          key={`members-${dataSyncVersion}`}
           onSelectMember={handleNavigateProfile}
           onBackHome={() => handleNavigatePage('home')}
           onOpenRegister={() => setIsRegisterOpen(true)}
@@ -502,6 +522,7 @@ export default function App() {
           />
 
           <MemberCardsShowcase
+            key={`showcase-${dataSyncVersion}`}
             onSelectMember={handleNavigateProfile}
             onNavigateMembers={handleNavigateMembers}
           />

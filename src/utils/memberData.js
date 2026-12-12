@@ -1,5 +1,6 @@
 import { DEMO_USERS, BUSINESSES } from '../data/mockData';
 import { loadStoredData, saveStoredData } from './storage';
+import { apiGet, apiPost } from '../services/vpsApi';
 
 export const DELETED_USERS_STORAGE_KEY = 'jci_deleted_user_ids';
 export const DEMO_USER_IDS = new Set(
@@ -112,8 +113,36 @@ export function getAllMembersRaw() {
   return Array.from(mergedMap.values());
 }
 
+export async function fetchMembersFromServer() {
+  const res = await apiGet('/api/members');
+  if (!res.ok || !res.data) return null;
+
+  if (Array.isArray(res.data.deletedUserKeys)) {
+    saveStoredData(DELETED_USERS_STORAGE_KEY, res.data.deletedUserKeys);
+  }
+  if (Array.isArray(res.data.users)) {
+    saveStoredData('jci_users', res.data.users);
+    saveStoredData('jci_db_users', res.data.users);
+    return getAllMembersRaw();
+  }
+  return null;
+}
+
+export function syncMemberUpsertToServer(memberRecord) {
+  if (!memberRecord) return Promise.resolve({ ok: false });
+  return apiPost('/api/members', { action: 'upsert', member: memberRecord });
+}
+
+export function syncMembersReplaceToServer(usersList, deletedKeys = getDeletedUserKeys()) {
+  return apiPost('/api/members', {
+    action: 'replace',
+    users: usersList,
+    deletedUserKeys: deletedKeys
+  });
+}
+
 /**
- * Upserts a member into localStorage 'jci_users' and returns the updated array.
+ * Upserts a member into localStorage 'jci_users' and syncs to VPS API.
  */
 export function upsertStoredMember(memberRecord) {
   clearDeletedUserMark(memberRecord?.id);
@@ -131,6 +160,7 @@ export function upsertStoredMember(memberRecord) {
     nextList = [memberRecord, ...all];
   }
   saveStoredData('jci_users', nextList);
+  syncMemberUpsertToServer(memberRecord);
   return nextList;
 }
 

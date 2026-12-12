@@ -13,6 +13,7 @@ import {
   BUSINESSES
 } from '../data/mockData';
 import { loadStoredData, saveStoredData } from '../utils/storage';
+import { apiGet, apiPost } from './vpsApi';
 
 const DB_SYNC_KEY = 'jci_last_sync_timestamp';
 
@@ -38,6 +39,19 @@ export const DatabaseService = {
 
   // USERS
   getUsers: async () => {
+    const serverRes = await apiGet('/api/members');
+    if (serverRes.ok && serverRes.data) {
+      if (Array.isArray(serverRes.data.deletedUserKeys)) {
+        saveStoredData('jci_deleted_user_ids', serverRes.data.deletedUserKeys);
+      }
+      if (Array.isArray(serverRes.data.users)) {
+        saveStoredData('jci_users', serverRes.data.users);
+        saveStoredData('jci_db_users', serverRes.data.users);
+        saveStoredData(DB_SYNC_KEY, new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }));
+        return serverRes.data.users;
+      }
+    }
+
     const storedUsers = loadStoredData('jci_users', null);
     const dbCached = loadStoredData('jci_db_users', null);
     const deletedKeys = loadStoredData('jci_deleted_user_ids', []);
@@ -64,18 +78,22 @@ export const DatabaseService = {
     const updated = [user, ...currentList.filter(u => u.id !== user.id)];
     saveStoredData('jci_db_users', updated);
     saveStoredData('jci_users', updated);
+    apiPost('/api/members', { action: 'upsert', member: user });
     return updated;
   },
   updateUser: async (updatedUser, currentList) => {
     const updated = currentList.map(u => u.id === updatedUser.id ? { ...u, ...updatedUser } : u);
     saveStoredData('jci_db_users', updated);
     saveStoredData('jci_users', updated);
+    apiPost('/api/members', { action: 'upsert', member: updatedUser });
     return updated;
   },
   deleteUser: async (userId, currentList) => {
     const updated = currentList.filter(u => u.id !== userId);
+    const deletedKeys = loadStoredData('jci_deleted_user_ids', []);
     saveStoredData('jci_db_users', updated);
     saveStoredData('jci_users', updated);
+    apiPost('/api/members', { action: 'delete', userId, deletedKeys });
     return updated;
   },
 
