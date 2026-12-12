@@ -47,7 +47,8 @@ import {
   FileSpreadsheet,
   ChevronDown,
   Upload,
-  Eye
+  Eye,
+  UserCheck
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import JciLogo from './JciLogo';
@@ -61,6 +62,7 @@ import {
   getDeletedUserKeys,
   fetchMembersFromServer,
   syncMembersReplaceToServer,
+  syncMemberUpsertToServer,
   DEMO_USER_IDS
 } from '../utils/memberData';
 import {
@@ -90,6 +92,7 @@ import {
   INITIAL_LEADS_PIPELINE, 
   CHAPTER_CALENDAR_ITEMS,
   BUSINESSES,
+  BUSINESS_CATEGORIES,
   SHOWCASE_SCHEDULE
 } from '../data/mockData';
 
@@ -533,6 +536,161 @@ export default function JayceeDashboard({
   const showToast = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(''), 3500);
+  };
+
+  const buildProfileDraft = (u = {}) => ({
+    fullName: u.fullName || '',
+    phone: u.phone || '',
+    whatsapp: u.whatsapp || u.phone || '',
+    bloodGroup: u.bloodGroup || 'O+ve',
+    birthday: u.birthday || '',
+    maritalStatus: u.maritalStatus === 'MARRIED' ? 'MARRIED' : 'UNMARRIED',
+    anniversary: u.anniversary || '',
+    spouseName: u.spouseName || '',
+    spouseAvatar: u.spouseAvatar || '',
+    avatar: u.avatar || '',
+    bio: u.jciJourney?.bio || '',
+    awardsText: Array.isArray(u.jciJourney?.awards) ? u.jciJourney.awards.join(', ') : '',
+    aadhaarImage: u.aadhaarProof?.image || '',
+    aadhaarFileName: u.aadhaarProof?.fileName || '',
+    aadhaarNumber: u.aadhaarProof?.aadhaarNumber || '',
+    businessName: u.businessName || '',
+    businessCategory: u.businessCategory || 'Technology & Software',
+    businessTagline: u.businessTagline || '',
+    businessAddress: u.businessAddress || '',
+    website: u.website || '',
+    memberDiscount: u.memberDiscount || '',
+    documents: Array.isArray(u.documents) ? u.documents : []
+  });
+
+  const [profileForm, setProfileForm] = useState(() => buildProfileDraft(currentUser));
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [newResourceDoc, setNewResourceDoc] = useState({ title: '', category: 'Business Brochure / Profile' });
+
+  useEffect(() => {
+    setProfileForm(buildProfileDraft(currentUser));
+  }, [currentUser?.id, currentUser?.email]);
+
+  const handleProfileImageUpload = async (e, targetField, maxDim = 600) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await readAndCompressImageFile(file, maxDim);
+      setProfileForm((prev) => ({
+        ...prev,
+        [targetField]: dataUrl,
+        ...(targetField === 'aadhaarImage' ? { aadhaarFileName: file.name } : {})
+      }));
+      showToast('✓ Image attached — click "Save Profile & Business Details" to publish.');
+    } catch (err) {
+      showToast(err.message || 'Could not process image file.');
+    }
+  };
+
+  const handleUploadProfileResourceDoc = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await readAndCompressImageFile(file, 1000);
+      const docTitle = newResourceDoc.title.trim() || file.name.replace(/\.[^/.]+$/, '');
+      const docItem = {
+        id: `doc-${Date.now()}`,
+        title: docTitle,
+        category: newResourceDoc.category || 'Business Resource',
+        image: dataUrl,
+        fileName: file.name,
+        uploadedAt: new Date().toISOString()
+      };
+      setProfileForm((prev) => ({
+        ...prev,
+        documents: [...(prev.documents || []), docItem]
+      }));
+      setNewResourceDoc({ title: '', category: 'Business Brochure / Profile' });
+      showToast('✓ Resource added — click "Save Profile & Business Details" to sync.');
+    } catch (err) {
+      showToast(err.message || 'Unable to process document image.');
+    }
+  };
+
+  const handleSaveMyProfileAndBusiness = async (e) => {
+    e.preventDefault();
+    if (!profileForm.fullName.trim()) {
+      showToast('Please enter your Full Name.');
+      return;
+    }
+    setIsSavingProfile(true);
+    try {
+      const awardsList = (profileForm.awardsText || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const updatedUser = {
+        ...currentUser,
+        fullName: profileForm.fullName.trim(),
+        phone: profileForm.phone.trim(),
+        whatsapp: (profileForm.whatsapp || profileForm.phone || '').replace(/[^0-9]/g, ''),
+        bloodGroup: profileForm.bloodGroup || 'O+ve',
+        birthday: profileForm.birthday.trim(),
+        maritalStatus: profileForm.maritalStatus,
+        anniversary: profileForm.maritalStatus === 'MARRIED' ? profileForm.anniversary.trim() : '',
+        spouseName: profileForm.maritalStatus === 'MARRIED' ? profileForm.spouseName.trim() : '',
+        spouseAvatar: profileForm.maritalStatus === 'MARRIED' ? profileForm.spouseAvatar : '',
+        avatar: profileForm.avatar || currentUser.avatar,
+        businessName: profileForm.businessName.trim(),
+        businessCategory: profileForm.businessCategory,
+        businessTagline: profileForm.businessTagline.trim(),
+        businessAddress: profileForm.businessAddress.trim(),
+        website: profileForm.website.trim(),
+        memberDiscount: profileForm.memberDiscount.trim(),
+        documents: Array.isArray(profileForm.documents) ? profileForm.documents : [],
+        aadhaarProof: profileForm.aadhaarImage
+          ? {
+              ...(currentUser.aadhaarProof || {}),
+              image: profileForm.aadhaarImage,
+              fileName: profileForm.aadhaarFileName || currentUser.aadhaarProof?.fileName || 'aadhaar.jpg',
+              aadhaarNumber: profileForm.aadhaarNumber.trim(),
+              uploadedAt: currentUser.aadhaarProof?.uploadedAt || new Date().toISOString()
+            }
+          : currentUser.aadhaarProof,
+        jciJourney: {
+          ...(currentUser.jciJourney || {}),
+          memberSince: currentUser.jciJourney?.memberSince || '2026',
+          bio: profileForm.bio.trim(),
+          awards: awardsList.length > 0 ? awardsList : (currentUser.jciJourney?.awards || ['JCI Tirupati Innovations Member']),
+          milestones: currentUser.jciJourney?.milestones || []
+        }
+      };
+
+      setCurrentUser(updatedUser);
+      setFlyerMemberName(updatedUser.fullName);
+      saveStoredData('jci_auth_user', updatedUser);
+
+      setUsersList((prev) => {
+        const emailLower = updatedUser.email?.toLowerCase();
+        const exists = prev.some(
+          (u) => u.id === updatedUser.id || (emailLower && u.email?.toLowerCase() === emailLower)
+        );
+        const nextList = exists
+          ? prev.map((u) =>
+              u.id === updatedUser.id || (emailLower && u.email?.toLowerCase() === emailLower)
+                ? { ...u, ...updatedUser }
+                : u
+            )
+          : [updatedUser, ...prev];
+        saveStoredData('jci_users', nextList);
+        return nextList;
+      });
+
+      const res = await syncMemberUpsertToServer(updatedUser);
+      showToast(
+        res?.ok
+          ? '✓ Personal & Business profile updated and synced to server!'
+          : '✓ Saved locally (server will sync once reachable).'
+      );
+    } finally {
+      setIsSavingProfile(false);
+    }
   };
 
   const handleTogglePublicB2BMode = async (nextMode) => {
@@ -1527,6 +1685,7 @@ END:VCARD`;
 
           {[
             { id: 'leads', label: 'Leads & Referrals CRM', icon: TrendingUp, badge: visibleLeads.length },
+            { id: 'profile', label: 'My Profile & Business', icon: UserCheck },
             { id: 'catalog', label: 'Products & Services', icon: Package, badge: userProducts.length },
             { id: 'vcard', label: 'Digital Card & QR Hub', icon: QrCode },
             { id: 'flyers', label: 'Flyer Studio', icon: Cake },
@@ -1867,6 +2026,7 @@ END:VCARD`;
             <div>
               <h1 style={{ fontSize: '1.14rem', fontWeight: '800', color: '#0b1f44', margin: 0, letterSpacing: '-0.01em' }}>
                 {activeTab === 'leads' && 'Leads & Business Referrals CRM'}
+                {activeTab === 'profile' && 'My Personal & Business Profile'}
                 {activeTab === 'catalog' && 'My Business & Products Catalog'}
                 {activeTab === 'vcard' && 'Digital Visiting Card & Dynamic QR'}
                 {activeTab === 'flyers' && 'Automated Celebration Flyer Studio'}
@@ -2175,6 +2335,30 @@ END:VCARD`;
 
                   {/* Quick Profile Nav Items */}
                   <div style={{ padding: '8px' }}>
+                    <button
+                      onClick={() => { setActiveTab('profile'); setShowProfileMenu(false); }}
+                      style={{
+                        width: '100%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '10px',
+                        padding: '9px 12px',
+                        background: 'transparent',
+                        border: 'none',
+                        borderRadius: '8px',
+                        fontSize: '0.8rem',
+                        fontWeight: '600',
+                        color: '#334155',
+                        cursor: 'pointer',
+                        textAlign: 'left'
+                      }}
+                      onMouseEnter={(e) => e.currentTarget.style.background = '#f1f5f9'}
+                      onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+                    >
+                      <UserCheck size={16} color="#0284c7" />
+                      <span>Edit My Profile &amp; Business</span>
+                    </button>
+
                     <button
                       onClick={() => { setActiveTab('vcard'); setShowProfileMenu(false); }}
                       style={{
@@ -2687,6 +2871,463 @@ END:VCARD`;
               </div>
               )}
             </div>
+          )}
+
+          {/* ===================================================================
+              VIEW 1B: MY PROFILE & BUSINESS EDITOR
+             =================================================================== */}
+          {activeTab === 'profile' && (
+            <form onSubmit={handleSaveMyProfileAndBusiness} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              {/* Top Profile Overview Banner */}
+              <div style={{
+                background: '#ffffff',
+                borderRadius: '16px',
+                border: '1px solid #e2e8f0',
+                padding: '22px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '16px',
+                boxShadow: '0 1px 3px rgba(0,0,0,0.03)'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                  <div style={{ position: 'relative' }}>
+                    <img
+                      src={profileForm.avatar || currentUser.avatar}
+                      alt={profileForm.fullName}
+                      style={{ width: '74px', height: '74px', borderRadius: '18px', objectFit: 'cover', border: '2px solid #005696' }}
+                    />
+                    <label
+                      style={{
+                        position: 'absolute',
+                        bottom: '-6px',
+                        right: '-6px',
+                        background: '#005696',
+                        color: '#ffffff',
+                        borderRadius: '999px',
+                        padding: '5px 8px',
+                        fontSize: '0.68rem',
+                        fontWeight: '700',
+                        cursor: 'pointer',
+                        border: '2px solid #ffffff'
+                      }}
+                      title="Change Profile Photo"
+                    >
+                      Photo
+                      <input type="file" accept="image/*" onChange={(e) => handleProfileImageUpload(e, 'avatar', 480)} style={{ display: 'none' }} />
+                    </label>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.72rem', fontWeight: '800', color: '#0284c7', textTransform: 'uppercase' }}>
+                      {currentUser.membershipId || 'Member ID'} • {currentUser.designation}
+                    </div>
+                    <h2 style={{ fontSize: '1.28rem', fontWeight: '800', color: '#0b1f44', margin: '3px 0' }}>
+                      {profileForm.fullName || currentUser.fullName}
+                    </h2>
+                    <div style={{ fontSize: '0.8rem', color: '#64748b' }}>
+                      {currentUser.email} • {profileForm.businessName || 'Add your business name below'}
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      window.location.hash = `#profile/${encodeURIComponent(currentUser.id)}`;
+                      if (onExitToWebsite) onExitToWebsite();
+                    }}
+                    style={{
+                      background: '#f1f5f9',
+                      color: '#005696',
+                      border: '1px solid #cbd5e1',
+                      padding: '10px 15px',
+                      borderRadius: '10px',
+                      fontSize: '0.82rem',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px'
+                    }}
+                  >
+                    <ExternalLink size={15} />
+                    <span>Preview My Live Page</span>
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingProfile}
+                    style={{
+                      background: '#005696',
+                      color: '#ffffff',
+                      border: 'none',
+                      padding: '10px 18px',
+                      borderRadius: '10px',
+                      fontSize: '0.82rem',
+                      fontWeight: '700',
+                      cursor: isSavingProfile ? 'not-allowed' : 'pointer',
+                      opacity: isSavingProfile ? 0.7 : 1,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px'
+                    }}
+                  >
+                    <Check size={15} />
+                    <span>{isSavingProfile ? 'Saving & Syncing...' : 'Save Profile & Business Details'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Section 1: Personal, Family & JCI KYC Details */}
+              <div style={{
+                background: '#ffffff',
+                borderRadius: '16px',
+                border: '1px solid #e2e8f0',
+                padding: '22px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '14px'
+              }}>
+                <div style={{ fontSize: '0.78rem', fontWeight: '800', color: '#005696', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                  1. Personal, Family &amp; JCI Membership Details
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>Full Name (with Jc. Prefix) *</label>
+                    <input
+                      type="text"
+                      required
+                      value={profileForm.fullName}
+                      onChange={(e) => setProfileForm({ ...profileForm, fullName: e.target.value })}
+                      style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>Registered Login Email</label>
+                    <input
+                      type="email"
+                      value={currentUser.email || ''}
+                      readOnly
+                      style={{ width: '100%', padding: '9px 12px', border: '1px solid #e2e8f0', borderRadius: '8px', fontSize: '0.84rem', background: '#f8fafc', color: '#64748b' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>Mobile / Call Number</label>
+                    <input
+                      type="text"
+                      value={profileForm.phone}
+                      onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
+                      placeholder="+91 98490 12345"
+                      style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>Blood Group</label>
+                    <select
+                      value={profileForm.bloodGroup}
+                      onChange={(e) => setProfileForm({ ...profileForm, bloodGroup: e.target.value })}
+                      style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
+                    >
+                      {['O+ve', 'O-ve', 'A+ve', 'A-ve', 'B+ve', 'B-ve', 'AB+ve', 'AB-ve'].map(bg => (
+                        <option key={bg} value={bg}>{bg}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>Date of Birth (Birthday)</label>
+                    <input
+                      type="date"
+                      value={profileForm.birthday}
+                      onChange={(e) => setProfileForm({ ...profileForm, birthday: e.target.value })}
+                      style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>Marital Status</label>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <button
+                        type="button"
+                        onClick={() => setProfileForm({ ...profileForm, maritalStatus: 'UNMARRIED', anniversary: '', spouseName: '', spouseAvatar: '' })}
+                        style={{
+                          flex: 1,
+                          padding: '9px',
+                          borderRadius: '8px',
+                          fontSize: '0.8rem',
+                          fontWeight: '700',
+                          cursor: 'pointer',
+                          border: profileForm.maritalStatus === 'UNMARRIED' ? '1.5px solid #005696' : '1px solid #cbd5e1',
+                          background: profileForm.maritalStatus === 'UNMARRIED' ? '#e0f2fe' : '#f8fafc',
+                          color: profileForm.maritalStatus === 'UNMARRIED' ? '#005696' : '#475569'
+                        }}
+                      >
+                        Unmarried
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setProfileForm({ ...profileForm, maritalStatus: 'MARRIED' })}
+                        style={{
+                          flex: 1,
+                          padding: '9px',
+                          borderRadius: '8px',
+                          fontSize: '0.8rem',
+                          fontWeight: '700',
+                          cursor: 'pointer',
+                          border: profileForm.maritalStatus === 'MARRIED' ? '1.5px solid #e11d48' : '1px solid #cbd5e1',
+                          background: profileForm.maritalStatus === 'MARRIED' ? '#fff1f2' : '#f8fafc',
+                          color: profileForm.maritalStatus === 'MARRIED' ? '#be123c' : '#475569'
+                        }}
+                      >
+                        Married
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {profileForm.maritalStatus === 'MARRIED' && (
+                  <div style={{ background: '#fff1f2', border: '1px solid #fecdd3', borderRadius: '12px', padding: '14px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px', alignItems: 'center' }}>
+                    <div>
+                      <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#9f1239', display: 'block', marginBottom: '4px' }}>Wedding Anniversary Date</label>
+                      <input
+                        type="date"
+                        value={profileForm.anniversary}
+                        onChange={(e) => setProfileForm({ ...profileForm, anniversary: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', border: '1px solid #fda4af', borderRadius: '8px', fontSize: '0.84rem', background: '#ffffff' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#9f1239', display: 'block', marginBottom: '4px' }}>Spouse Name</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Smt. K. Lakshmi"
+                        value={profileForm.spouseName}
+                        onChange={(e) => setProfileForm({ ...profileForm, spouseName: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', border: '1px solid #fda4af', borderRadius: '8px', fontSize: '0.84rem', background: '#ffffff' }}
+                      />
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      {profileForm.spouseAvatar && (
+                        <img src={profileForm.spouseAvatar} alt="Spouse" style={{ width: '48px', height: '48px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #e11d48' }} />
+                      )}
+                      <label style={{ background: '#ffffff', border: '1px dashed #fb7185', color: '#be123c', padding: '8px 12px', borderRadius: '8px', fontSize: '0.76rem', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                        <Upload size={14} />
+                        <span>{profileForm.spouseAvatar ? 'Change Spouse Photo' : 'Upload Spouse Photo'}</span>
+                        <input type="file" accept="image/*" onChange={(e) => handleProfileImageUpload(e, 'spouseAvatar', 520)} style={{ display: 'none' }} />
+                      </label>
+                    </div>
+                  </div>
+                )}
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '12px' }}>
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>JCI Bio / Introduction (Shown on Your Public Page)</label>
+                    <textarea
+                      rows={3}
+                      value={profileForm.bio}
+                      onChange={(e) => setProfileForm({ ...profileForm, bio: e.target.value })}
+                      placeholder="Brief story about your entrepreneurial journey & JCI role..."
+                      style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem', fontFamily: 'inherit' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>JCI Awards &amp; Recognitions (Comma Separated)</label>
+                    <input
+                      type="text"
+                      value={profileForm.awardsText}
+                      onChange={(e) => setProfileForm({ ...profileForm, awardsText: e.target.value })}
+                      placeholder="e.g. Best Entrepreneur Award, Outstanding Jaycee 2026"
+                      style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem', marginBottom: '8px' }}
+                    />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: '10px', padding: '8px 12px' }}>
+                      <ShieldCheck size={16} color="#0369a1" />
+                      <span style={{ fontSize: '0.74rem', fontWeight: '700', color: '#0369a1', flex: 1 }}>
+                        Aadhaar KYC: {profileForm.aadhaarImage ? 'Uploaded ✓' : 'Not uploaded'}
+                      </span>
+                      <label style={{ background: '#ffffff', border: '1px solid #38bdf8', color: '#0369a1', padding: '5px 10px', borderRadius: '6px', fontSize: '0.72rem', fontWeight: '700', cursor: 'pointer' }}>
+                        {profileForm.aadhaarImage ? 'Update Aadhaar' : 'Upload Aadhaar'}
+                        <input type="file" accept="image/*" onChange={(e) => handleProfileImageUpload(e, 'aadhaarImage', 960)} style={{ display: 'none' }} />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 2: Business Profile Details */}
+              <div style={{
+                background: '#ffffff',
+                borderRadius: '16px',
+                border: '1px solid #e2e8f0',
+                padding: '22px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '14px'
+              }}>
+                <div style={{ fontSize: '0.78rem', fontWeight: '800', color: '#005696', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                  2. Business Profile &amp; Public Digital Card Info
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>Business / Enterprise Name</label>
+                    <input
+                      type="text"
+                      value={profileForm.businessName}
+                      onChange={(e) => setProfileForm({ ...profileForm, businessName: e.target.value })}
+                      placeholder="e.g. Rajugari Ventures"
+                      style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>Industry Category</label>
+                    <select
+                      value={profileForm.businessCategory}
+                      onChange={(e) => setProfileForm({ ...profileForm, businessCategory: e.target.value })}
+                      style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
+                    >
+                      {BUSINESS_CATEGORIES.filter(c => c !== 'All Categories').map(cat => (
+                        <option key={cat} value={cat}>{cat}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>Business WhatsApp Number (Digits with 91)</label>
+                    <input
+                      type="text"
+                      value={profileForm.whatsapp}
+                      onChange={(e) => setProfileForm({ ...profileForm, whatsapp: e.target.value })}
+                      placeholder="919849012345"
+                      style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>Website / Portfolio Link</label>
+                    <input
+                      type="text"
+                      value={profileForm.website}
+                      onChange={(e) => setProfileForm({ ...profileForm, website: e.target.value })}
+                      placeholder="https://yourbusiness.com"
+                      style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>Business Tagline / Headline</label>
+                  <input
+                    type="text"
+                    value={profileForm.businessTagline}
+                    onChange={(e) => setProfileForm({ ...profileForm, businessTagline: e.target.value })}
+                    placeholder="e.g. Transforming Enterprises in Tirupati with Digital Platforms"
+                    style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
+                  />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '12px' }}>
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>Business / Office Address</label>
+                    <input
+                      type="text"
+                      value={profileForm.businessAddress}
+                      onChange={(e) => setProfileForm({ ...profileForm, businessAddress: e.target.value })}
+                      placeholder="Tirupati, Andhra Pradesh"
+                      style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>Jaycee Member Offer / Privilege</label>
+                    <input
+                      type="text"
+                      value={profileForm.memberDiscount}
+                      onChange={(e) => setProfileForm({ ...profileForm, memberDiscount: e.target.value })}
+                      placeholder="e.g. 15% Priority Consultation Discount for JCI Members"
+                      style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 3: Business Documents & Extra Resources */}
+              <div style={{
+                background: '#ffffff',
+                borderRadius: '16px',
+                border: '1px solid #e2e8f0',
+                padding: '22px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '12px'
+              }}>
+                <div style={{ fontSize: '0.78rem', fontWeight: '800', color: '#005696', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                  3. Additional Resources &amp; Business Documents ({(profileForm.documents || []).length})
+                </div>
+
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <input
+                    type="text"
+                    placeholder="Document Title (e.g. GST Certificate / Brochure)"
+                    value={newResourceDoc.title}
+                    onChange={(e) => setNewResourceDoc({ ...newResourceDoc, title: e.target.value })}
+                    style={{ flex: '1 1 220px', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.82rem' }}
+                  />
+                  <select
+                    value={newResourceDoc.category}
+                    onChange={(e) => setNewResourceDoc({ ...newResourceDoc, category: e.target.value })}
+                    style={{ padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.82rem' }}
+                  >
+                    <option value="Business Brochure / Profile">Business Brochure / Profile</option>
+                    <option value="Registration / GST / Trade License">Registration / GST / Trade License</option>
+                    <option value="Award / Certificate">Award / Certificate</option>
+                    <option value="Other Resource">Other Resource</option>
+                  </select>
+                  <label style={{ background: '#eff6ff', color: '#0369a1', border: '1px dashed #38bdf8', padding: '8px 14px', borderRadius: '8px', fontSize: '0.8rem', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <Upload size={14} />
+                    <span>Upload Image / Doc</span>
+                    <input type="file" accept="image/*" onChange={handleUploadProfileResourceDoc} style={{ display: 'none' }} />
+                  </label>
+                </div>
+
+                {(profileForm.documents || []).length > 0 && (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: '12px', marginTop: '6px' }}>
+                    {(profileForm.documents || []).map((doc) => (
+                      <div key={doc.id} style={{ border: '1px solid #e2e8f0', borderRadius: '10px', padding: '10px', background: '#f8fafc' }}>
+                        {doc.image && (
+                          <img src={doc.image} alt={doc.title} style={{ width: '100%', height: '110px', objectFit: 'cover', borderRadius: '8px', marginBottom: '8px' }} />
+                        )}
+                        <div style={{ fontWeight: '700', fontSize: '0.8rem', color: '#0f172a' }}>{doc.title}</div>
+                        <div style={{ fontSize: '0.7rem', color: '#64748b', marginBottom: '6px' }}>{doc.category}</div>
+                        <button
+                          type="button"
+                          onClick={() => setProfileForm((prev) => ({ ...prev, documents: prev.documents.filter((d) => d.id !== doc.id) }))}
+                          style={{ background: '#fee2e2', color: '#dc2626', border: 'none', padding: '4px 10px', borderRadius: '6px', fontSize: '0.72rem', fontWeight: '700', cursor: 'pointer' }}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <button
+                  type="submit"
+                  disabled={isSavingProfile}
+                  style={{
+                    background: '#005696',
+                    color: '#ffffff',
+                    border: 'none',
+                    padding: '12px 24px',
+                    borderRadius: '12px',
+                    fontSize: '0.88rem',
+                    fontWeight: '800',
+                    cursor: isSavingProfile ? 'not-allowed' : 'pointer',
+                    opacity: isSavingProfile ? 0.7 : 1
+                  }}
+                >
+                  {isSavingProfile ? 'Saving & Syncing...' : 'Save All Profile & Business Changes'}
+                </button>
+              </div>
+            </form>
           )}
 
           {/* ===================================================================
