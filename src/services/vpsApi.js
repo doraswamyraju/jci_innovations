@@ -11,7 +11,7 @@ async function requestJson(path, options = {}) {
   }
 
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timeout = controller ? setTimeout(() => controller.abort(), 5000) : null;
+  const timeout = controller ? setTimeout(() => controller.abort(), 20000) : null;
 
   try {
     const response = await fetch(`${API_BASE}${path}`, {

@@ -68,6 +68,7 @@ import {
   saveSiteSettings,
   fetchSiteSettingsFromCloud,
   syncSiteSettingsToCloud,
+  seedSiteSettingsToVpsIfMissing,
   computeActualChapterMetrics,
   readAndCompressImageFile
 } from '../utils/siteSettings';
@@ -286,12 +287,17 @@ export default function JayceeDashboard({
 
   // Sync latest Payment QR, site settings, member types, and roster from VPS cloud on dashboard open
   useEffect(() => {
-    fetchSiteSettingsFromCloud().then((cloud) => {
+    const initSiteSettings = async () => {
+      if (['super_admin', 'admin', 'officer'].includes(currentUser?.role)) {
+        await seedSiteSettingsToVpsIfMissing(getSiteSettings());
+      }
+      const cloud = await fetchSiteSettingsFromCloud();
       if (cloud) {
         setLocalSiteSettings(cloud);
         setPaymentQrForm(cloud.membershipPaymentQR || {});
       }
-    });
+    };
+    initSiteSettings();
     fetchMemberTypesFromServer().then((types) => {
       if (Array.isArray(types)) setMemberTypes(types);
     });
@@ -528,8 +534,8 @@ export default function JayceeDashboard({
       const cloudRes = await syncSiteSettingsToCloud(updated);
       showToast(
         cloudRes.ok
-          ? '✓ Membership Payment QR uploaded & synced to Firebase Cloud!'
-          : `✓ QR saved locally (Cloud note: ${cloudRes.error})`
+          ? '✓ Membership Payment QR uploaded & synced to VPS Server!'
+          : `✓ QR saved locally (Server note: ${cloudRes.error})`
       );
     } catch (err) {
       showToast(err.message || 'Unable to process Payment QR image.');
@@ -545,8 +551,8 @@ export default function JayceeDashboard({
     const cloudRes = await syncSiteSettingsToCloud(updated);
     showToast(
       cloudRes.ok
-        ? '✓ Payment QR, Fee & UPI settings saved & synced to cloud!'
-        : `✓ Saved locally (Cloud note: ${cloudRes.error})`
+        ? '✓ Payment QR, Fee & UPI settings saved & synced to VPS Server!'
+        : `✓ Saved locally (Server note: ${cloudRes.error})`
     );
   };
 

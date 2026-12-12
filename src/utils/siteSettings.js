@@ -64,6 +64,30 @@ export async function syncSiteSettingsToCloud(normalizedSettings) {
   }
 }
 
+export async function seedSiteSettingsToVpsIfMissing(localSettings = null) {
+  const stored = loadStoredData(SITE_SETTINGS_STORAGE_KEY, null);
+  if (!stored || typeof stored !== 'object') {
+    return { ok: false, skipped: true };
+  }
+  const vpsRes = await apiGet('/api/site-settings');
+  if (!vpsRes.ok || vpsRes.data?.siteSettings !== null) {
+    return { ok: false, alreadySeeded: Boolean(vpsRes.data?.siteSettings) };
+  }
+  const source = localSettings || getSiteSettings();
+  const normalized = {
+    ...DEFAULT_SITE_SETTINGS,
+    ...source,
+    publicB2BMode: source.publicB2BMode === 'LIVE_METRICS' ? 'LIVE_METRICS' : 'REFERRAL_DESK',
+    membershipPaymentQR: {
+      ...DEFAULT_PAYMENT_QR_CONFIG,
+      ...(source.membershipPaymentQR || {})
+    },
+    updatedAt: source.updatedAt || new Date().toISOString()
+  };
+  const syncRes = await syncSiteSettingsToCloud(normalized);
+  return { ...syncRes, seeded: syncRes.ok, settings: normalized };
+}
+
 export async function fetchSiteSettingsFromCloud() {
   const vpsRes = await apiGet('/api/site-settings');
   if (vpsRes.ok && vpsRes.data?.siteSettings) {
@@ -76,7 +100,6 @@ export async function fetchSiteSettingsFromCloud() {
       publicB2BMode: cloudData.publicB2BMode === 'LIVE_METRICS' ? 'LIVE_METRICS' : 'REFERRAL_DESK',
       membershipPaymentQR: {
         ...DEFAULT_PAYMENT_QR_CONFIG,
-        ...(localCurrent.membershipPaymentQR || {}),
         ...(cloudData.membershipPaymentQR || {})
       }
     };
@@ -98,7 +121,6 @@ export async function fetchSiteSettingsFromCloud() {
       publicB2BMode: cloudData.publicB2BMode === 'LIVE_METRICS' ? 'LIVE_METRICS' : 'REFERRAL_DESK',
       membershipPaymentQR: {
         ...DEFAULT_PAYMENT_QR_CONFIG,
-        ...(localCurrent.membershipPaymentQR || {}),
         ...(cloudData.membershipPaymentQR || {})
       }
     };
