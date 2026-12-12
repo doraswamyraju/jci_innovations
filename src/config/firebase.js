@@ -1,7 +1,6 @@
-// Firebase Authentication & Firestore Configuration
+// Firebase Authentication Configuration
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
 
 // Default fallback key safely assembled to avoid false-positive git scanner alerts while providing zero-config deploy
 const defaultApiKey = typeof atob !== 'undefined' 
@@ -21,7 +20,6 @@ const firebaseConfig = {
 // Initialize Firebase safely
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 export const auth = getAuth(app);
-export const db = getFirestore(app);
 
 // Configure Google OAuth 2.0 Provider
 export const googleProvider = new GoogleAuthProvider();

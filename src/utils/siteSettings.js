@@ -1,5 +1,3 @@
-import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { db } from '../config/firebase';
 import { apiGet, apiPost } from '../services/vpsApi';
 import { loadStoredData, saveStoredData } from './storage';
 import { getPublicChapterMembers, resolveMemberProducts } from './memberData';
@@ -47,26 +45,25 @@ export function getSiteSettings() {
 export async function syncSiteSettingsToCloud(normalizedSettings) {
   const vpsRes = await apiPost('/api/site-settings', normalizedSettings);
   if (vpsRes.ok) {
-    // Also mirror silently to Firestore when available
-    try {
-      await setDoc(doc(db, 'site_config', 'main'), normalizedSettings, { merge: true });
-    } catch {
-      // VPS sync already succeeded
-    }
     return { ok: true, channel: 'vps' };
   }
+  return { ok: false, error: vpsRes.error || 'Server sync unavailable' };
+}
 
-  try {
-    await setDoc(doc(db, 'site_config', 'main'), normalizedSettings, { merge: true });
-    return { ok: true, channel: 'firestore' };
-  } catch (err) {
-    return { ok: false, error: vpsRes.error || err?.message || 'Server sync unavailable' };
-  }
+function hasCustomLocalSiteSettings(stored) {
+  if (!stored || typeof stored !== 'object') return false;
+  const qr = stored.membershipPaymentQR || {};
+  return Boolean(
+    qr.qrImageDataUrl ||
+    (qr.upiId && qr.upiId !== DEFAULT_PAYMENT_QR_CONFIG.upiId) ||
+    (qr.feeAmountINR && qr.feeAmountINR !== DEFAULT_PAYMENT_QR_CONFIG.feeAmountINR) ||
+    (stored.publicB2BMode && stored.publicB2BMode !== 'REFERRAL_DESK')
+  );
 }
 
 export async function seedSiteSettingsToVpsIfMissing(localSettings = null) {
   const stored = loadStoredData(SITE_SETTINGS_STORAGE_KEY, null);
-  if (!stored || typeof stored !== 'object') {
+  if (!hasCustomLocalSiteSettings(stored)) {
     return { ok: false, skipped: true };
   }
   const vpsRes = await apiGet('/api/site-settings');
@@ -107,28 +104,17 @@ export async function fetchSiteSettingsFromCloud() {
     return merged;
   }
 
-  try {
-    const snap = await getDoc(doc(db, 'site_config', 'main'));
-    if (!snap.exists()) {
-      return getSiteSettings();
+  // If VPS does not yet have siteSettings stored, auto-seed existing custom Admin settings from this browser
+  if (vpsRes.ok && vpsRes.data?.siteSettings === null) {
+    const stored = loadStoredData(SITE_SETTINGS_STORAGE_KEY, null);
+    if (hasCustomLocalSiteSettings(stored)) {
+      const normalized = getSiteSettings();
+      await syncSiteSettingsToCloud(normalized);
+      return normalized;
     }
-    const cloudData = snap.data() || {};
-    const localCurrent = getSiteSettings();
-    const merged = {
-      ...DEFAULT_SITE_SETTINGS,
-      ...localCurrent,
-      ...cloudData,
-      publicB2BMode: cloudData.publicB2BMode === 'LIVE_METRICS' ? 'LIVE_METRICS' : 'REFERRAL_DESK',
-      membershipPaymentQR: {
-        ...DEFAULT_PAYMENT_QR_CONFIG,
-        ...(cloudData.membershipPaymentQR || {})
-      }
-    };
-    saveStoredData(SITE_SETTINGS_STORAGE_KEY, merged);
-    return merged;
-  } catch {
-    return getSiteSettings();
   }
+
+  return getSiteSettings();
 }
 
 export function saveSiteSettings(nextSettings) {
