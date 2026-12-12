@@ -16,7 +16,7 @@ import {
   Award,
   MapPin
 } from 'lucide-react';
-import { LIVE_CONNECT_STATS } from '../data/mockData';
+import { computeActualChapterMetrics } from '../utils/siteSettings';
 
 const HERO_FOCUS_PILLARS = [
   {
@@ -42,7 +42,7 @@ const HERO_FOCUS_PILLARS = [
     title: 'Business Networking',
     icon: Handshake,
     accent: '#fbbf24',
-    summary: 'High-trust B2B referrals across 4 Tirupati chapters generating ₹1.18+ Crore in verified trade.',
+    summary: 'High-trust B2B referrals and direct member storefronts across Tirupati’s Zone XXVI (26) ecosystem.',
     targetHref: '#connect-tracker',
     cta: 'View B2B Tracker'
   },
@@ -80,10 +80,15 @@ export default function Hero({
   onOpenLogConnect,
   onSelectBusiness,
   onNavigateMembers,
-  businessOfTheDay
+  businessOfTheDay,
+  connectFeed = [],
+  siteSettings
 }) {
   const [activeWidgetTab, setActiveWidgetTab] = useState('impact'); // 'impact' | 'spotlight' | 'chapter'
   const [activeFocusId, setActiveFocusId] = useState('networking');
+
+  const isLiveMetrics = siteSettings?.publicB2BMode === 'LIVE_METRICS';
+  const actualMetrics = computeActualChapterMetrics(connectFeed);
 
   const selectedFocus = HERO_FOCUS_PILLARS.find(p => p.id === activeFocusId) || HERO_FOCUS_PILLARS[0];
 
@@ -351,7 +356,7 @@ export default function Hero({
                 }}
               >
                 {[
-                  { id: 'impact', label: 'Live Impact' },
+                  { id: 'impact', label: isLiveMetrics ? 'Live Metrics' : 'B2B Network' },
                   { id: 'spotlight', label: 'Spotlight' },
                   { id: 'chapter', label: 'Chapter PST' }
                 ].map((tab) => {
@@ -377,7 +382,7 @@ export default function Hero({
                 })}
               </div>
 
-              {/* TAB 1: LIVE ECONOMIC IMPACT */}
+              {/* TAB 1: LIVE CHAPTER NETWORK / ACTUAL METRICS */}
               {activeWidgetTab === 'impact' && (
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
@@ -387,21 +392,21 @@ export default function Hero({
                           width: '36px',
                           height: '36px',
                           borderRadius: '10px',
-                          background: 'rgba(245, 158, 11, 0.22)',
-                          color: '#fbbf24',
+                          background: isLiveMetrics ? 'rgba(245, 158, 11, 0.22)' : 'rgba(56, 189, 248, 0.2)',
+                          color: isLiveMetrics ? '#fbbf24' : '#38bdf8',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center'
                         }}
                       >
-                        <Coins size={18} />
+                        {isLiveMetrics ? <Coins size={18} /> : <Handshake size={18} />}
                       </div>
                       <div>
                         <div style={{ fontSize: '0.68rem', color: '#94a3b8', textTransform: 'uppercase', fontWeight: '800' }}>
-                          Verified B2B Trade
+                          {isLiveMetrics ? 'Verified B2B Trade' : 'Member Referral Desk'}
                         </div>
-                        <div style={{ fontSize: '1.45rem', fontWeight: '900', color: '#ffffff', lineHeight: 1.1 }}>
-                          ₹ 1.18+ Cr
+                        <div style={{ fontSize: isLiveMetrics ? '1.45rem' : '1.15rem', fontWeight: '900', color: '#ffffff', lineHeight: 1.15 }}>
+                          {isLiveMetrics ? actualMetrics.formattedCompactINR : 'Zone XXVI (26) • Tirupati'}
                         </div>
                       </div>
                     </div>
@@ -420,21 +425,25 @@ export default function Hero({
                       }}
                     >
                       <CheckCircle2 size={11} />
-                      LIVE
+                      {isLiveMetrics ? 'LIVE' : 'ACTIVE'}
                     </span>
                   </div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px' }}>
                     <div style={{ background: 'rgba(0, 0, 0, 0.28)', border: '1px solid rgba(255, 255, 255, 0.1)', padding: '10px 12px', borderRadius: '14px' }}>
-                      <div style={{ fontSize: '0.7rem', color: '#94a3b8' }}>Connects Passed</div>
+                      <div style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
+                        {isLiveMetrics ? 'Connects Passed' : 'Verified Jaycees'}
+                      </div>
                       <div style={{ fontSize: '1.25rem', fontWeight: '800', color: '#38bdf8' }}>
-                        {LIVE_CONNECT_STATS.totalConnectsPassed}+
+                        {isLiveMetrics ? actualMetrics.connectsCount : actualMetrics.approvedMembersCount}
                       </div>
                     </div>
                     <div style={{ background: 'rgba(0, 0, 0, 0.28)', border: '1px solid rgba(255, 255, 255, 0.1)', padding: '10px 12px', borderRadius: '14px' }}>
-                      <div style={{ fontSize: '0.7rem', color: '#94a3b8' }}>Listed Businesses</div>
+                      <div style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
+                        {isLiveMetrics ? 'Listed Businesses' : 'Member Storefronts'}
+                      </div>
                       <div style={{ fontSize: '1.25rem', fontWeight: '800', color: '#34d399' }}>
-                        {LIVE_CONNECT_STATS.approvedBusinesses}+
+                        {actualMetrics.businessesCount}
                       </div>
                     </div>
                   </div>
@@ -458,7 +467,7 @@ export default function Hero({
                     }}
                   >
                     <Building2 size={14} />
-                    <span>Explore Member Businesses</span>
+                    <span>Explore Member Storefronts</span>
                     <ArrowRight size={14} />
                   </a>
                 </div>

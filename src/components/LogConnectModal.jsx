@@ -47,7 +47,8 @@ export default function LogConnectModal({ preselectedBusiness, onClose, onAddCon
       toMember: targetBiz.ownerName,
       toChapter: targetBiz.chapter,
       category: activeTab === 'CLOSED_DEAL' ? dealDescription || 'Commercial Trade Contract' : requirement || 'Business Lead Referral',
-      valueINR: activeTab === 'CLOSED_DEAL' ? `₹ ${Number(dealValue).toLocaleString('en-IN')}` : 'Lead Passed',
+      valueINR: activeTab === 'CLOSED_DEAL' ? `₹ ${Number(dealValue || 0).toLocaleString('en-IN')}` : 'Lead Passed',
+      numericValueINR: activeTab === 'CLOSED_DEAL' ? Number(dealValue || 0) : 0,
       timeAgo: 'Just now',
       status: activeTab === 'CLOSED_DEAL' ? 'CLOSED_WON' : 'NEW_REFERRAL'
     });

@@ -52,6 +52,7 @@ import JciLogo from './JciLogo';
 import { loadStoredData, saveStoredData, exportToCSV, formatINR } from '../utils/storage';
 import { DatabaseService } from '../services/databaseService';
 import { getAllMembersRaw, slugifyProductName } from '../utils/memberData';
+import { getSiteSettings, saveSiteSettings, computeActualChapterMetrics } from '../utils/siteSettings';
 import { generateInviteToken, buildAccountSetupUrl, sendMemberSetupInviteEmail } from '../utils/inviteService';
 
 import { 
@@ -103,6 +104,9 @@ const CARD_THEMES = [
 
 export default function JayceeDashboard({ 
   authenticatedUser,
+  siteSettings: initialSiteSettings,
+  connectFeed = [],
+  onUpdateSiteSettings,
   onExitToWebsite, 
   onLogout,
   onSetBusinessOfTheDay,
@@ -112,6 +116,7 @@ export default function JayceeDashboard({
   const [currentUser, setCurrentUser] = useState(() => {
     return authenticatedUser || loadStoredData('jci_auth_user', null) || DEMO_USERS[0];
   });
+  const [localSiteSettings, setLocalSiteSettings] = useState(() => initialSiteSettings || getSiteSettings());
   const [activeTab, setActiveTab] = useState('leads'); // 'leads' | 'catalog' | 'vcard' | 'flyers' | 'assets' | 'accounts' | 'handover' | 'showcase' | 'calendar' | 'users'
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -407,6 +412,22 @@ export default function JayceeDashboard({
   const showToast = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(''), 3500);
+  };
+
+  const handleTogglePublicB2BMode = (nextMode) => {
+    const updated = onUpdateSiteSettings
+      ? onUpdateSiteSettings({ publicB2BMode: nextMode })
+      : saveSiteSettings({
+          ...localSiteSettings,
+          publicB2BMode: nextMode,
+          updatedBy: currentUser.fullName
+        });
+    setLocalSiteSettings(updated);
+    showToast(
+      nextMode === 'LIVE_METRICS'
+        ? '✓ Website switched to Actual Live Business & Connects Mode!'
+        : '✓ Website switched to Referral Desk Launch Mode (₹ trade totals hidden publicly).'
+    );
   };
 
   // User Management Handlers (Admin & Super Admin)
@@ -3999,6 +4020,86 @@ END:VCARD`;
                   </button>
                 </div>
               </div>
+
+              {/* Super Admin Only: Public Website B2B Display Mode Switcher */}
+              {isSuperAdmin && (() => {
+                const liveMetrics = computeActualChapterMetrics(connectFeed);
+                const isLiveMode = localSiteSettings?.publicB2BMode === 'LIVE_METRICS';
+                return (
+                  <div style={{
+                    background: 'linear-gradient(135deg, #0b1f44 0%, #1e3a8a 100%)',
+                    border: '1px solid rgba(56, 189, 248, 0.35)',
+                    borderRadius: '16px',
+                    padding: '20px 24px',
+                    color: '#ffffff',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: '16px'
+                  }}>
+                    <div style={{ maxWidth: '580px' }}>
+                      <div style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        fontSize: '0.7rem',
+                        fontWeight: '800',
+                        letterSpacing: '0.06em',
+                        textTransform: 'uppercase',
+                        color: '#fbbf24',
+                        marginBottom: '6px'
+                      }}>
+                        <ShieldCheck size={14} />
+                        <span>Super Admin Control • Public Website B2B Display Mode</span>
+                      </div>
+                      <h3 style={{ fontSize: '1.08rem', fontWeight: '800', margin: '0 0 4px 0', color: '#ffffff' }}>
+                        {isLiveMode
+                          ? 'Active: Showing Actual Live Business & Connect Counts Publicly'
+                          : 'Active: Member Referral Desk Mode (Rupee Trade Volumes Hidden)'}
+                      </h3>
+                      <p style={{ fontSize: '0.8rem', color: '#cbd5e1', margin: 0, lineHeight: '1.5' }}>
+                        Live database counts right now: <strong>{liveMetrics.businessesCount} Businesses</strong> • <strong>{liveMetrics.connectsCount} Connects</strong> • <strong>{liveMetrics.formattedFullINR} Verified Trade</strong>. Switch anytime between Launch Referral Desk and Live Trade Metrics.
+                      </p>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePublicB2BMode('REFERRAL_DESK')}
+                        style={{
+                          padding: '9px 14px',
+                          borderRadius: '10px',
+                          fontSize: '0.8rem',
+                          fontWeight: '700',
+                          cursor: 'pointer',
+                          border: !isLiveMode ? '2px solid #38bdf8' : '1px solid rgba(255,255,255,0.2)',
+                          background: !isLiveMode ? '#e0f2fe' : 'rgba(255,255,255,0.08)',
+                          color: !isLiveMode ? '#0b1f44' : '#e2e8f0'
+                        }}
+                      >
+                        Referral Desk (Launch Default)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePublicB2BMode('LIVE_METRICS')}
+                        style={{
+                          padding: '9px 14px',
+                          borderRadius: '10px',
+                          fontSize: '0.8rem',
+                          fontWeight: '700',
+                          cursor: 'pointer',
+                          border: isLiveMode ? '2px solid #fbbf24' : '1px solid rgba(255,255,255,0.2)',
+                          background: isLiveMode ? '#f59e0b' : 'rgba(255,255,255,0.08)',
+                          color: isLiveMode ? '#0b1f44' : '#e2e8f0'
+                        }}
+                      >
+                        Show Actual Business & Trade Counts
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Invite / Setup Email Status Banner */}
               {inviteBanner && (

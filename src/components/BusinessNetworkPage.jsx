@@ -5,6 +5,8 @@ import BusinessDirectory from './BusinessDirectory';
 import PartnerBenefits from './PartnerBenefits';
 
 export default function BusinessNetworkPage({
+  connectFeed = [],
+  siteSettings,
   onBackHome,
   onOpenLogConnect,
   onSelectBusiness,
@@ -95,8 +97,13 @@ export default function BusinessNetworkPage({
         hidePageCta={true}
       />
 
-      {/* Complete B2B Trade & Referral Tracker */}
-      <ConnectTrackerSection onOpenLogConnect={onOpenLogConnect} hidePageCta={true} />
+      {/* Referral Desk / B2B Trade Tracker */}
+      <ConnectTrackerSection
+        connectFeed={connectFeed}
+        siteSettings={siteSettings}
+        onOpenLogConnect={onOpenLogConnect}
+        hidePageCta={true}
+      />
 
       {/* Tirupati Partner Perks */}
       <PartnerBenefits />

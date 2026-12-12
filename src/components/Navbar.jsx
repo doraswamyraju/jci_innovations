@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import JciLogo from './JciLogo';
 import SocialLinksRow from './SocialLinksRow';
+import { computeActualChapterMetrics } from '../utils/siteSettings';
 
 const NAV_ITEMS = [
   { id: 'about-us', label: 'About Us', href: '#about-us', route: 'about-us', icon: Info },
@@ -29,6 +30,8 @@ const NAV_ITEMS = [
 export default function Navbar({
   currentUser,
   currentRoute,
+  siteSettings,
+  connectFeed = [],
   onNavigatePage,
   onNavigateHomeSection,
   onNavigateMembers,
@@ -37,6 +40,8 @@ export default function Navbar({
   onOpenRegister,
   onOpenJayceePortal
 }) {
+  const isLiveMetrics = siteSettings?.publicB2BMode === 'LIVE_METRICS';
+  const actualMetrics = computeActualChapterMetrics(connectFeed);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeLink, setActiveLink] = useState('about-us');
   const [scrolled, setScrolled] = useState(false);
@@ -159,7 +164,13 @@ export default function Navbar({
                 boxShadow: '0 0 8px #4ade80',
                 display: 'inline-block'
               }} />
-              <span style={{ fontWeight: '700' }}>₹1.18+ Cr B2B Trade</span>
+              <span style={{ fontWeight: '700' }}>
+                {isLiveMetrics
+                  ? (actualMetrics.totalTradeValueINR > 0
+                      ? `${actualMetrics.formattedCompactINR} B2B Trade`
+                      : `${actualMetrics.businessesCount} Businesses • ${actualMetrics.connectsCount} Connects`)
+                  : 'Member-to-Member Referral Desk'}
+              </span>
             </a>
 
             <a

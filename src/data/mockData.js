@@ -237,49 +237,15 @@ export const CELEBRATIONS = {
 };
 
 export const LIVE_CONNECT_STATS = {
-  totalBusinessGeneratedINR: 11845000,
-  totalConnectsPassed: 342,
-  dealsClosed: 218,
-  activeJayceesRegistered: 184,
-  approvedBusinesses: 76,
+  totalBusinessGeneratedINR: 0,
+  totalConnectsPassed: 0,
+  dealsClosed: 0,
+  activeJayceesRegistered: 0,
+  approvedBusinesses: 0,
   participatingChapters: 4
 };
 
-export const RECENT_CONNECT_FEED = [
-  {
-    id: 'con-1',
-    fromChapter: 'JCI Tirupati Innovations',
-    toChapter: 'JCI Tirupati Odyssey',
-    fromMember: 'Jc. R. Dinesh Kumar',
-    toMember: 'Jc. T. Venkatesh Chowdary',
-    category: 'Precast Panels Supply Deal',
-    valueINR: '₹ 4,80,000',
-    timeAgo: '2 hours ago',
-    status: 'CLOSED_WON'
-  },
-  {
-    id: 'con-2',
-    fromChapter: 'JCI Tirupati',
-    toChapter: 'JCI Tirupati Innovations',
-    fromMember: 'Dr. Jc. K. Sumanth Reddy',
-    toMember: 'Jc. CA M. Swathi Rao',
-    category: 'Corporate Hospital Audit Retainership',
-    valueINR: '₹ 1,50,000',
-    timeAgo: '5 hours ago',
-    status: 'CLOSED_WON'
-  },
-  {
-    id: 'con-3',
-    fromChapter: 'JCI Tirupati Power',
-    toChapter: 'JCI Tirupati Innovations',
-    fromMember: 'Jc. P. Rajesh Varma',
-    toMember: 'Jc. G. Harish Naidu',
-    category: 'Zone Conference Banquet & Catering',
-    valueINR: '₹ 3,20,000',
-    timeAgo: '1 day ago',
-    status: 'CLOSED_WON'
-  }
-];
+export const RECENT_CONNECT_FEED = [];
 
 export const PILLARS = [
   {
@@ -287,8 +253,8 @@ export const PILLARS = [
     title: 'Business & Entrepreneurship',
     icon: 'Briefcase',
     tagline: 'Driving local trade, B2B exchange & startup incubation',
-    description: 'Empowering Jaycee entrepreneurs through Business of the Day, Business Expo, mutual referrals, and structured commerce across 4 Tirupati chapters.',
-    stats: '₹1.18+ Cr Trade Generated'
+    description: 'Empowering Jaycee entrepreneurs through Business of the Day, Business Expo, mutual referrals, and structured commerce across Tirupati chapters.',
+    stats: 'Verified Jaycee B2B Network'
   },
   {
     id: 'individual',
@@ -517,7 +483,7 @@ export const DEMO_USERS = [
       memberSince: '2019',
       bio: 'Passionate structural engineer committed to building resilient community infrastructure and mentoring young entrepreneurs across Tirupati Zone XXVI (26).',
       milestones: [
-        { year: '2026', role: 'Chapter President (LO President)', highlight: 'Leading JCI Tirupati Innovations 4th LO Vision 2026 & ₹1.18+ Cr B2B Connect Drive' },
+        { year: '2026', role: 'Chapter President (LO President)', highlight: 'Leading JCI Tirupati Innovations 4th LO Vision 2026 & Digital B2B Connect Initiative' },
         { year: '2024 - 2025', role: 'Vice President (Business Development)', highlight: 'Launched Tirupati Jaycee Business Directory & Monthly Trade Mixers' },
         { year: '2021 - 2023', role: 'Director (Community Development)', highlight: 'Spearheaded Mega Blood Donation & School Infrastructure Camps' },
         { year: '2019', role: 'Inducted as Jaycee Member', highlight: 'Completed JCI Effective Public Speaking (EPS) & Zone Orientation' }
@@ -1104,7 +1070,7 @@ export const PRESIDENTIAL_TENURES = [
     theme: 'Innovate to Elevate: Trade, Health & Youth',
     secretary: 'Jc. Adv. S. Venkat Reddy',
     treasurer: 'Jc. CA M. Swathi Rao',
-    totalTradeGeneratedINR: '₹ 1,18,45,000',
+    totalTradeGeneratedINR: '₹ 0 (Charter Launch)',
     totalProjectsCompleted: 34,
     membersInducted: 24,
     officersList: [

@@ -36,6 +36,11 @@ import {
   findMemberProduct,
   slugifyProductName
 } from './utils/memberData';
+import {
+  getSiteSettings,
+  saveSiteSettings,
+  filterRealConnects
+} from './utils/siteSettings';
 import { DatabaseService } from './services/databaseService';
 
 function parseHashRoute() {
@@ -110,7 +115,8 @@ export default function App() {
   const [isAuthOpen, setIsAuthOpen] = useState(false);
 
   const [applications, setApplications] = useState(() => loadStoredData('jci_applications', PENDING_JAYCEE_APPLICATIONS));
-  const [connectFeed, setConnectFeed] = useState(() => loadStoredData('jci_connect_feed', RECENT_CONNECT_FEED));
+  const [connectFeed, setConnectFeed] = useState(() => filterRealConnects(loadStoredData('jci_connect_feed', [])));
+  const [siteSettings, setSiteSettings] = useState(() => getSiteSettings());
   const [customBizOfTheDay, setCustomBizOfTheDay] = useState(() => {
     return loadStoredData('jci_active_spotlight', BUSINESSES.find(b => b.isBusinessOfTheDay) || BUSINESSES[0]);
   });
@@ -281,7 +287,21 @@ export default function App() {
   };
 
   const handleAddConnect = (newConnect) => {
-    setConnectFeed(prev => [newConnect, ...prev]);
+    setConnectFeed(prev => {
+      const next = [newConnect, ...filterRealConnects(prev)];
+      saveStoredData('jci_connect_feed', next);
+      return next;
+    });
+  };
+
+  const handleUpdateSiteSettings = (partialSettings) => {
+    const saved = saveSiteSettings({
+      ...siteSettings,
+      ...partialSettings,
+      updatedBy: authenticatedUser?.fullName || 'Super Admin'
+    });
+    setSiteSettings(saved);
+    return saved;
   };
 
   const pendingCount = applications.filter(a => a.status === 'PENDING').length;
@@ -291,8 +311,12 @@ export default function App() {
     return (
       <JayceeDashboard
         authenticatedUser={authenticatedUser}
+        siteSettings={siteSettings}
+        connectFeed={connectFeed}
+        onUpdateSiteSettings={handleUpdateSiteSettings}
         onExitToWebsite={() => {
           setIsJayceePortalOpen(false);
+          setSiteSettings(getSiteSettings());
           setRouteState(parseHashRoute());
         }}
         onLogout={handleLogout}
@@ -329,6 +353,8 @@ export default function App() {
       <Navbar
         currentUser={authenticatedUser}
         currentRoute={routeState.view}
+        siteSettings={siteSettings}
+        connectFeed={connectFeed}
         onNavigatePage={handleNavigatePage}
         onNavigateHomeSection={handleNavigateHomeSection}
         onNavigateMembers={handleNavigateMembers}
@@ -419,6 +445,8 @@ export default function App() {
         />
       ) : routeState.view === 'business-network' ? (
         <BusinessNetworkPage
+          connectFeed={connectFeed}
+          siteSettings={siteSettings}
           onBackHome={() => handleNavigatePage('home')}
           onOpenLogConnect={() => {
             setLogConnectTargetBiz(null);
@@ -460,6 +488,8 @@ export default function App() {
             onSelectBusiness={handleOpenBusinessAsMemberPage}
             onNavigateMembers={handleNavigateMembers}
             businessOfTheDay={businessOfTheDay}
+            connectFeed={connectFeed}
+            siteSettings={siteSettings}
           />
 
           <MemberCardsShowcase
@@ -475,6 +505,8 @@ export default function App() {
           />
 
           <ConnectTrackerSection
+            connectFeed={connectFeed}
+            siteSettings={siteSettings}
             onOpenLogConnect={() => {
               setLogConnectTargetBiz(null);
               setIsLogConnectOpen(true);
@@ -538,6 +570,8 @@ export default function App() {
           onRejectApplication={handleRejectApplication}
           onClose={() => setIsAdminPanelOpen(false)}
           connectFeed={connectFeed}
+          siteSettings={siteSettings}
+          onUpdateSiteSettings={handleUpdateSiteSettings}
         />
       )}
 

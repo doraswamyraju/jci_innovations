@@ -26,24 +26,40 @@ import {
   TIRUPATI_CHAPTERS, 
   BUSINESSES, 
   SHOWCASE_SCHEDULE, 
-  LIVE_CONNECT_STATS, 
   CELEBRATIONS, 
   UPCOMING_EVENTS, 
   PARTNER_BENEFITS 
 } from '../data/mockData';
+import { computeActualChapterMetrics, getSiteSettings, saveSiteSettings } from '../utils/siteSettings';
 
 export default function AdminPanel({ 
   applications, 
   onApproveApplication, 
   onRejectApplication, 
   onClose,
-  connectFeed
+  connectFeed = [],
+  siteSettings: initialSiteSettings,
+  onUpdateSiteSettings
 }) {
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'approvals' | 'businesses' | 'connects' | 'events' | 'celebrations'
   const [selectedChapterFilter, setSelectedChapterFilter] = useState('All');
   const [scheduleList, setScheduleList] = useState(SHOWCASE_SCHEDULE);
   const [showAddEventModal, setShowAddEventModal] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
+  const [localSettings, setLocalSettings] = useState(() => initialSiteSettings || getSiteSettings());
+  const actualMetrics = computeActualChapterMetrics(connectFeed);
+
+  const handleSwitchB2BMode = (mode) => {
+    const saved = onUpdateSiteSettings
+      ? onUpdateSiteSettings({ publicB2BMode: mode })
+      : saveSiteSettings({ ...localSettings, publicB2BMode: mode });
+    setLocalSettings(saved);
+    showToast(
+      mode === 'LIVE_METRICS'
+        ? '✓ Public website now displays actual live business & connect counts!'
+        : '✓ Public website switched to Referral Desk mode.'
+    );
+  };
 
   const pendingList = applications.filter(a => a.status === 'PENDING');
   const approvedList = applications.filter(a => a.status === 'APPROVED');
@@ -264,13 +280,13 @@ export default function AdminPanel({
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '18px', marginBottom: '28px' }}>
                 <div style={{ background: '#111a2e', border: '1px solid #1e293b', borderRadius: '16px', padding: '20px' }}>
                   <div style={{ fontSize: '0.78rem', color: '#94a3b8', textTransform: 'uppercase', fontWeight: '700' }}>
-                    Total Trade Value
+                    Actual Closed Value
                   </div>
                   <div style={{ fontSize: '1.8rem', fontWeight: '900', color: '#f59e0b', marginTop: '4px' }}>
-                    ₹ 1.18+ Cr
+                    {actualMetrics.formattedCompactINR}
                   </div>
                   <div style={{ fontSize: '0.75rem', color: '#10b981', marginTop: '4px' }}>
-                    + ₹ 14.5L this quarter
+                    {actualMetrics.closedDealsCount} closed deals • {actualMetrics.connectsCount} connects
                   </div>
                 </div>
 
@@ -291,7 +307,7 @@ export default function AdminPanel({
                     Verified Businesses
                   </div>
                   <div style={{ fontSize: '1.8rem', fontWeight: '900', color: '#38bdf8', marginTop: '4px' }}>
-                    {BUSINESSES.length} Listed
+                    {actualMetrics.businessesCount} Listed
                   </div>
                   <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '4px' }}>
                     Dedicated showcase pages
@@ -554,40 +570,83 @@ export default function AdminPanel({
                 </p>
               </div>
 
-              <div style={{ background: '#111a2e', border: '1px solid #1e293b', borderRadius: '16px', padding: '24px' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  {connectFeed.map(feed => (
-                    <div key={feed.id} style={{
-                      background: '#0b1322',
-                      border: '1px solid #1e293b',
-                      borderRadius: '12px',
-                      padding: '16px',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
-                      gap: '12px'
-                    }}>
-                      <div>
-                        <div style={{ fontWeight: '800', color: '#ffffff', fontSize: '0.95rem' }}>
-                          {feed.fromMember} ({feed.fromChapter}) ➔ {feed.toMember} ({feed.toChapter})
-                        </div>
-                        <div style={{ fontSize: '0.8rem', color: '#94a3b8', marginTop: '2px' }}>
-                          Project: {feed.category} • Logged {feed.timeAgo}
-                        </div>
-                      </div>
-
-                      <div style={{ textAlign: 'right' }}>
-                        <div style={{ fontWeight: '900', color: '#10b981', fontSize: '1.1rem' }}>
-                          {feed.valueINR}
-                        </div>
-                        <span style={{ fontSize: '0.7rem', color: '#059669', background: 'rgba(16, 185, 129, 0.15)', padding: '2px 8px', borderRadius: '99px', fontWeight: '800' }}>
-                          {feed.status}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
+              <div style={{ background: '#111a2e', border: '1px solid #1e293b', borderRadius: '16px', padding: '20px', marginBottom: '22px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+                <div>
+                  <div style={{ fontSize: '0.75rem', fontWeight: '800', color: '#fbbf24', textTransform: 'uppercase' }}>
+                    Super Admin • Public B2B Metrics Mode
+                  </div>
+                  <div style={{ fontSize: '0.92rem', color: '#e2e8f0', fontWeight: '600', marginTop: '2px' }}>
+                    {localSettings?.publicB2BMode === 'LIVE_METRICS'
+                      ? 'Public site displays actual live business & connect counts'
+                      : 'Public site is in Referral Desk mode (₹ trade values hidden)'}
+                  </div>
                 </div>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    onClick={() => handleSwitchB2BMode('REFERRAL_DESK')}
+                    className="btn btn-sm"
+                    style={{
+                      background: localSettings?.publicB2BMode !== 'LIVE_METRICS' ? '#38bdf8' : '#1e293b',
+                      color: localSettings?.publicB2BMode !== 'LIVE_METRICS' ? '#090e17' : '#cbd5e1',
+                      fontWeight: '700'
+                    }}
+                  >
+                    Referral Desk (Default)
+                  </button>
+                  <button
+                    onClick={() => handleSwitchB2BMode('LIVE_METRICS')}
+                    className="btn btn-sm"
+                    style={{
+                      background: localSettings?.publicB2BMode === 'LIVE_METRICS' ? '#f59e0b' : '#1e293b',
+                      color: localSettings?.publicB2BMode === 'LIVE_METRICS' ? '#090e17' : '#cbd5e1',
+                      fontWeight: '700'
+                    }}
+                  >
+                    Show Actual Counts
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ background: '#111a2e', border: '1px solid #1e293b', borderRadius: '16px', padding: '24px' }}>
+                {actualMetrics.realConnects.length === 0 ? (
+                  <div style={{ textAlign: 'center', color: '#94a3b8', padding: '24px' }}>
+                    No connects or closed deals logged yet. Real referrals passed on the site will appear here.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    {actualMetrics.realConnects.map(feed => (
+                      <div key={feed.id} style={{
+                        background: '#0b1322',
+                        border: '1px solid #1e293b',
+                        borderRadius: '12px',
+                        padding: '16px',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: '12px'
+                      }}>
+                        <div>
+                          <div style={{ fontWeight: '800', color: '#ffffff', fontSize: '0.95rem' }}>
+                            {feed.fromMember} ({feed.fromChapter}) ➔ {feed.toMember} ({feed.toChapter})
+                          </div>
+                          <div style={{ fontSize: '0.8rem', color: '#94a3b8', marginTop: '2px' }}>
+                            Project: {feed.category} • Logged {feed.timeAgo}
+                          </div>
+                        </div>
+
+                        <div style={{ textAlign: 'right' }}>
+                          <div style={{ fontWeight: '900', color: '#10b981', fontSize: '1.1rem' }}>
+                            {feed.valueINR}
+                          </div>
+                          <span style={{ fontSize: '0.7rem', color: '#059669', background: 'rgba(16, 185, 129, 0.15)', padding: '2px 8px', borderRadius: '99px', fontWeight: '800' }}>
+                            {feed.status}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}
