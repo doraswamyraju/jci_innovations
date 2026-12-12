@@ -164,6 +164,41 @@ export default function App() {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
+  const isAdminUser = ['super_admin', 'president', 'admin'].includes(authenticatedUser?.role);
+
+  // Disable right-click, image dragging & inspect shortcuts for everyone except Admin / Super Admin
+  useEffect(() => {
+    if (isAdminUser) return undefined;
+
+    const blockContextMenu = (e) => {
+      e.preventDefault();
+    };
+    const blockImageDrag = (e) => {
+      if (e.target && e.target.tagName === 'IMG') {
+        e.preventDefault();
+      }
+    };
+    const blockDevToolsShortcuts = (e) => {
+      const key = (e.key || '').toUpperCase();
+      if (
+        e.key === 'F12' ||
+        ((e.ctrlKey || e.metaKey) && e.shiftKey && (key === 'I' || key === 'J' || key === 'C')) ||
+        ((e.ctrlKey || e.metaKey) && key === 'U')
+      ) {
+        e.preventDefault();
+      }
+    };
+
+    document.addEventListener('contextmenu', blockContextMenu, true);
+    document.addEventListener('dragstart', blockImageDrag, true);
+    document.addEventListener('keydown', blockDevToolsShortcuts, true);
+    return () => {
+      document.removeEventListener('contextmenu', blockContextMenu, true);
+      document.removeEventListener('dragstart', blockImageDrag, true);
+      document.removeEventListener('keydown', blockDevToolsShortcuts, true);
+    };
+  }, [isAdminUser]);
+
   const businessOfTheDay = customBizOfTheDay || BUSINESSES.find(b => b.isBusinessOfTheDay) || BUSINESSES[0];
 
   const handleNavigatePage = (route) => {
