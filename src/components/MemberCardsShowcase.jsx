@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Award,
   Crown,
@@ -16,25 +16,23 @@ import { getCategorizedMembers } from '../utils/memberData';
 export default function MemberCardsShowcase({ onSelectMember, onNavigateMembers }) {
   const [isPaused, setIsPaused] = useState(false);
 
-  const { orderedMembers, pstCount, officerCount, memberCount } = useMemo(() => {
-    const { pst, loOfficers, generalMembers } = getCategorizedMembers();
-    const list = [
-      ...pst.map((m) => ({ ...m, _tier: 'PST' })),
-      ...loOfficers.map((m) => ({ ...m, _tier: 'OFFICER' })),
-      ...generalMembers.map((m) => ({ ...m, _tier: 'MEMBER' }))
-    ];
-    return {
-      orderedMembers: list,
-      pstCount: pst.length,
-      officerCount: loOfficers.length,
-      memberCount: generalMembers.length
-    };
-  }, []);
+  const { pst, loOfficers, generalMembers } = getCategorizedMembers();
+  const orderedMembers = [
+    ...pst.map((m) => ({ ...m, _tier: 'PST' })),
+    ...loOfficers.map((m) => ({ ...m, _tier: 'OFFICER' })),
+    ...generalMembers.map((m) => ({ ...m, _tier: 'MEMBER' }))
+  ];
+  const pstCount = pst.length;
+  const officerCount = loOfficers.length;
+  const memberCount = generalMembers.length;
 
   if (orderedMembers.length === 0) return null;
 
-  // Duplicate list twice for seamless infinite marquee scroll
-  const trackItems = [...orderedMembers, ...orderedMembers];
+  // Only duplicate & auto-scroll when there are enough cards (>= 4) to form a marquee loop
+  const shouldAnimateMarquee = orderedMembers.length >= 4;
+  const trackItems = shouldAnimateMarquee
+    ? [...orderedMembers, ...orderedMembers]
+    : orderedMembers;
 
   const getTierMeta = (tier) => {
     if (tier === 'PST') {
@@ -68,6 +66,200 @@ export default function MemberCardsShowcase({ onSelectMember, onNavigateMembers 
       ringColor: '#10b981',
       icon: Users
     };
+  };
+
+  const renderCard = (member, idx) => {
+    const tierMeta = getTierMeta(member._tier);
+    const TierIcon = tierMeta.icon;
+    const offeringsCount = member.products?.length || 0;
+
+    return (
+      <div
+        key={`${member.id}-${idx}`}
+        onClick={() => onSelectMember(member)}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onSelectMember(member);
+          }
+        }}
+        className="member-showcase-card"
+      >
+        {/* Top Colored Accent Ribbon */}
+        <div style={{ height: '5px', width: '100%', background: tierMeta.topBar }} />
+
+        <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px', flex: 1 }}>
+          {/* Tier Pill & Membership ID */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+            <span
+              style={{
+                background: tierMeta.pillBg,
+                color: tierMeta.pillColor,
+                border: `1px solid ${tierMeta.pillBorder}`,
+                borderRadius: '999px',
+                padding: '3px 10px',
+                fontSize: '0.68rem',
+                fontWeight: '800',
+                letterSpacing: '0.03em',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px'
+              }}
+            >
+              <TierIcon size={11} />
+              <span>{member.memberTypeName || tierMeta.label}</span>
+            </span>
+
+            <span style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: '700' }}>
+              {member.membershipId}
+            </span>
+          </div>
+
+          {/* Avatar + Identity */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+            <div style={{ position: 'relative', flexShrink: 0 }}>
+              <img
+                src={member.avatar}
+                alt={member.fullName}
+                style={{
+                  width: '62px',
+                  height: '62px',
+                  borderRadius: '18px',
+                  objectFit: 'cover',
+                  border: `2.5px solid ${tierMeta.ringColor}`,
+                  boxShadow: '0 6px 16px rgba(15, 23, 42, 0.12)'
+                }}
+              />
+              <span
+                style={{
+                  position: 'absolute',
+                  bottom: '-2px',
+                  right: '-2px',
+                  width: '13px',
+                  height: '13px',
+                  borderRadius: '50%',
+                  background: '#10b981',
+                  border: '2px solid #ffffff'
+                }}
+              />
+            </div>
+
+            <div style={{ minWidth: 0 }}>
+              <h3
+                style={{
+                  fontSize: '1.04rem',
+                  fontWeight: '800',
+                  color: '#0b1f44',
+                  margin: '0 0 3px 0',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis'
+                }}
+              >
+                {member.fullName}
+              </h3>
+              <div
+                style={{
+                  fontSize: '0.79rem',
+                  fontWeight: '700',
+                  color: member._tier === 'PST' ? '#b45309' : '#005696',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis'
+                }}
+              >
+                {member.designation}
+              </div>
+              <div style={{ fontSize: '0.7rem', color: '#64748b', marginTop: '2px' }}>
+                Since {member.jciJourney?.memberSince || '2026'} • Zone XXVI
+              </div>
+            </div>
+          </div>
+
+          {/* Business Preview Box */}
+          <div
+            style={{
+              background: 'linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%)',
+              border: '1px solid #e2e8f0',
+              borderRadius: '14px',
+              padding: '12px 14px'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '3px' }}>
+              <Building2 size={13} color="#005696" style={{ flexShrink: 0 }} />
+              <span
+                style={{
+                  fontSize: '0.83rem',
+                  fontWeight: '800',
+                  color: '#0f172a',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis'
+                }}
+              >
+                {member.businessName || 'Jaycee Enterprise'}
+              </span>
+            </div>
+            <div
+              style={{
+                fontSize: '0.72rem',
+                fontWeight: '600',
+                color: '#0284c7',
+                marginBottom: '6px'
+              }}
+            >
+              {member.businessCategory || 'Professional Services'}
+            </div>
+            <div
+              style={{
+                fontSize: '0.74rem',
+                color: '#475569',
+                lineHeight: '1.4',
+                display: '-webkit-box',
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: 'vertical',
+                overflow: 'hidden'
+              }}
+            >
+              {member.businessTagline || 'Trusted business leader in Tirupati Jaycee network.'}
+            </div>
+          </div>
+
+          {/* Card Footer */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              paddingTop: '10px',
+              borderTop: '1px solid #f1f5f9',
+              marginTop: 'auto'
+            }}
+          >
+            <span
+              style={{
+                fontSize: '0.72rem',
+                fontWeight: '700',
+                color: '#64748b',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px'
+              }}
+            >
+              <QrCode size={13} color="#005696" />
+              <span>{offeringsCount} Offerings</span>
+            </span>
+
+            <span className="member-card-cta">
+              <span>View Profile</span>
+              <ArrowRight size={14} />
+            </span>
+          </div>
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -144,27 +336,29 @@ export default function MemberCardsShowcase({ onSelectMember, onNavigateMembers 
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-            <button
-              onClick={() => setIsPaused(!isPaused)}
-              style={{
-                background: '#ffffff',
-                border: '1px solid #cbd5e1',
-                color: '#334155',
-                padding: '10px 14px',
-                borderRadius: '999px',
-                fontSize: '0.8rem',
-                fontWeight: '700',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                cursor: 'pointer',
-                boxShadow: '0 2px 8px rgba(15, 23, 42, 0.05)'
-              }}
-              title={isPaused ? 'Resume auto-scroll' : 'Pause auto-scroll'}
-            >
-              {isPaused ? <Play size={14} color="#005696" /> : <Pause size={14} color="#005696" />}
-              <span>{isPaused ? 'Resume' : 'Pause'}</span>
-            </button>
+            {shouldAnimateMarquee && (
+              <button
+                onClick={() => setIsPaused(!isPaused)}
+                style={{
+                  background: '#ffffff',
+                  border: '1px solid #cbd5e1',
+                  color: '#334155',
+                  padding: '10px 14px',
+                  borderRadius: '999px',
+                  fontSize: '0.8rem',
+                  fontWeight: '700',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 8px rgba(15, 23, 42, 0.05)'
+                }}
+                title={isPaused ? 'Resume auto-scroll' : 'Pause auto-scroll'}
+              >
+                {isPaused ? <Play size={14} color="#005696" /> : <Pause size={14} color="#005696" />}
+                <span>{isPaused ? 'Resume' : 'Pause'}</span>
+              </button>
+            )}
 
             <a
               href="#members"
@@ -188,214 +382,30 @@ export default function MemberCardsShowcase({ onSelectMember, onNavigateMembers 
         </div>
       </div>
 
-      {/* Auto-Scrolling Seamless Marquee Carousel */}
-      <div
-        className="member-marquee-viewport"
-        onMouseEnter={() => setIsPaused(true)}
-        onMouseLeave={() => setIsPaused(false)}
-        style={{ position: 'relative', zIndex: 2 }}
-      >
+      {/* Member Cards Showcase: Marquee for >= 4 members, Single Static Grid for 1-3 members */}
+      {shouldAnimateMarquee ? (
         <div
-          className={`member-marquee-track ${isPaused ? 'paused' : ''}`}
-          style={{
-            animationDuration: `${Math.max(24, orderedMembers.length * 4.5)}s`
-          }}
+          className="member-marquee-viewport"
+          onMouseEnter={() => setIsPaused(true)}
+          onMouseLeave={() => setIsPaused(false)}
+          style={{ position: 'relative', zIndex: 2 }}
         >
-          {trackItems.map((member, idx) => {
-            const tierMeta = getTierMeta(member._tier);
-            const TierIcon = tierMeta.icon;
-            const offeringsCount = member.products?.length || 0;
-
-            return (
-              <div
-                key={`${member.id}-${idx}`}
-                onClick={() => onSelectMember(member)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onSelectMember(member);
-                  }
-                }}
-                className="member-showcase-card"
-              >
-                {/* Top Colored Accent Ribbon */}
-                <div style={{ height: '5px', width: '100%', background: tierMeta.topBar }} />
-
-                <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px', flex: 1 }}>
-                  {/* Tier Pill & Membership ID */}
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                    <span
-                      style={{
-                        background: tierMeta.pillBg,
-                        color: tierMeta.pillColor,
-                        border: `1px solid ${tierMeta.pillBorder}`,
-                        borderRadius: '999px',
-                        padding: '3px 10px',
-                        fontSize: '0.68rem',
-                        fontWeight: '800',
-                        letterSpacing: '0.03em',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px'
-                      }}
-                    >
-                      <TierIcon size={11} />
-                      <span>{tierMeta.label}</span>
-                    </span>
-
-                    <span style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: '700' }}>
-                      {member.membershipId}
-                    </span>
-                  </div>
-
-                  {/* Avatar + Identity */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                    <div style={{ position: 'relative', flexShrink: 0 }}>
-                      <img
-                        src={member.avatar}
-                        alt={member.fullName}
-                        style={{
-                          width: '62px',
-                          height: '62px',
-                          borderRadius: '18px',
-                          objectFit: 'cover',
-                          border: `2.5px solid ${tierMeta.ringColor}`,
-                          boxShadow: '0 6px 16px rgba(15, 23, 42, 0.12)'
-                        }}
-                      />
-                      <span
-                        style={{
-                          position: 'absolute',
-                          bottom: '-2px',
-                          right: '-2px',
-                          width: '13px',
-                          height: '13px',
-                          borderRadius: '50%',
-                          background: '#10b981',
-                          border: '2px solid #ffffff'
-                        }}
-                      />
-                    </div>
-
-                    <div style={{ minWidth: 0 }}>
-                      <h3
-                        style={{
-                          fontSize: '1.04rem',
-                          fontWeight: '800',
-                          color: '#0b1f44',
-                          margin: '0 0 3px 0',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis'
-                        }}
-                      >
-                        {member.fullName}
-                      </h3>
-                      <div
-                        style={{
-                          fontSize: '0.79rem',
-                          fontWeight: '700',
-                          color: member._tier === 'PST' ? '#b45309' : '#005696',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis'
-                        }}
-                      >
-                        {member.designation}
-                      </div>
-                      <div style={{ fontSize: '0.7rem', color: '#64748b', marginTop: '2px' }}>
-                        Since {member.jciJourney?.memberSince || '2026'} • Zone XXVI
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Business Preview Box */}
-                  <div
-                    style={{
-                      background: 'linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%)',
-                      border: '1px solid #e2e8f0',
-                      borderRadius: '14px',
-                      padding: '12px 14px'
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '3px' }}>
-                      <Building2 size={13} color="#005696" style={{ flexShrink: 0 }} />
-                      <span
-                        style={{
-                          fontSize: '0.83rem',
-                          fontWeight: '800',
-                          color: '#0f172a',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis'
-                        }}
-                      >
-                        {member.businessName || 'Jaycee Enterprise'}
-                      </span>
-                    </div>
-                    <div
-                      style={{
-                        fontSize: '0.72rem',
-                        fontWeight: '600',
-                        color: '#0284c7',
-                        marginBottom: '6px'
-                      }}
-                    >
-                      {member.businessCategory || 'Professional Services'}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: '0.74rem',
-                        color: '#475569',
-                        lineHeight: '1.4',
-                        display: '-webkit-box',
-                        WebkitLineClamp: 2,
-                        WebkitBoxOrient: 'vertical',
-                        overflow: 'hidden'
-                      }}
-                    >
-                      {member.businessTagline || 'Trusted business leader in Tirupati Jaycee network.'}
-                    </div>
-                  </div>
-
-                  {/* Card Footer */}
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      paddingTop: '10px',
-                      borderTop: '1px solid #f1f5f9',
-                      marginTop: 'auto'
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontSize: '0.72rem',
-                        fontWeight: '700',
-                        color: '#64748b',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px'
-                      }}
-                    >
-                      <QrCode size={13} color="#005696" />
-                      <span>{offeringsCount} Offerings</span>
-                    </span>
-
-                    <span className="member-card-cta">
-                      <span>View Profile</span>
-                      <ArrowRight size={14} />
-                    </span>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+          <div
+            className={`member-marquee-track ${isPaused ? 'paused' : ''}`}
+            style={{
+              animationDuration: `${Math.max(24, orderedMembers.length * 4.5)}s`
+            }}
+          >
+            {trackItems.map((member, idx) => renderCard(member, idx))}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="container" style={{ position: 'relative', zIndex: 2, paddingTop: '10px', paddingBottom: '12px' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px', justifyContent: 'flex-start' }}>
+            {trackItems.map((member, idx) => renderCard(member, idx))}
+          </div>
+        </div>
+      )}
 
       {/* Bottom Mobile-Friendly View All Strip */}
       <div className="container" style={{ position: 'relative', zIndex: 2, marginTop: '28px', textAlign: 'center' }}>
