@@ -22,7 +22,9 @@ const iconMap = {
   Flame,
   GraduationCap,
   Globe,
-  Laptop
+  Laptop,
+  Trees,
+  Smile
 };
 
 export default function PillarsSection({ onOpenAboutPage, hidePageCta = false }) {

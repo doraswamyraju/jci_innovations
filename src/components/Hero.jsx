@@ -14,7 +14,11 @@ import {
   Building2,
   Play,
   Award,
-  MapPin
+  MapPin,
+  Laptop,
+  Globe,
+  Trees,
+  Smile
 } from 'lucide-react';
 import { computeActualChapterMetrics } from '../utils/siteSettings';
 import { getCategorizedMembers } from '../utils/memberData';
@@ -22,30 +26,39 @@ import { getCategorizedMembers } from '../utils/memberData';
 const HERO_FOCUS_PILLARS = [
   {
     id: 'leadership',
-    title: 'Leadership Development',
-    icon: Users,
+    title: 'Leadership & Governance',
+    icon: Award,
     accent: '#38bdf8',
-    summary: 'Effective Public Speaking (EPS), parliamentary procedures, and Zone XXVI leadership conclaves.',
-    targetHref: '#about-us',
+    summary: 'Board governance, parliamentary procedures, and Zone XXVI leadership conclaves.',
+    targetHref: '#pillars',
     cta: 'Explore Pillars'
   },
   {
-    id: 'entrepreneurship',
-    title: 'Entrepreneurship & Innovation',
-    icon: Rocket,
-    accent: '#60a5fa',
-    summary: 'Empowering Tirupati founders with digital visiting cards, startup showcases, and growth mentorship.',
-    targetHref: '#business-network',
-    cta: 'Browse Enterprises'
-  },
-  {
-    id: 'networking',
-    title: 'Business Networking',
+    id: 'business',
+    title: 'Business & B2B Trade',
     icon: Handshake,
     accent: '#fbbf24',
     summary: 'High-trust B2B referrals and direct member storefronts across Tirupati’s Zone XXVI (26) ecosystem.',
     targetHref: '#connect-tracker',
     cta: 'View B2B Tracker'
+  },
+  {
+    id: 'individual',
+    title: 'Individual Development',
+    icon: Sparkles,
+    accent: '#22d3ee',
+    summary: 'Effective Public Speaking (EPS), executive presence, and JCI signature training workshops.',
+    targetHref: '#pillars',
+    cta: 'Personal Growth'
+  },
+  {
+    id: 'innovation',
+    title: 'Entrepreneurship & Tech',
+    icon: Laptop,
+    accent: '#60a5fa',
+    summary: 'Empowering Tirupati founders with digital visiting cards, startup showcases, and modern platforms.',
+    targetHref: '#business-network',
+    cta: 'Browse Enterprises'
   },
   {
     id: 'community',
@@ -61,9 +74,9 @@ const HERO_FOCUS_PILLARS = [
     title: 'Health & Wellness',
     icon: HeartPulse,
     accent: '#f472b6',
-    summary: 'Walk the Talk 5K runs, Mega Blood Donation camps, and preventive orthopedic screenings.',
+    summary: 'Walk the Talk 5K runs, Mega Blood Donation camps, and preventive medical screenings.',
     targetHref: '#activities',
-    cta: 'Upcoming Camps'
+    cta: 'Health Drives'
   },
   {
     id: 'youth',
@@ -71,8 +84,35 @@ const HERO_FOCUS_PILLARS = [
     icon: GraduationCap,
     accent: '#a78bfa',
     summary: 'Campus leadership workshops, skill bootcamps, and Junior Jaycee career mentoring.',
-    targetHref: '#about-us',
+    targetHref: '#pillars',
     cta: 'Youth Programs'
+  },
+  {
+    id: 'internationalism',
+    title: 'Networking & Twinning',
+    icon: Globe,
+    accent: '#38bdf8',
+    summary: 'Inter-LO twinning across Zone XXVI, national conclaves, and global Jaycee friendships.',
+    targetHref: '#pillars',
+    cta: 'Chapter Alliances'
+  },
+  {
+    id: 'environment',
+    title: 'Green Tirupati & Eco',
+    icon: Trees,
+    accent: '#4ade80',
+    summary: 'Urban tree plantation drives, clean campus campaigns, and sustainable local business practices.',
+    targetHref: '#activities',
+    cta: 'Eco Initiatives'
+  },
+  {
+    id: 'fellowship',
+    title: 'Fellowship & Culture',
+    icon: Smile,
+    accent: '#fb923c',
+    summary: 'Family fellowships, milestone celebrations, and lifelong camaraderie across Tirupati Jaycees.',
+    targetHref: '#highlights',
+    cta: 'Celebrations'
   }
 ];
 
@@ -85,8 +125,8 @@ export default function Hero({
   connectFeed = [],
   siteSettings
 }) {
-  const [activeWidgetTab, setActiveWidgetTab] = useState('impact'); // 'impact' | 'spotlight' | 'chapter'
-  const [activeFocusId, setActiveFocusId] = useState('networking');
+  const [activeWidgetTab, setActiveWidgetTab] = useState('spotlight'); // 'spotlight' | 'impact' | 'chapter'
+  const [activeFocusId, setActiveFocusId] = useState('business');
 
   const isLiveMetrics = siteSettings?.publicB2BMode === 'LIVE_METRICS';
   const actualMetrics = computeActualChapterMetrics(connectFeed);
@@ -358,8 +398,8 @@ export default function Hero({
                 }}
               >
                 {[
-                  { id: 'impact', label: isLiveMetrics ? 'Live Metrics' : 'B2B Network' },
                   { id: 'spotlight', label: 'Spotlight' },
+                  { id: 'impact', label: isLiveMetrics ? 'Live Metrics' : 'B2B Network' },
                   { id: 'chapter', label: 'Chapter PST' }
                 ].map((tab) => {
                   const isActive = activeWidgetTab === tab.id;
@@ -491,7 +531,7 @@ export default function Hero({
                         style={{ width: '52px', height: '52px', borderRadius: '14px', objectFit: 'cover', border: '1px solid rgba(255,255,255,0.25)' }}
                       />
                       <div style={{ minWidth: 0 }}>
-                        <div style={{ fontWeight: '800', fontSize: '0.96rem', color: '#ffffff' }}>
+                        <div style={{ fontWeight: '800', fontSize: '0.94rem', color: '#ffffff', lineHeight: 1.25, wordBreak: 'break-word' }}>
                           {businessOfTheDay.name}
                         </div>
                         <div style={{ fontSize: '0.78rem', color: '#bae6fd' }}>
@@ -582,22 +622,22 @@ export default function Hero({
         </div>
 
         {/* ===================================================================
-            INTERACTIVE 6-PILLAR GLASS DOCK BAR (Directly matching mockup)
+            INTERACTIVE 10-PILLAR GLASS DOCK BAR
            =================================================================== */}
         <div
           style={{
-            background: 'rgba(6, 17, 44, 0.65)',
+            background: 'rgba(6, 17, 44, 0.68)',
             backdropFilter: 'blur(20px) saturate(180%)',
             WebkitBackdropFilter: 'blur(20px) saturate(180%)',
             border: '1px solid rgba(255, 255, 255, 0.16)',
             borderRadius: '22px',
-            padding: '16px 12px 14px',
+            padding: '14px 12px',
             boxShadow: '0 16px 40px rgba(4, 10, 23, 0.5)',
             marginBottom: '16px'
           }}
         >
           <div className="hero-pillars-strip">
-            {HERO_FOCUS_PILLARS.map((pillar, index) => {
+            {HERO_FOCUS_PILLARS.map((pillar) => {
               const IconComp = pillar.icon;
               const isSelected = activeFocusId === pillar.id;
               return (
@@ -606,9 +646,6 @@ export default function Hero({
                   onClick={() => setActiveFocusId(pillar.id)}
                   onMouseEnter={() => setActiveFocusId(pillar.id)}
                   className={`hero-pillar-tile ${isSelected ? 'active' : ''}`}
-                  style={{
-                    borderRight: index < HERO_FOCUS_PILLARS.length - 1 ? '1px solid rgba(255, 255, 255, 0.12)' : 'none'
-                  }}
                 >
                   <div
                     className="hero-pillar-icon"
@@ -620,7 +657,7 @@ export default function Hero({
                       boxShadow: isSelected ? `0 8px 22px ${pillar.accent}55` : 'none'
                     }}
                   >
-                    <IconComp size={20} color="#ffffff" />
+                    <IconComp size={18} color="#ffffff" />
                   </div>
                   <div className="hero-pillar-label">{pillar.title}</div>
                 </button>
@@ -711,28 +748,34 @@ export default function Hero({
       <style>{`
         .hero-pillars-strip {
           display: grid;
-          grid-template-columns: repeat(6, minmax(0, 1fr));
-          gap: 4px;
+          grid-template-columns: repeat(5, minmax(0, 1fr));
+          gap: 6px;
         }
         .hero-pillar-tile {
-          background: transparent;
-          border: none;
-          padding: 8px 6px;
+          background: rgba(255, 255, 255, 0.03);
+          border: 1px solid rgba(255, 255, 255, 0.07);
+          border-radius: 14px;
+          padding: 9px 6px;
           display: flex;
           flex-direction: column;
           align-items: center;
-          gap: 8px;
+          gap: 7px;
           cursor: pointer;
           text-align: center;
-          transition: transform 0.2s ease;
+          transition: all 0.2s ease;
+        }
+        .hero-pillar-tile.active {
+          background: rgba(56, 189, 248, 0.12);
+          border-color: rgba(56, 189, 248, 0.35);
         }
         .hero-pillar-tile:hover {
           transform: translateY(-2px);
+          background: rgba(255, 255, 255, 0.07);
         }
         .hero-pillar-icon {
-          width: 46px;
-          height: 46px;
-          border-radius: 14px;
+          width: 40px;
+          height: 40px;
+          border-radius: 12px;
           border: 1px solid rgba(255, 255, 255, 0.16);
           display: flex;
           align-items: center;
@@ -740,7 +783,7 @@ export default function Hero({
           transition: all 0.22s ease;
         }
         .hero-pillar-label {
-          font-size: 0.76rem;
+          font-size: 0.72rem;
           font-weight: 700;
           color: #cbd5e1;
           line-height: 1.25;
@@ -758,10 +801,7 @@ export default function Hero({
           }
           .hero-pillars-strip {
             grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 10px;
-          }
-          .hero-pillar-tile {
-            border-right: none !important;
+            gap: 8px;
           }
         }
         @media (max-width: 560px) {

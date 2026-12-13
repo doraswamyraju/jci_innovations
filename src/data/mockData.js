@@ -311,6 +311,22 @@ export const PILLARS = [
     tagline: 'Pioneering digital transformation for JCI',
     description: 'Creating cutting-edge digital platforms, automated business cards, QR attendance systems, and AI-enabled chapter workflows.',
     stats: 'Flagship Digital Platform'
+  },
+  {
+    id: 'environment',
+    title: 'Green Tirupati & Environment',
+    icon: 'Trees',
+    tagline: 'Sustainable civic drives, plantation & eco-awareness',
+    description: 'Championing clean Tirupati greenery drives, plastic-free conclaves, and eco-conscious business leadership.',
+    stats: 'Sustainability Action Pillar'
+  },
+  {
+    id: 'fellowship',
+    title: 'Family Fellowship & Culture',
+    icon: 'Smile',
+    tagline: 'Lifelong Jaycee friendships, family galas & milestones',
+    description: 'Celebrating member birthdays, wedding anniversaries, cultural festivals, and warm fellowship across Tirupati families.',
+    stats: 'Jaycee Brotherhood Pillar'
   }
 ];
 
