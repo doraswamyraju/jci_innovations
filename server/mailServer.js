@@ -496,6 +496,39 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
+      if (action === 'thank_you' && payload.leadId) {
+        let updatedLead = null;
+        const nextLeads = existingLeads.map((l) => {
+          if (l.id === payload.leadId) {
+            updatedLead = {
+              ...l,
+              thankYouSent: true,
+              thankYouAt: new Date().toISOString(),
+              thankYouNote: payload.message || ''
+            };
+            return updatedLead;
+          }
+          return l;
+        });
+        nextStore.leads = nextLeads;
+
+        if (updatedLead && updatedLead.referredByUserId) {
+          const wonAmt = Number(updatedLead.actualClosedValueINR || updatedLead.estimatedValueINR || 0);
+          const { nextNotifications } = appendNotification(nextStore, {
+            userId: updatedLead.referredByUserId,
+            eventType: 'THANK_YOU',
+            title: `Thank You from ${payload.senderName || updatedLead.assignedToName}!`,
+            desc: `${payload.message || `Closed "${updatedLead.title}"`}${wonAmt > 0 ? ` (₹${wonAmt.toLocaleString('en-IN')})` : ''}`,
+            targetTab: 'leads',
+            leadId: updatedLead.id
+          });
+          nextStore.notifications = nextNotifications;
+        }
+
+        writeStore(nextStore);
+        return sendJson(res, 200, { ok: true, lead: updatedLead, leads: nextLeads });
+      }
+
       if (action === 'delete' && payload.leadId) {
         const nextLeads = existingLeads.filter((l) => l.id !== payload.leadId);
         nextStore.leads = nextLeads;

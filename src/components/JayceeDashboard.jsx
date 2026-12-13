@@ -524,11 +524,15 @@ export default function JayceeDashboard({
 
   // Forms modals
   const [showAddLeadModal, setShowAddLeadModal] = useState(false);
+  const [leadFilter, setLeadFilter] = useState('ALL');
+  const [leadViewMode, setLeadViewMode] = useState('pipeline');
+  const [closingLeadModal, setClosingLeadModal] = useState(null);
+  const [editFollowUpModal, setEditFollowUpModal] = useState(null);
   const [newLeadForm, setNewLeadForm] = useState({
     title: '',
     clientName: '',
     clientPhone: '',
-    source: 'Website Public Directory / WhatsApp Click',
+    source: 'Direct Inbound / Chapter Referral',
     estimatedValueINR: '',
     notes: '',
     nextFollowUpDate: ''
@@ -1088,12 +1092,27 @@ export default function JayceeDashboard({
     unread: !n.serverRead && !readNotifIds.includes(n.id)
   }));
 
+  const isLeadOverdueSLA = (lead) => {
+    if (!lead || lead.stage !== 'NEW') return false;
+    const ts = Date.parse(lead.createdAt || '');
+    if (!Number.isFinite(ts)) return false;
+    return Date.now() - ts > 48 * 3600 * 1000;
+  };
+
+  const isLeadFollowUpDue = (lead) => {
+    if (!lead || lead.stage === 'CLOSED_WON' || lead.stage === 'CLOSED_LOST') return false;
+    const due = String(lead.nextFollowUpDate || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) return false;
+    const today = new Date().toISOString().slice(0, 10);
+    return due <= today;
+  };
+
   // Actions
-  const handleUpdateLeadStage = async (leadId, newStage, closedValue = null) => {
+  const handleUpdateLeadStage = async (leadId, newStage, closedValue = null, extraPatch = {}) => {
     const targetLead = leadsList.find((l) => l.id === leadId);
     const resolvedClosedValue =
       newStage === 'CLOSED_WON'
-        ? (closedValue !== null ? Number(closedValue) : Number(targetLead?.estimatedValueINR || 0))
+        ? (closedValue !== null && closedValue !== undefined ? Number(closedValue) : Number(targetLead?.actualClosedValueINR || targetLead?.estimatedValueINR || 0))
         : null;
 
     if (newStage === 'CLOSED_WON') {
@@ -1107,13 +1126,79 @@ export default function JayceeDashboard({
       leadId,
       newStage,
       resolvedClosedValue,
-      leadsList
+      leadsList,
+      extraPatch
     );
     setLeadsList(updatedLeads);
     if (onConnectFeedSync) {
       const updatedFeed = loadStoredData('jci_connect_feed', []);
       if (Array.isArray(updatedFeed)) onConnectFeedSync(updatedFeed);
     }
+    return updatedLeads;
+  };
+
+  const handleStageSelectChange = (lead, nextStage) => {
+    if (nextStage === 'CLOSED_WON') {
+      setClosingLeadModal({
+        lead,
+        closedValueINR: String(lead.actualClosedValueINR || lead.estimatedValueINR || ''),
+        notes: lead.notes || '',
+        sendThankYou: Boolean(lead.referredByUserId)
+      });
+      return;
+    }
+    handleUpdateLeadStage(lead.id, nextStage);
+  };
+
+  const handleConfirmCloseWon = async (e) => {
+    e.preventDefault();
+    if (!closingLeadModal?.lead) return;
+    const { lead, closedValueINR, notes, sendThankYou } = closingLeadModal;
+    const finalAmt = Number(closedValueINR || 0);
+    const updated = await handleUpdateLeadStage(lead.id, 'CLOSED_WON', finalAmt, {
+      notes: notes.trim() || lead.notes
+    });
+    if (sendThankYou && lead.referredByUserId) {
+      const thanked = await DatabaseService.sendReferralThankYou(
+        lead.id,
+        currentUser.fullName,
+        `Thank you for passing this warm Jaycee referral (${lead.title})!`,
+        updated
+      );
+      setLeadsList(thanked);
+      showToast('✓ Deal closed & Thank You alert sent to the referring Jaycee!');
+    }
+    setClosingLeadModal(null);
+  };
+
+  const handleSaveFollowUpUpdate = async (e) => {
+    e.preventDefault();
+    if (!editFollowUpModal?.id) return;
+    const updatedLeads = await DatabaseService.updateLeadStage(
+      editFollowUpModal.id,
+      editFollowUpModal.stage,
+      null,
+      leadsList,
+      {
+        nextFollowUpDate: editFollowUpModal.nextFollowUpDate,
+        estimatedValueINR: Number(editFollowUpModal.estimatedValueINR || 0),
+        notes: editFollowUpModal.notes.trim()
+      }
+    );
+    setLeadsList(updatedLeads);
+    setEditFollowUpModal(null);
+    showToast('✓ Follow-up schedule & notes updated!');
+  };
+
+  const handleSendThankYouDirect = async (lead) => {
+    const updated = await DatabaseService.sendReferralThankYou(
+      lead.id,
+      currentUser.fullName,
+      `Thank you for referring ${lead.clientName} (${lead.title})!`,
+      leadsList
+    );
+    setLeadsList(updated);
+    showToast(`✓ Thank You sent to ${lead.referrerName || 'referrer'}!`);
   };
 
   const handleCreateLead = async (e) => {
@@ -2839,63 +2924,283 @@ END:VCARD`;
                   <div style={{ fontSize: '0.72rem', color: '#64748b' }}>In Discussion / Proposals</div>
                 </div>
                 <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderTop: '3px solid #6366f1', borderRadius: '16px', padding: '18px', boxShadow: '0 4px 16px rgba(15,23,42,0.03)' }}>
-                  <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: '700' }}>MY CATALOG OFFERINGS</div>
-                  <div style={{ fontSize: '1.45rem', fontWeight: '800', color: '#4f46e5', margin: '4px 0' }}>{userProducts.length} Active</div>
-                  <div style={{ fontSize: '0.72rem', color: '#64748b' }}>Synced to Member Storefront</div>
+                  <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: '700' }}>OVERDUE / CONVERSION</div>
+                  <div style={{ fontSize: '1.45rem', fontWeight: '800', color: '#4f46e5', margin: '4px 0' }}>
+                    {visibleLeads.length > 0
+                      ? `${Math.round((visibleLeads.filter(l => l.stage === 'CLOSED_WON').length / visibleLeads.length) * 100)}% Won`
+                      : '0% Won'}
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: visibleLeads.some((l) => isLeadOverdueSLA(l) || isLeadFollowUpDue(l)) ? '#dc2626' : '#64748b', fontWeight: '600' }}>
+                    {visibleLeads.filter((l) => isLeadOverdueSLA(l) || isLeadFollowUpDue(l)).length} due / untouched &gt;48h
+                  </div>
                 </div>
               </div>
 
-              {/* Kanban / Cards Grid or Clean Empty State */}
-              {visibleLeads.length === 0 ? (
-                <div style={{
-                  background: '#ffffff',
-                  border: '1.5px dashed #cbd5e1',
-                  borderRadius: '18px',
-                  padding: '44px 24px',
-                  textAlign: 'center'
-                }}>
-                  <TrendingUp size={34} color="#0284c7" style={{ margin: '0 auto 12px' }} />
-                  <h3 style={{ fontSize: '1.08rem', fontWeight: '800', color: '#0b1f44', margin: '0 0 6px 0' }}>
-                    No Leads or Referrals Logged Yet
-                  </h3>
-                  <p style={{ fontSize: '0.84rem', color: '#64748b', maxWidth: '460px', margin: '0 auto 18px' }}>
-                    Your CRM starts completely clean. Log your first inbound enquiry or pass a member referral to track deals here.
-                  </p>
+              {/* Pipeline vs Chapter Leaderboard Switcher & Filter Pills */}
+              <div style={{
+                background: '#ffffff',
+                border: '1px solid #e2e8f0',
+                borderRadius: '14px',
+                padding: '12px 16px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '12px'
+              }}>
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  {leadViewMode === 'pipeline' && [
+                    { id: 'ALL', label: `All (${visibleLeads.length})` },
+                    { id: 'NEW', label: `Action Needed (${visibleLeads.filter(l => l.stage === 'NEW').length})` },
+                    { id: 'DUE_OR_OVERDUE', label: `Due / >48h Alert (${visibleLeads.filter(l => isLeadOverdueSLA(l) || isLeadFollowUpDue(l)).length})` },
+                    { id: 'ACTIVE_PROGRESS', label: `In Progress (${visibleLeads.filter(l => ['CONTACTED', 'IN_DISCUSSION', 'PROPOSAL_SENT'].includes(l.stage)).length})` },
+                    { id: 'CLOSED_WON', label: `Closed Won (${visibleLeads.filter(l => l.stage === 'CLOSED_WON').length})` },
+                    { id: 'CLOSED_LOST', label: `Lost (${visibleLeads.filter(l => l.stage === 'CLOSED_LOST').length})` }
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setLeadFilter(tab.id)}
+                      style={{
+                        background: leadFilter === tab.id ? '#005696' : '#f8fafc',
+                        color: leadFilter === tab.id ? '#ffffff' : '#475569',
+                        border: `1px solid ${leadFilter === tab.id ? '#005696' : '#e2e8f0'}`,
+                        padding: '6px 12px',
+                        borderRadius: '999px',
+                        fontSize: '0.75rem',
+                        fontWeight: '700',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div style={{ display: 'inline-flex', background: '#f1f5f9', padding: '4px', borderRadius: '10px', gap: '4px' }}>
                   <button
-                    onClick={() => setShowAddLeadModal(true)}
+                    type="button"
+                    onClick={() => setLeadViewMode('pipeline')}
                     style={{
-                      background: '#005696',
-                      color: '#ffffff',
+                      background: leadViewMode === 'pipeline' ? '#ffffff' : 'transparent',
+                      color: leadViewMode === 'pipeline' ? '#0b1f44' : '#64748b',
                       border: 'none',
-                      padding: '10px 18px',
-                      borderRadius: '10px',
-                      fontSize: '0.84rem',
-                      fontWeight: '700',
+                      padding: '6px 12px',
+                      borderRadius: '7px',
+                      fontSize: '0.76rem',
+                      fontWeight: '800',
                       cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '7px'
+                      boxShadow: leadViewMode === 'pipeline' ? '0 1px 4px rgba(0,0,0,0.08)' : 'none'
                     }}
                   >
-                    <PlusCircle size={16} />
-                    <span>Log First Lead / Referral</span>
+                    Pipeline View
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLeadViewMode('leaderboard')}
+                    style={{
+                      background: leadViewMode === 'leaderboard' ? '#ffffff' : 'transparent',
+                      color: leadViewMode === 'leaderboard' ? '#0b1f44' : '#64748b',
+                      border: 'none',
+                      padding: '6px 12px',
+                      borderRadius: '7px',
+                      fontSize: '0.76rem',
+                      fontWeight: '800',
+                      cursor: 'pointer',
+                      boxShadow: leadViewMode === 'leaderboard' ? '0 1px 4px rgba(0,0,0,0.08)' : 'none'
+                    }}
+                  >
+                    Givers &amp; Closers Leaderboard
                   </button>
                 </div>
-              ) : (
+              </div>
+
+              {leadViewMode === 'leaderboard' ? (() => {
+                const approvedForBoard = chapterMembersList.filter((m) => m.approvalStatus === 'APPROVED');
+                const scorecards = approvedForBoard.map((m) => {
+                  const givenViaLeads = leadsList.filter((l) => l.referredByUserId === m.id).length;
+                  const givenViaFeed = connectFeed.filter((c) => c.fromMember && m.fullName && c.fromMember.toLowerCase() === m.fullName.toLowerCase()).length;
+                  const connectsGiven = Math.max(givenViaLeads, givenViaFeed);
+                  const received = leadsList.filter((l) => l.assignedToId === m.id);
+                  const wonDeals = received.filter((l) => l.stage === 'CLOSED_WON');
+                  const closedRevenueINR = wonDeals.reduce((sum, l) => sum + Number(l.actualClosedValueINR || l.estimatedValueINR || 0), 0);
+                  const conversionPct = received.length > 0 ? Math.round((wonDeals.length / received.length) * 100) : 0;
+                  return {
+                    id: m.id,
+                    fullName: m.fullName,
+                    businessName: m.businessName || 'Member Enterprise',
+                    avatar: m.avatar,
+                    connectsGiven,
+                    leadsReceived: received.length,
+                    dealsWonCount: wonDeals.length,
+                    closedRevenueINR,
+                    conversionPct
+                  };
+                });
+
+                const myScore = scorecards.find((s) => s.id === currentUser.id) || {
+                  connectsGiven: leadsList.filter((l) => l.referredByUserId === currentUser.id).length,
+                  leadsReceived: visibleLeads.length,
+                  dealsWonCount: visibleLeads.filter((l) => l.stage === 'CLOSED_WON').length,
+                  closedRevenueINR: visibleLeads.filter((l) => l.stage === 'CLOSED_WON').reduce((a, b) => a + Number(b.actualClosedValueINR || b.estimatedValueINR || 0), 0),
+                  conversionPct: visibleLeads.length > 0 ? Math.round((visibleLeads.filter((l) => l.stage === 'CLOSED_WON').length / visibleLeads.length) * 100) : 0
+                };
+                const topGivers = [...scorecards].sort((a, b) => b.connectsGiven - a.connectsGiven || b.closedRevenueINR - a.closedRevenueINR);
+                const topClosers = [...scorecards].sort((a, b) => b.closedRevenueINR - a.closedRevenueINR || b.dealsWonCount - a.dealsWonCount);
+
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+                    {/* Personal Reciprocity Scorecard */}
+                    <div style={{ background: 'linear-gradient(135deg, #0b1f44 0%, #005696 100%)', borderRadius: '18px', padding: '20px 24px', color: '#ffffff' }}>
+                      <div style={{ fontSize: '0.72rem', fontWeight: '800', color: '#fbbf24', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '6px' }}>
+                        My Givers Gain &amp; Conversion Scorecard
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '14px', marginTop: '10px' }}>
+                        <div>
+                          <div style={{ fontSize: '0.74rem', color: '#bae6fd' }}>Connects Passed</div>
+                          <div style={{ fontSize: '1.5rem', fontWeight: '900' }}>{myScore.connectsGiven}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '0.74rem', color: '#bae6fd' }}>Leads Received</div>
+                          <div style={{ fontSize: '1.5rem', fontWeight: '900' }}>{myScore.leadsReceived}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '0.74rem', color: '#bae6fd' }}>Conversion Rate</div>
+                          <div style={{ fontSize: '1.5rem', fontWeight: '900', color: '#34d399' }}>{myScore.conversionPct}%</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '0.74rem', color: '#bae6fd' }}>Closed Revenue</div>
+                          <div style={{ fontSize: '1.5rem', fontWeight: '900', color: '#fbbf24' }}>₹ {myScore.closedRevenueINR.toLocaleString('en-IN')}</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '16px' }}>
+                      {/* Top Connect Givers */}
+                      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '20px' }}>
+                        <h3 style={{ fontSize: '1.02rem', fontWeight: '800', color: '#0b1f44', margin: '0 0 12px 0' }}>
+                          Top Connect Givers (Referrals Passed)
+                        </h3>
+                        {topGivers.length === 0 ? (
+                          <div style={{ color: '#64748b', fontSize: '0.84rem' }}>Approve chapter members to track chapter referrals.</div>
+                        ) : (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                            {topGivers.slice(0, 8).map((row, idx) => (
+                              <div key={row.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '10px 12px', background: idx === 0 && row.connectsGiven > 0 ? '#fffbeb' : '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                                  <span style={{ fontWeight: '900', fontSize: '0.85rem', color: idx === 0 ? '#d97706' : '#64748b', width: '20px' }}>#{idx + 1}</span>
+                                  {row.avatar && <img src={row.avatar} alt={row.fullName} style={{ width: '34px', height: '34px', borderRadius: '50%', objectFit: 'cover' }} />}
+                                  <div style={{ minWidth: 0 }}>
+                                    <div style={{ fontWeight: '800', fontSize: '0.84rem', color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{row.fullName}</div>
+                                    <div style={{ fontSize: '0.72rem', color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{row.businessName}</div>
+                                  </div>
+                                </div>
+                                <span style={{ background: '#e0f2fe', color: '#0369a1', fontWeight: '800', fontSize: '0.76rem', padding: '4px 10px', borderRadius: '999px', flexShrink: 0 }}>
+                                  {row.connectsGiven} Given
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Top Closers */}
+                      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '20px' }}>
+                        <h3 style={{ fontSize: '1.02rem', fontWeight: '800', color: '#0b1f44', margin: '0 0 12px 0' }}>
+                          Top Converting Enterprises (Closed ₹)
+                        </h3>
+                        {topClosers.length === 0 ? (
+                          <div style={{ color: '#64748b', fontSize: '0.84rem' }}>Approve chapter members to track closed business.</div>
+                        ) : (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                            {topClosers.slice(0, 8).map((row, idx) => (
+                              <div key={row.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '10px 12px', background: idx === 0 && row.closedRevenueINR > 0 ? '#ecfdf5' : '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                                  <span style={{ fontWeight: '900', fontSize: '0.85rem', color: idx === 0 ? '#059669' : '#64748b', width: '20px' }}>#{idx + 1}</span>
+                                  {row.avatar && <img src={row.avatar} alt={row.fullName} style={{ width: '34px', height: '34px', borderRadius: '50%', objectFit: 'cover' }} />}
+                                  <div style={{ minWidth: 0 }}>
+                                    <div style={{ fontWeight: '800', fontSize: '0.84rem', color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{row.businessName}</div>
+                                    <div style={{ fontSize: '0.72rem', color: '#64748b' }}>{row.dealsWonCount} Won • {row.conversionPct}% Rate</div>
+                                  </div>
+                                </div>
+                                <span style={{ background: '#dcfce7', color: '#065f46', fontWeight: '800', fontSize: '0.76rem', padding: '4px 10px', borderRadius: '999px', flexShrink: 0 }}>
+                                  ₹ {row.closedRevenueINR.toLocaleString('en-IN')}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })() : (() => {
+                const filteredLeads = visibleLeads.filter((l) => {
+                  if (leadFilter === 'ALL') return true;
+                  if (leadFilter === 'NEW') return l.stage === 'NEW';
+                  if (leadFilter === 'DUE_OR_OVERDUE') return isLeadOverdueSLA(l) || isLeadFollowUpDue(l);
+                  if (leadFilter === 'ACTIVE_PROGRESS') return ['CONTACTED', 'IN_DISCUSSION', 'PROPOSAL_SENT'].includes(l.stage);
+                  return l.stage === leadFilter;
+                });
+
+                if (filteredLeads.length === 0) {
+                  return (
+                    <div style={{
+                      background: '#ffffff',
+                      border: '1.5px dashed #cbd5e1',
+                      borderRadius: '18px',
+                      padding: '44px 24px',
+                      textAlign: 'center'
+                    }}>
+                      <TrendingUp size={34} color="#0284c7" style={{ margin: '0 auto 12px' }} />
+                      <h3 style={{ fontSize: '1.08rem', fontWeight: '800', color: '#0b1f44', margin: '0 0 6px 0' }}>
+                        {visibleLeads.length === 0 ? 'No Leads or Referrals Logged Yet' : 'No Leads Match This Filter'}
+                      </h3>
+                      <p style={{ fontSize: '0.84rem', color: '#64748b', maxWidth: '460px', margin: '0 auto 18px' }}>
+                        {visibleLeads.length === 0
+                          ? 'Your CRM starts completely clean. Log your first inbound enquiry or pass a member referral to track deals here.'
+                          : 'Try switching back to All or logging a new referral.'}
+                      </p>
+                      <button
+                        onClick={() => visibleLeads.length === 0 ? setShowAddLeadModal(true) : setLeadFilter('ALL')}
+                        style={{
+                          background: '#005696',
+                          color: '#ffffff',
+                          border: 'none',
+                          padding: '10px 18px',
+                          borderRadius: '10px',
+                          fontSize: '0.84rem',
+                          fontWeight: '700',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '7px'
+                        }}
+                      >
+                        <PlusCircle size={16} />
+                        <span>{visibleLeads.length === 0 ? 'Log First Lead / Referral' : 'Show All Leads'}</span>
+                      </button>
+                    </div>
+                  );
+                }
+
+                return (
               <div style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(295px, 1fr))',
                 gap: '16px'
               }}>
-                {visibleLeads.map(lead => {
+                {filteredLeads.map(lead => {
                   const isWon = lead.stage === 'CLOSED_WON';
                   const isLost = lead.stage === 'CLOSED_LOST';
+                  const overdueSla = isLeadOverdueSLA(lead);
+                  const followUpDue = isLeadFollowUpDue(lead);
                   return (
                     <div
                       key={lead.id}
                       style={{
                         background: '#ffffff',
-                        border: isWon ? '1.5px solid #10b981' : isLost ? '1.5px solid #ef4444' : '1px solid #e2e8f0',
+                        border: isWon ? '1.5px solid #10b981' : overdueSla ? '1.5px solid #f97316' : isLost ? '1.5px solid #ef4444' : '1px solid #e2e8f0',
                         borderRadius: '16px',
                         padding: '20px',
                         display: 'flex',
@@ -2928,6 +3233,30 @@ END:VCARD`;
                               {lead.temperature}
                             </span>
                           )}
+                          {overdueSla && (
+                            <span style={{
+                              background: '#fee2e2',
+                              color: '#b91c1c',
+                              fontSize: '0.68rem',
+                              fontWeight: '800',
+                              padding: '3px 8px',
+                              borderRadius: '8px'
+                            }}>
+                              ⚠ Untouched &gt;48h
+                            </span>
+                          )}
+                          {!overdueSla && followUpDue && (
+                            <span style={{
+                              background: '#fef3c7',
+                              color: '#b45309',
+                              fontSize: '0.68rem',
+                              fontWeight: '800',
+                              padding: '3px 8px',
+                              borderRadius: '8px'
+                            }}>
+                              Follow-Up Due
+                            </span>
+                          )}
                         </div>
 
                         <span style={{
@@ -2955,8 +3284,8 @@ END:VCARD`;
                             Referred / Via: {lead.referrerName}
                           </div>
                         )}
-                        {lead.clientPhone && (
-                          <div style={{ marginTop: '6px' }}>
+                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '8px' }}>
+                          {lead.clientPhone && (
                             <a
                               href={`tel:${lead.clientPhone}`}
                               style={{
@@ -2966,9 +3295,9 @@ END:VCARD`;
                                 background: '#eff6ff',
                                 border: '1px solid #bfdbfe',
                                 color: '#005696',
-                                padding: '4px 10px',
+                                padding: '5px 10px',
                                 borderRadius: '8px',
-                                fontSize: '0.76rem',
+                                fontSize: '0.75rem',
                                 fontWeight: '700',
                                 textDecoration: 'none'
                               }}
@@ -2976,8 +3305,37 @@ END:VCARD`;
                               <Phone size={12} />
                               <span>Call {lead.clientPhone}</span>
                             </a>
-                          </div>
-                        )}
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditFollowUpModal({
+                                id: lead.id,
+                                stage: lead.stage || 'NEW',
+                                title: lead.title,
+                                nextFollowUpDate: lead.nextFollowUpDate || new Date().toISOString().slice(0, 10),
+                                estimatedValueINR: String(lead.estimatedValueINR || ''),
+                                notes: lead.notes || ''
+                              })
+                            }
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              background: '#f8fafc',
+                              border: '1px solid #cbd5e1',
+                              color: '#334155',
+                              padding: '5px 10px',
+                              borderRadius: '8px',
+                              fontSize: '0.74rem',
+                              fontWeight: '700',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            <Edit3 size={12} />
+                            <span>Notes / Follow-Up</span>
+                          </button>
+                        </div>
                       </div>
 
                       <div style={{
@@ -2992,20 +3350,49 @@ END:VCARD`;
                         <div>
                           <div style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: '700' }}>DEAL VALUE</div>
                           <div style={{ fontSize: '1rem', fontWeight: '800', color: isWon ? '#059669' : '#005696' }}>
-                            ₹ {(isWon ? lead.actualClosedValueINR : lead.estimatedValueINR).toLocaleString()}
+                            ₹ {(isWon ? (lead.actualClosedValueINR || 0) : (lead.estimatedValueINR || 0)).toLocaleString()}
                           </div>
                         </div>
                         <div style={{ textAlign: 'right' }}>
                           <div style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: '700' }}>FOLLOW UP</div>
-                          <div style={{ fontSize: '0.78rem', color: '#334155', fontWeight: '600' }}>
-                            {lead.nextFollowUpDate}
+                          <div style={{ fontSize: '0.78rem', color: followUpDue ? '#dc2626' : '#334155', fontWeight: '700' }}>
+                            {lead.nextFollowUpDate || 'Not set'}
                           </div>
                         </div>
                       </div>
 
                       <p style={{ fontSize: '0.76rem', color: '#64748b', fontStyle: 'italic', margin: 0, lineHeight: '1.4' }}>
-                        "{lead.notes}"
+                        &quot;{lead.notes}&quot;
                       </p>
+
+                      {isWon && lead.referredByUserId && (
+                        <div>
+                          {lead.thankYouSent ? (
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.74rem', fontWeight: '700', color: '#059669', background: '#ecfdf5', padding: '5px 10px', borderRadius: '8px' }}>
+                              <CheckCircle2 size={13} />
+                              <span>Thank You Sent to Referrer</span>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleSendThankYouDirect(lead)}
+                              style={{
+                                width: '100%',
+                                background: '#fffbeb',
+                                border: '1px solid #fde68a',
+                                color: '#b45309',
+                                padding: '7px 10px',
+                                borderRadius: '8px',
+                                fontSize: '0.76rem',
+                                fontWeight: '800',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              Send Thank You Alert to Referrer
+                            </button>
+                          )}
+                        </div>
+                      )}
 
                       <div style={{
                         marginTop: 'auto',
@@ -3019,7 +3406,7 @@ END:VCARD`;
                         <label style={{ fontSize: '0.74rem', color: '#64748b', fontWeight: '700' }}>UPDATE STAGE:</label>
                         <select
                           value={lead.stage}
-                          onChange={(e) => handleUpdateLeadStage(lead.id, e.target.value)}
+                          onChange={(e) => handleStageSelectChange(lead, e.target.value)}
                           style={{
                             background: '#ffffff',
                             color: '#0f172a',
@@ -3037,7 +3424,7 @@ END:VCARD`;
                           <option value="CONTACTED">Contacted</option>
                           <option value="IN_DISCUSSION">In Discussion</option>
                           <option value="PROPOSAL_SENT">Proposal Sent</option>
-                          <option value="CLOSED_WON">Closed Won (Success!)</option>
+                          <option value="CLOSED_WON">Closed Won (Confirm Value)</option>
                           <option value="CLOSED_LOST">Closed Lost</option>
                         </select>
                         <button
@@ -3062,7 +3449,8 @@ END:VCARD`;
                   );
                 })}
               </div>
-              )}
+                );
+              })()}
             </div>
           )}
 
@@ -7473,6 +7861,166 @@ END:VCARD`;
                   style={{ flex: 1, background: '#005696', border: 'none', color: '#ffffff', padding: '9px', borderRadius: '8px', fontSize: '0.82rem', fontWeight: '700', cursor: 'pointer' }}
                 >
                   Save Lead
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          SUB-MODAL: CONFIRM CLOSED WON VALUE & THANK REFERRER
+         ========================================================================= */}
+      {closingLeadModal && (
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 1300,
+          background: 'rgba(15, 23, 42, 0.65)',
+          backdropFilter: 'blur(4px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '16px'
+        }}>
+          <div style={{
+            background: '#ffffff',
+            borderRadius: '16px',
+            width: '100%',
+            maxWidth: '460px',
+            padding: '24px',
+            boxShadow: '0 20px 40px rgba(0,0,0,0.16)'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+              <h3 style={{ fontSize: '1.15rem', fontWeight: '800', color: '#0b1f44', margin: 0 }}>
+                Confirm Closed Deal Value
+              </h3>
+              <button onClick={() => setClosingLeadModal(null)} style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer' }}>
+                <X size={18} />
+              </button>
+            </div>
+            <p style={{ fontSize: '0.82rem', color: '#64748b', marginBottom: '14px' }}>
+              Record the final closed revenue for <strong>{closingLeadModal.lead.title}</strong> to update your conversion metrics and chapter tracker.
+            </p>
+            <form onSubmit={handleConfirmCloseWon} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div>
+                <label style={{ fontSize: '0.75rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                  Final Closed Value in INR (₹) *
+                </label>
+                <input
+                  type="number"
+                  required
+                  min="0"
+                  placeholder="e.g. 125000"
+                  value={closingLeadModal.closedValueINR}
+                  onChange={(e) => setClosingLeadModal({ ...closingLeadModal, closedValueINR: e.target.value })}
+                  style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '10px 12px', fontSize: '1rem', fontWeight: '800' }}
+                />
+              </div>
+              <div>
+                <label style={{ fontSize: '0.75rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                  Closing Notes / Reference
+                </label>
+                <textarea
+                  rows={2}
+                  value={closingLeadModal.notes}
+                  onChange={(e) => setClosingLeadModal({ ...closingLeadModal, notes: e.target.value })}
+                  style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
+                />
+              </div>
+              {closingLeadModal.lead.referredByUserId && (
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', padding: '10px 12px', fontSize: '0.8rem', color: '#92400e', fontWeight: '700', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={closingLeadModal.sendThankYou}
+                    onChange={(e) => setClosingLeadModal({ ...closingLeadModal, sendThankYou: e.target.checked })}
+                  />
+                  <span>Notify &amp; Thank Referrer ({closingLeadModal.lead.referrerName})</span>
+                </label>
+              )}
+              <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
+                <button type="button" onClick={() => setClosingLeadModal(null)} style={{ flex: 1, background: '#f1f5f9', border: 'none', color: '#475569', padding: '9px', borderRadius: '8px', fontSize: '0.82rem', cursor: 'pointer' }}>
+                  Cancel
+                </button>
+                <button type="submit" style={{ flex: 1, background: '#059669', border: 'none', color: '#ffffff', padding: '9px', borderRadius: '8px', fontSize: '0.82rem', fontWeight: '700', cursor: 'pointer' }}>
+                  Confirm Deal Won
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          SUB-MODAL: EDIT FOLLOW-UP & NOTES
+         ========================================================================= */}
+      {editFollowUpModal && (
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 1300,
+          background: 'rgba(15, 23, 42, 0.65)',
+          backdropFilter: 'blur(4px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '16px'
+        }}>
+          <div style={{
+            background: '#ffffff',
+            borderRadius: '16px',
+            width: '100%',
+            maxWidth: '440px',
+            padding: '24px',
+            boxShadow: '0 20px 40px rgba(0,0,0,0.16)'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+              <h3 style={{ fontSize: '1.1rem', fontWeight: '800', color: '#0b1f44', margin: 0 }}>
+                Update Follow-Up &amp; Notes
+              </h3>
+              <button onClick={() => setEditFollowUpModal(null)} style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer' }}>
+                <X size={18} />
+              </button>
+            </div>
+            <div style={{ fontSize: '0.8rem', color: '#64748b', marginBottom: '12px' }}>{editFollowUpModal.title}</div>
+            <form onSubmit={handleSaveFollowUpUpdate} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                <div>
+                  <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>Next Follow-Up Date</label>
+                  <input
+                    type="date"
+                    required
+                    value={editFollowUpModal.nextFollowUpDate}
+                    onChange={(e) => setEditFollowUpModal({ ...editFollowUpModal, nextFollowUpDate: e.target.value })}
+                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 10px', fontSize: '0.84rem' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>Est. Deal Value (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={editFollowUpModal.estimatedValueINR}
+                    onChange={(e) => setEditFollowUpModal({ ...editFollowUpModal, estimatedValueINR: e.target.value })}
+                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 10px', fontSize: '0.84rem' }}
+                  />
+                </div>
+              </div>
+              <div>
+                <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '4px' }}>Call / Discussion Notes</label>
+                <textarea
+                  rows={3}
+                  value={editFollowUpModal.notes}
+                  onChange={(e) => setEditFollowUpModal({ ...editFollowUpModal, notes: e.target.value })}
+                  style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 10px', fontSize: '0.84rem' }}
+                />
+              </div>
+              <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
+                <button type="button" onClick={() => setEditFollowUpModal(null)} style={{ flex: 1, background: '#f1f5f9', border: 'none', color: '#475569', padding: '9px', borderRadius: '8px', fontSize: '0.82rem', cursor: 'pointer' }}>
+                  Cancel
+                </button>
+                <button type="submit" style={{ flex: 1, background: '#005696', border: 'none', color: '#ffffff', padding: '9px', borderRadius: '8px', fontSize: '0.82rem', fontWeight: '700', cursor: 'pointer' }}>
+                  Save Update
                 </button>
               </div>
             </form>

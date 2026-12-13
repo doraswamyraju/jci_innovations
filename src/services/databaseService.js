@@ -137,6 +137,17 @@ export const DatabaseService = {
     await apiPost('/api/leads', { action: 'delete', leadId });
     return updated;
   },
+  sendReferralThankYou: async (leadId, senderName, message, currentList = []) => {
+    const updated = (Array.isArray(currentList) ? currentList : []).map((l) =>
+      l.id === leadId
+        ? { ...l, thankYouSent: true, thankYouAt: new Date().toISOString(), thankYouNote: message }
+        : l
+    );
+    saveStoredData('jci_leads', updated);
+    saveStoredData('jci_db_leads', updated);
+    await apiPost('/api/leads', { action: 'thank_you', leadId, senderName, message });
+    return updated;
+  },
 
   // Unified Incoming Lead / Storefront Enquiry / Pass-a-Connect Submission
   submitIncomingLead: async ({
