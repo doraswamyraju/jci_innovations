@@ -79,6 +79,8 @@ export default function MemberOnboardingModal({
   const [isSpouseCompressing, setIsSpouseCompressing] = useState(false);
   const [isAadhaarCompressing, setIsAadhaarCompressing] = useState(false);
   const [isJciIdCompressing, setIsJciIdCompressing] = useState(false);
+  const [isLogoCompressing, setIsLogoCompressing] = useState(false);
+  const [isBannerCompressing, setIsBannerCompressing] = useState(false);
   const [showPass, setShowPass] = useState(false);
   const [showConfirmPass, setShowConfirmPass] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -120,7 +122,11 @@ export default function MemberOnboardingModal({
     businessAddress: '',
     businessPhone: initialUser?.phone || '',
     website: '',
-    memberDiscount: ''
+    memberDiscount: '',
+    businessLogo: '',
+    businessLogoFileName: '',
+    businessBanner: '',
+    businessBannerFileName: ''
   });
 
   const [offerings, setOfferings] = useState([]);
@@ -183,6 +189,44 @@ export default function MemberOnboardingModal({
       setErrorMsg(err.message || 'Could not process JCI ID card image.');
     } finally {
       setIsJciIdCompressing(false);
+    }
+  };
+
+  const handleBusinessLogoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErrorMsg('');
+    setIsLogoCompressing(true);
+    try {
+      const dataUrl = await readAndCompressImageFile(file, 480);
+      setForm((prev) => ({
+        ...prev,
+        businessLogo: dataUrl,
+        businessLogoFileName: file.name
+      }));
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not process business logo.');
+    } finally {
+      setIsLogoCompressing(false);
+    }
+  };
+
+  const handleBusinessBannerUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErrorMsg('');
+    setIsBannerCompressing(true);
+    try {
+      const dataUrl = await readAndCompressImageFile(file, 1100);
+      setForm((prev) => ({
+        ...prev,
+        businessBanner: dataUrl,
+        businessBannerFileName: file.name
+      }));
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not process business banner image.');
+    } finally {
+      setIsBannerCompressing(false);
     }
   };
 
@@ -370,6 +414,8 @@ export default function MemberOnboardingModal({
       businessAddress: form.businessAddress.trim() || 'Tirupati, AP, India',
       website: form.website.trim(),
       memberDiscount: form.memberDiscount.trim(),
+      businessLogo: form.businessLogo || '',
+      businessBanner: form.businessBanner || '',
       tenantEnabled: false,
       cardTheme: 'royal-blue',
       approvalStatus: 'PENDING_APPROVAL',
@@ -1530,6 +1576,47 @@ export default function MemberOnboardingModal({
                       onChange={(e) => setForm({ ...form, memberDiscount: e.target.value })}
                       style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
                     />
+                  </div>
+
+                  {/* Business Logo & Business Banner Uploads */}
+                  <div className="responsive-grid-2">
+                    <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '12px' }}>
+                      <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '6px' }}>
+                        Business Logo (Optional)
+                      </label>
+                      <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '10px', background: '#ffffff', border: '1.5px dashed #38bdf8', borderRadius: '8px', color: '#0369a1', fontSize: '0.78rem', fontWeight: '700', cursor: 'pointer' }}>
+                        <Upload size={14} />
+                        <span>{isLogoCompressing ? 'Processing...' : form.businessLogoFileName || 'Upload Business Logo'}</span>
+                        <input type="file" accept="image/*" onChange={handleBusinessLogoUpload} style={{ display: 'none' }} />
+                      </label>
+                      {form.businessLogo && (
+                        <div style={{ marginTop: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <img src={form.businessLogo} alt="Business Logo" style={{ width: '44px', height: '44px', borderRadius: '8px', objectFit: 'cover', border: '1px solid #cbd5e1' }} />
+                          <button type="button" onClick={() => setForm({ ...form, businessLogo: '', businessLogoFileName: '' })} style={{ background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: '6px', padding: '4px 8px', fontSize: '0.7rem', fontWeight: '700', cursor: 'pointer' }}>
+                            Remove
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '12px' }}>
+                      <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '6px' }}>
+                        Business Cover Banner (Wide Image, Optional)
+                      </label>
+                      <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '10px', background: '#ffffff', border: '1.5px dashed #38bdf8', borderRadius: '8px', color: '#0369a1', fontSize: '0.78rem', fontWeight: '700', cursor: 'pointer' }}>
+                        <Upload size={14} />
+                        <span>{isBannerCompressing ? 'Processing...' : form.businessBannerFileName || 'Upload Business Banner'}</span>
+                        <input type="file" accept="image/*" onChange={handleBusinessBannerUpload} style={{ display: 'none' }} />
+                      </label>
+                      {form.businessBanner && (
+                        <div style={{ marginTop: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <img src={form.businessBanner} alt="Business Banner" style={{ width: '76px', height: '44px', borderRadius: '8px', objectFit: 'cover', border: '1px solid #cbd5e1' }} />
+                          <button type="button" onClick={() => setForm({ ...form, businessBanner: '', businessBannerFileName: '' })} style={{ background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: '6px', padding: '4px 8px', fontSize: '0.7rem', fontWeight: '700', cursor: 'pointer' }}>
+                            Remove
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </>
               )}

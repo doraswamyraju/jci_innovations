@@ -565,6 +565,8 @@ export default function JayceeDashboard({
     businessAddress: u.businessAddress || '',
     website: u.website || '',
     memberDiscount: u.memberDiscount || '',
+    businessLogo: u.businessLogo || '',
+    businessBanner: u.businessBanner || '',
     documents: Array.isArray(u.documents) ? u.documents : []
   });
 
@@ -648,6 +650,8 @@ export default function JayceeDashboard({
         businessAddress: profileForm.businessAddress.trim(),
         website: profileForm.website.trim(),
         memberDiscount: profileForm.memberDiscount.trim(),
+        businessLogo: profileForm.businessLogo || '',
+        businessBanner: profileForm.businessBanner || '',
         documents: Array.isArray(profileForm.documents) ? profileForm.documents : [],
         aadhaarProof: profileForm.aadhaarImage
           ? {
@@ -3309,6 +3313,51 @@ END:VCARD`;
                       placeholder="e.g. 15% Priority Consultation Discount for JCI Members"
                       style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
                     />
+                  </div>
+                </div>
+
+                {/* Business Logo & Cover Banner Uploaders */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px', marginTop: '4px' }}>
+                  <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '12px 14px' }}>
+                    <div style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', marginBottom: '8px' }}>
+                      Business Logo (Shown in Business of the Day &amp; Directory)
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                      {profileForm.businessLogo && (
+                        <img src={profileForm.businessLogo} alt="Business Logo" style={{ width: '54px', height: '54px', borderRadius: '10px', objectFit: 'cover', border: '1px solid #cbd5e1', background: '#ffffff' }} />
+                      )}
+                      <label style={{ background: '#ffffff', border: '1.5px dashed #38bdf8', color: '#0369a1', padding: '7px 12px', borderRadius: '8px', fontSize: '0.76rem', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                        <Upload size={14} />
+                        <span>{profileForm.businessLogo ? 'Replace Business Logo' : 'Upload Business Logo'}</span>
+                        <input type="file" accept="image/*" onChange={(e) => handleProfileImageUpload(e, 'businessLogo', 480)} style={{ display: 'none' }} />
+                      </label>
+                      {profileForm.businessLogo && (
+                        <button type="button" onClick={() => setProfileForm({ ...profileForm, businessLogo: '' })} style={{ background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: '6px', padding: '5px 9px', fontSize: '0.72rem', fontWeight: '700', cursor: 'pointer' }}>
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '12px 14px' }}>
+                    <div style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', marginBottom: '8px' }}>
+                      Business Cover Banner (Shown on Directory Card &amp; Your Storefront)
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                      {profileForm.businessBanner && (
+                        <img src={profileForm.businessBanner} alt="Business Banner" style={{ width: '96px', height: '54px', borderRadius: '10px', objectFit: 'cover', border: '1px solid #cbd5e1', background: '#ffffff' }} />
+                      )}
+                      <label style={{ background: '#ffffff', border: '1.5px dashed #38bdf8', color: '#0369a1', padding: '7px 12px', borderRadius: '8px', fontSize: '0.76rem', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                        <Upload size={14} />
+                        <span>{profileForm.businessBanner ? 'Replace Banner' : 'Upload Cover Banner'}</span>
+                        <input type="file" accept="image/*" onChange={(e) => handleProfileImageUpload(e, 'businessBanner', 1100)} style={{ display: 'none' }} />
+                      </label>
+                      {profileForm.businessBanner && (
+                        <button type="button" onClick={() => setProfileForm({ ...profileForm, businessBanner: '' })} style={{ background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: '6px', padding: '5px 9px', fontSize: '0.72rem', fontWeight: '700', cursor: 'pointer' }}>
+                          Remove
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -6187,6 +6236,32 @@ END:VCARD`;
                   subtitle: member.spouseName ? `Spouse: ${member.spouseName}` : 'Anniversary Wishes Photo',
                   imageUrl: member.spouseAvatar,
                   fileName: `${member.fullName}-spouse.jpg`
+                });
+              }
+              if (member.businessLogo) {
+                items.push({
+                  id: `${member.id}-biz-logo`,
+                  kind: 'BUSINESS_PRODUCT',
+                  badge: 'Business Logo',
+                  badgeBg: '#e0f2fe',
+                  badgeColor: '#0369a1',
+                  title: member.businessName || 'Business Logo',
+                  subtitle: 'Enterprise Logo',
+                  imageUrl: member.businessLogo,
+                  fileName: `${member.fullName}-business-logo.jpg`
+                });
+              }
+              if (member.businessBanner) {
+                items.push({
+                  id: `${member.id}-biz-banner`,
+                  kind: 'BUSINESS_PRODUCT',
+                  badge: 'Business Banner',
+                  badgeBg: '#dcfce7',
+                  badgeColor: '#166534',
+                  title: `${member.businessName || 'Enterprise'} Cover Banner`,
+                  subtitle: 'Directory & Website Banner',
+                  imageUrl: member.businessBanner,
+                  fileName: `${member.fullName}-business-banner.jpg`
                 });
               }
               if (Array.isArray(member.products)) {

@@ -72,7 +72,7 @@ export default function MemberProfilePage({
 
   const profileUrl = `${window.location.origin}/#profile/${encodeURIComponent(member.id)}`;
   const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(profileUrl)}&color=005696&bgcolor=ffffff&qzone=1`;
-  const coverImage = matchedBiz?.coverImage || '/tirupati-hero.jpg';
+  const coverImage = member.businessBanner || matchedBiz?.coverImage || '/tirupati-hero.jpg';
   const whatsappNum = member.whatsapp || (member.phone ? member.phone.replace(/[^0-9]/g, '') : '917997991101');
 
   const journey = member.jciJourney || {
