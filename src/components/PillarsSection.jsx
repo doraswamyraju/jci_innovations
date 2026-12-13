@@ -46,8 +46,8 @@ export default function PillarsSection({ onOpenAboutPage, hidePageCta = false })
           </p>
         </div>
 
-        {/* Pillars Grid */}
-        <div className="grid-4" style={{ marginBottom: '40px' }}>
+        {/* Pillars Grid (5x2 Desktop, 2-col Tablet, 1-col Mobile) */}
+        <div className="pillars-grid-10" style={{ marginBottom: '40px' }}>
           {PILLARS.map((pillar) => {
             const IconComponent = iconMap[pillar.icon] || Award;
             const isSelected = activePillar.id === pillar.id;
@@ -130,7 +130,7 @@ export default function PillarsSection({ onOpenAboutPage, hidePageCta = false })
             padding: '20px 24px',
             textAlign: 'center'
           }}>
-            <div style={{ fontSize: '0.8rem', color: '#cbd5e1', marginBottom: '4px' }}>Impact Recorded</div>
+            <div style={{ fontSize: '0.8rem', color: '#cbd5e1', marginBottom: '4px' }}>Focus Track</div>
             <div style={{ fontSize: '1.3rem', fontWeight: '900', color: '#f59e0b' }}>{activePillar.stats}</div>
           </div>
         </div>
@@ -148,6 +148,24 @@ export default function PillarsSection({ onOpenAboutPage, hidePageCta = false })
           </div>
         )}
       </div>
+
+      <style>{`
+        .pillars-grid-10 {
+          display: grid;
+          grid-template-columns: repeat(5, minmax(0, 1fr));
+          gap: 18px;
+        }
+        @media (max-width: 1120px) {
+          .pillars-grid-10 {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+        }
+        @media (max-width: 560px) {
+          .pillars-grid-10 {
+            grid-template-columns: 1fr;
+          }
+        }
+      `}</style>
     </section>
   );
 }
