@@ -17,6 +17,7 @@ import {
   MapPin
 } from 'lucide-react';
 import { computeActualChapterMetrics } from '../utils/siteSettings';
+import { getCategorizedMembers } from '../utils/memberData';
 
 const HERO_FOCUS_PILLARS = [
   {
@@ -89,6 +90,7 @@ export default function Hero({
 
   const isLiveMetrics = siteSettings?.publicB2BMode === 'LIVE_METRICS';
   const actualMetrics = computeActualChapterMetrics(connectFeed);
+  const { pst: livePstLeaders } = getCategorizedMembers();
 
   const selectedFocus = HERO_FOCUS_PILLARS.find(p => p.id === activeFocusId) || HERO_FOCUS_PILLARS[0];
 
@@ -474,41 +476,61 @@ export default function Hero({
               )}
 
               {/* TAB 2: TODAY'S BUSINESS SPOTLIGHT */}
-              {activeWidgetTab === 'spotlight' && businessOfTheDay && (
-                <div>
-                  <div style={{ fontSize: '0.7rem', fontWeight: '800', color: '#fbbf24', textTransform: 'uppercase', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                    <Sparkles size={12} />
-                    <span>Today’s Business of the Day</span>
-                  </div>
+              {activeWidgetTab === 'spotlight' && (
+                businessOfTheDay ? (
+                  <div>
+                    <div style={{ fontSize: '0.7rem', fontWeight: '800', color: '#fbbf24', textTransform: 'uppercase', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                      <Sparkles size={12} />
+                      <span>Today’s Business of the Day</span>
+                    </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px' }}>
-                    <img
-                      src={businessOfTheDay.logo}
-                      alt={businessOfTheDay.name}
-                      style={{ width: '52px', height: '52px', borderRadius: '14px', objectFit: 'cover', border: '1px solid rgba(255,255,255,0.25)' }}
-                    />
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: '800', fontSize: '0.96rem', color: '#ffffff' }}>
-                        {businessOfTheDay.name}
-                      </div>
-                      <div style={{ fontSize: '0.78rem', color: '#bae6fd' }}>
-                        {businessOfTheDay.ownerName}
-                      </div>
-                      <div style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
-                        {businessOfTheDay.category}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px' }}>
+                      <img
+                        src={businessOfTheDay.logo}
+                        alt={businessOfTheDay.name}
+                        style={{ width: '52px', height: '52px', borderRadius: '14px', objectFit: 'cover', border: '1px solid rgba(255,255,255,0.25)' }}
+                      />
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: '800', fontSize: '0.96rem', color: '#ffffff' }}>
+                          {businessOfTheDay.name}
+                        </div>
+                        <div style={{ fontSize: '0.78rem', color: '#bae6fd' }}>
+                          {businessOfTheDay.ownerName}
+                        </div>
+                        <div style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
+                          {businessOfTheDay.category}
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  <button
-                    onClick={() => onSelectBusiness(businessOfTheDay)}
-                    className="btn btn-gold btn-sm"
-                    style={{ width: '100%', borderRadius: '12px', justifyContent: 'center' }}
-                  >
-                    <span>View Enterprise & Offer</span>
-                    <ArrowRight size={14} />
-                  </button>
-                </div>
+                    <button
+                      onClick={() => onSelectBusiness(businessOfTheDay)}
+                      className="btn btn-gold btn-sm"
+                      style={{ width: '100%', borderRadius: '12px', justifyContent: 'center' }}
+                    >
+                      <span>View Enterprise & Offer</span>
+                      <ArrowRight size={14} />
+                    </button>
+                  </div>
+                ) : (
+                  <div>
+                    <div style={{ fontSize: '0.7rem', fontWeight: '800', color: '#fbbf24', textTransform: 'uppercase', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                      <Sparkles size={12} />
+                      <span>Daily Enterprise Spotlight</span>
+                    </div>
+                    <p style={{ fontSize: '0.8rem', color: '#cbd5e1', lineHeight: 1.5, margin: '0 0 12px' }}>
+                      Founding Jaycee member enterprises will be featured daily on rotation upon chapter induction.
+                    </p>
+                    <button
+                      onClick={onOpenRegister}
+                      className="btn btn-gold btn-sm"
+                      style={{ width: '100%', borderRadius: '12px', justifyContent: 'center' }}
+                    >
+                      <span>Join &amp; Showcase Your Business</span>
+                      <ArrowRight size={14} />
+                    </button>
+                  </div>
+                )
               )}
 
               {/* TAB 3: CHAPTER PST & ROSTER */}
@@ -516,31 +538,34 @@ export default function Hero({
                 <div>
                   <div style={{ fontSize: '0.7rem', fontWeight: '800', color: '#7dd3fc', textTransform: 'uppercase', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '5px' }}>
                     <Award size={12} color="#fbbf24" />
-                    <span>2026 PST Executive Cabinet</span>
+                    <span>PST Executive Cabinet • JCI Tirupati Innovations</span>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '7px', marginBottom: '12px' }}>
-                    {[
-                      { role: 'President', name: 'Jc. Er. P. Ramachandra Raju' },
-                      { role: 'Secretary', name: 'Jc. Adv. S. Venkat Reddy' },
-                      { role: 'Treasurer', name: 'Jc. CA M. Swathi Rao, FCA' }
-                    ].map((leader, idx) => (
-                      <div
-                        key={idx}
-                        style={{
-                          background: 'rgba(255, 255, 255, 0.06)',
-                          border: '1px solid rgba(255, 255, 255, 0.1)',
-                          borderRadius: '10px',
-                          padding: '6px 10px',
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          fontSize: '0.76rem'
-                        }}
-                      >
-                        <span style={{ color: '#fbbf24', fontWeight: '800' }}>{leader.role}</span>
-                        <span style={{ color: '#f8fafc', fontWeight: '600' }}>{leader.name}</span>
+                    {livePstLeaders.length > 0 ? (
+                      livePstLeaders.slice(0, 3).map((leader) => (
+                        <div
+                          key={leader.id}
+                          style={{
+                            background: 'rgba(255, 255, 255, 0.06)',
+                            border: '1px solid rgba(255, 255, 255, 0.1)',
+                            borderRadius: '10px',
+                            padding: '6px 10px',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '8px',
+                            fontSize: '0.76rem'
+                          }}
+                        >
+                          <span style={{ color: '#fbbf24', fontWeight: '800', flexShrink: 0 }}>{leader.designation || leader.roleTitle}</span>
+                          <span style={{ color: '#f8fafc', fontWeight: '600', textAlign: 'right', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{leader.fullName}</span>
+                        </div>
+                      ))
+                    ) : (
+                      <div style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '10px', padding: '10px', fontSize: '0.76rem', color: '#cbd5e1' }}>
+                        PST Executive Cabinet onboarding in progress for Zone XXVI (26).
                       </div>
-                    ))}
+                    )}
                   </div>
                   <button
                     onClick={onNavigateMembers}

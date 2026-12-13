@@ -35,7 +35,8 @@ import {
   resolveBusinessToMember,
   findMemberProduct,
   slugifyProductName,
-  fetchMembersFromServer
+  fetchMembersFromServer,
+  resolveLiveBusinessSpotlight
 } from './utils/memberData';
 import {
   getSiteSettings,
@@ -134,7 +135,7 @@ export default function App() {
   const [siteSettings, setSiteSettings] = useState(() => getSiteSettings());
   const [dataSyncVersion, setDataSyncVersion] = useState(0);
   const [customBizOfTheDay, setCustomBizOfTheDay] = useState(() => {
-    return loadStoredData('jci_active_spotlight', BUSINESSES.find(b => b.isBusinessOfTheDay) || BUSINESSES[0]);
+    return loadStoredData('jci_active_spotlight', null);
   });
   const [liveCelebrationFlyer, setLiveCelebrationFlyer] = useState(() => {
     return loadStoredData('jci_celebration_flyer', null);
@@ -210,7 +211,7 @@ export default function App() {
     };
   }, [isAdminUser]);
 
-  const businessOfTheDay = customBizOfTheDay || BUSINESSES.find(b => b.isBusinessOfTheDay) || BUSINESSES[0];
+  const businessOfTheDay = resolveLiveBusinessSpotlight(customBizOfTheDay);
 
   const handleNavigatePage = (route) => {
     const targetHash = !route || route === 'home' ? '' : `#${route}`;
@@ -556,6 +557,7 @@ export default function App() {
       ) : (
         <>
           <Hero
+            key={`hero-${dataSyncVersion}`}
             onOpenRegister={openJoinJayceeModal}
             onOpenLogConnect={() => {
               setLogConnectTargetBiz(null);
@@ -575,10 +577,12 @@ export default function App() {
           />
 
           <DailyHighlights
+            key={`highlights-${dataSyncVersion}`}
             onSelectBusiness={handleOpenBusinessAsMemberPage}
             customBusinessOfTheDay={customBizOfTheDay}
             liveCelebrationFlyer={liveCelebrationFlyer}
             onNavigateMembers={handleNavigateMembers}
+            onOpenRegister={openJoinJayceeModal}
           />
 
           <ConnectTrackerSection

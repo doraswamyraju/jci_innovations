@@ -404,3 +404,72 @@ export function findMemberProduct(member, productSlug) {
   const products = resolveMemberProducts(member);
   return products.find((p) => p.slug === productSlug) || null;
 }
+
+export const MOCK_BUSINESS_IDS = new Set(['biz-1', 'biz-2', 'biz-3', 'biz-4', 'biz-5', 'biz-6']);
+
+export function resolveLiveBusinessSpotlight(customSpotlight = null) {
+  if (customSpotlight && customSpotlight.name && !MOCK_BUSINESS_IDS.has(customSpotlight.id)) {
+    return customSpotlight;
+  }
+  const approvedWithBiz = getPublicChapterMembers().filter(
+    (m) => m.businessName && String(m.businessName).trim().length > 0
+  );
+  if (approvedWithBiz.length === 0) return null;
+  const member = approvedWithBiz[0];
+  return {
+    id: member.id,
+    name: member.businessName,
+    ownerName: member.fullName,
+    ownerDesignation: member.designation || 'Verified Jaycee Member',
+    chapter: member.homeChapter || member.chapter || 'JCI Tirupati Innovations',
+    category: member.businessCategory || 'Member Enterprise',
+    logo: member.avatar,
+    description:
+      member.jciJourney?.bio ||
+      member.businessTagline ||
+      'Verified Jaycee-owned business listed on JCI Tirupati Innovations.',
+    memberOffer:
+      member.memberDiscount ||
+      'Direct priority support and member B2B collaboration for fellow Jaycees.',
+    whatsapp: member.whatsapp || (member.phone || '').replace(/[^0-9]/g, ''),
+    phone: member.phone || ''
+  };
+}
+
+function matchesMonthDay(dateStr, targetMmDd) {
+  if (!dateStr) return false;
+  const s = String(dateStr).trim();
+  // Match YYYY-MM-DD
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    return s.slice(5, 10) === targetMmDd;
+  }
+  return false;
+}
+
+export function getTodayMilestonesFromMembers() {
+  const now = new Date();
+  const targetMmDd = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const publicMembers = getPublicChapterMembers();
+
+  const birthdaysToday = publicMembers
+    .filter((m) => matchesMonthDay(m.birthday, targetMmDd))
+    .map((m) => ({
+      id: m.id,
+      name: m.fullName,
+      role: m.designation || 'Active Member',
+      chapter: m.homeChapter || m.chapter || 'JCI Tirupati Innovations',
+      avatar: m.avatar
+    }));
+
+  const anniversariesToday = publicMembers
+    .filter((m) => m.maritalStatus === 'MARRIED' && matchesMonthDay(m.anniversary, targetMmDd))
+    .map((m) => ({
+      id: m.id,
+      names: m.spouseName ? `${m.fullName} & ${m.spouseName}` : m.fullName,
+      years: 'Wedding Anniversary',
+      chapter: m.homeChapter || m.chapter || 'JCI Tirupati Innovations',
+      avatar: m.spouseAvatar || m.avatar
+    }));
+
+  return { birthdaysToday, anniversariesToday };
+}

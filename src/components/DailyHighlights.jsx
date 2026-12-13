@@ -12,10 +12,11 @@ import {
   ArrowUpRight, 
   BadgePercent 
 } from 'lucide-react';
-import { CELEBRATIONS, BUSINESSES } from '../data/mockData';
+import { resolveLiveBusinessSpotlight, getTodayMilestonesFromMembers } from '../utils/memberData';
 
-export default function DailyHighlights({ onSelectBusiness, customBusinessOfTheDay, liveCelebrationFlyer, onNavigateMembers }) {
-  const businessOfTheDay = customBusinessOfTheDay || BUSINESSES.find(b => b.isBusinessOfTheDay) || BUSINESSES[0];
+export default function DailyHighlights({ onSelectBusiness, customBusinessOfTheDay, liveCelebrationFlyer, onNavigateMembers, onOpenRegister }) {
+  const businessOfTheDay = resolveLiveBusinessSpotlight(customBusinessOfTheDay);
+  const { birthdaysToday, anniversariesToday } = getTodayMilestonesFromMembers();
   const [wishedIds, setWishedIds] = useState([]);
 
   const triggerConfetti = (id, name, type) => {
@@ -161,108 +162,131 @@ export default function DailyHighlights({ onSelectBusiness, customBusinessOfTheD
             </div>
 
             {/* Business Header */}
-            <div style={{ display: 'flex', gap: '20px', alignItems: 'flex-start', marginBottom: '20px' }}>
-              <img 
-                src={businessOfTheDay.logo} 
-                alt={businessOfTheDay.name} 
-                style={{
-                  width: '80px',
-                  height: '80px',
-                  borderRadius: '16px',
-                  objectFit: 'cover',
-                  border: '2px solid #e2e8f0',
-                  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08)'
-                }}
-              />
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                  <h3 style={{ fontSize: '1.45rem', fontWeight: '800', color: '#0b1f44' }}>
-                    {businessOfTheDay.name}
-                  </h3>
-                  <span style={{
-                    color: '#0284c7',
-                    background: 'rgba(2, 132, 199, 0.1)',
-                    padding: '2px 8px',
-                    borderRadius: '6px',
-                    fontSize: '0.75rem',
-                    fontWeight: '700'
-                  }}>
-                    {businessOfTheDay.category}
-                  </span>
+            {businessOfTheDay ? (
+              <>
+                <div style={{ display: 'flex', gap: '20px', alignItems: 'flex-start', marginBottom: '20px' }}>
+                  <img 
+                    src={businessOfTheDay.logo} 
+                    alt={businessOfTheDay.name} 
+                    style={{
+                      width: '80px',
+                      height: '80px',
+                      borderRadius: '16px',
+                      objectFit: 'cover',
+                      border: '2px solid #e2e8f0',
+                      boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08)'
+                    }}
+                  />
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <h3 style={{ fontSize: '1.45rem', fontWeight: '800', color: '#0b1f44' }}>
+                        {businessOfTheDay.name}
+                      </h3>
+                      <span style={{
+                        color: '#0284c7',
+                        background: 'rgba(2, 132, 199, 0.1)',
+                        padding: '2px 8px',
+                        borderRadius: '6px',
+                        fontSize: '0.75rem',
+                        fontWeight: '700'
+                      }}>
+                        {businessOfTheDay.category}
+                      </span>
+                    </div>
+
+                    <div style={{ fontSize: '0.9rem', color: '#475569', marginTop: '4px', fontWeight: '500' }}>
+                      Owned by: <strong>{businessOfTheDay.ownerName}</strong>
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
+                      {businessOfTheDay.ownerDesignation} ({businessOfTheDay.chapter})
+                    </div>
+                  </div>
                 </div>
 
-                <div style={{ fontSize: '0.9rem', color: '#475569', marginTop: '4px', fontWeight: '500' }}>
-                  Owned by: <strong>{businessOfTheDay.ownerName}</strong>
+                {/* Tagline & Description */}
+                <p style={{
+                  fontSize: '0.98rem',
+                  color: '#334155',
+                  lineHeight: '1.6',
+                  marginBottom: '18px'
+                }}>
+                  {businessOfTheDay.description}
+                </p>
+
+                {/* Exclusive Member Offer Box */}
+                <div style={{
+                  background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(217, 119, 6, 0.06) 100%)',
+                  border: '1px dashed #d97706',
+                  borderRadius: '12px',
+                  padding: '12px 16px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '12px',
+                  marginBottom: '24px'
+                }}>
+                  <BadgePercent size={24} color="#b45309" />
+                  <div>
+                    <div style={{ fontSize: '0.75rem', fontWeight: '800', color: '#b45309', textTransform: 'uppercase' }}>
+                      Special Jaycee Privilege
+                    </div>
+                    <div style={{ fontSize: '0.88rem', fontWeight: '600', color: '#78350f' }}>
+                      {businessOfTheDay.memberOffer}
+                    </div>
+                  </div>
                 </div>
-                <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
-                  {businessOfTheDay.ownerDesignation} ({businessOfTheDay.chapter})
+
+                {/* Action Buttons */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
+                  <button 
+                    onClick={() => onSelectBusiness(businessOfTheDay)}
+                    className="btn btn-primary"
+                    style={{ flex: '1 1 auto', minWidth: '180px' }}
+                  >
+                    <span>View Dedicated Showcase Page</span>
+                    <ArrowUpRight size={16} />
+                  </button>
+
+                  {businessOfTheDay.whatsapp && (
+                    <a 
+                      href={`https://wa.me/${businessOfTheDay.whatsapp}?text=${encodeURIComponent(`Hi ${businessOfTheDay.ownerName}, I saw ${businessOfTheDay.name} on JCI Tirupati Innovations Portal. I'd like to connect!`)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn btn-whatsapp"
+                      style={{ flex: '1 1 auto', minWidth: '150px' }}
+                    >
+                      <MessageCircle size={18} />
+                      <span>WhatsApp Connect</span>
+                    </a>
+                  )}
+
+                  {businessOfTheDay.phone && (
+                    <a 
+                      href={`tel:${businessOfTheDay.phone}`}
+                      className="btn btn-outline"
+                      style={{ padding: '12px 16px' }}
+                      title="Direct Phone Call"
+                    >
+                      <Phone size={18} />
+                    </a>
+                  )}
                 </div>
+              </>
+            ) : (
+              <div style={{ padding: '24px 8px', textAlign: 'center' }}>
+                <h3 style={{ fontSize: '1.25rem', fontWeight: '800', color: '#0b1f44', marginBottom: '8px' }}>
+                  Business Spotlight Rotation Open
+                </h3>
+                <p style={{ fontSize: '0.9rem', color: '#64748b', lineHeight: 1.6, marginBottom: '18px' }}>
+                  As JCI Tirupati Innovations inducts verified member enterprises, one member business is spotlighted here every day with exclusive B2B privileges.
+                </p>
+                {onOpenRegister && (
+                  <button onClick={onOpenRegister} className="btn btn-gold" style={{ borderRadius: '999px' }}>
+                    <Sparkles size={15} />
+                    <span>Join &amp; Feature Your Enterprise</span>
+                  </button>
+                )}
               </div>
-            </div>
-
-            {/* Tagline & Description */}
-            <p style={{
-              fontSize: '0.98rem',
-              color: '#334155',
-              lineHeight: '1.6',
-              marginBottom: '18px'
-            }}>
-              {businessOfTheDay.description}
-            </p>
-
-            {/* Exclusive Member Offer Box */}
-            <div style={{
-              background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(217, 119, 6, 0.06) 100%)',
-              border: '1px dashed #d97706',
-              borderRadius: '12px',
-              padding: '12px 16px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '12px',
-              marginBottom: '24px'
-            }}>
-              <BadgePercent size={24} color="#b45309" />
-              <div>
-                <div style={{ fontSize: '0.75rem', fontWeight: '800', color: '#b45309', textTransform: 'uppercase' }}>
-                  Special Jaycee Privilege
-                </div>
-                <div style={{ fontSize: '0.88rem', fontWeight: '600', color: '#78350f' }}>
-                  {businessOfTheDay.memberOffer}
-                </div>
-              </div>
-            </div>
-
-            {/* Action Buttons */}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
-              <button 
-                onClick={() => onSelectBusiness(businessOfTheDay)}
-                className="btn btn-primary"
-                style={{ flex: '1 1 auto', minWidth: '180px' }}
-              >
-                <span>View Dedicated Showcase Page</span>
-                <ArrowUpRight size={16} />
-              </button>
-
-              <a 
-                href={`https://wa.me/${businessOfTheDay.whatsapp}?text=${encodeURIComponent(`Hi ${businessOfTheDay.ownerName}, I saw ${businessOfTheDay.name} on JCI Tirupati Innovations Portal. I'd like to connect!`)}`}
-                target="_blank"
-                rel="noreferrer"
-                className="btn btn-whatsapp"
-                style={{ flex: '1 1 auto', minWidth: '150px' }}
-              >
-                <MessageCircle size={18} />
-                <span>WhatsApp Connect</span>
-              </a>
-
-              <a 
-                href={`tel:${businessOfTheDay.phone}`}
-                className="btn btn-outline"
-                style={{ padding: '12px 16px' }}
-                title="Direct Phone Call"
-              >
-                <Phone size={18} />
-              </a>
-            </div>
+            )}
           </div>
 
           {/* Celebrations Column (Birthdays & Anniversaries) */}
@@ -294,47 +318,53 @@ export default function DailyHighlights({ onSelectBusiness, customBusinessOfTheD
                   </div>
                 </div>
                 <span className="badge-tag" style={{ background: 'rgba(217, 70, 239, 0.1)', color: '#a21caf', marginBottom: 0 }}>
-                  {CELEBRATIONS.birthdaysToday.length} Celebrating
+                  {birthdaysToday.length} Celebrating
                 </span>
               </div>
 
               {/* Members List */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                {CELEBRATIONS.birthdaysToday.map((person) => (
-                  <div key={person.id} style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '12px',
-                    borderRadius: '12px',
-                    background: 'white',
-                    border: '1px solid #f1f5f9'
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <img 
-                        src={person.avatar} 
-                        alt={person.name} 
-                        style={{ width: '44px', height: '44px', borderRadius: '50%', objectFit: 'cover' }}
-                      />
-                      <div>
-                        <div style={{ fontWeight: '700', fontSize: '0.92rem', color: '#0f172a' }}>{person.name}</div>
-                        <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{person.role} • {person.chapter}</div>
-                      </div>
-                    </div>
-
-                    <button 
-                      onClick={() => triggerConfetti(person.id, person.name, 'Birthday')}
-                      className="btn btn-sm"
-                      style={{
-                        background: wishedIds.includes(person.id) ? '#dcfce7' : 'linear-gradient(135deg, #d946ef 0%, #c026d3 100%)',
-                        color: wishedIds.includes(person.id) ? '#166534' : 'white',
-                        fontWeight: '700'
-                      }}
-                    >
-                      {wishedIds.includes(person.id) ? '🎉 Wishes Sent!' : '🎉 Wish Now'}
-                    </button>
+                {birthdaysToday.length === 0 ? (
+                  <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(255,255,255,0.8)', border: '1px dashed #e9d5ff', textAlign: 'center', fontSize: '0.82rem', color: '#64748b' }}>
+                    No member birthdays today — member birthdates added at onboarding appear here automatically.
                   </div>
-                ))}
+                ) : (
+                  birthdaysToday.map((person) => (
+                    <div key={person.id} style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '12px',
+                      borderRadius: '12px',
+                      background: 'white',
+                      border: '1px solid #f1f5f9'
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                        <img 
+                          src={person.avatar} 
+                          alt={person.name} 
+                          style={{ width: '44px', height: '44px', borderRadius: '50%', objectFit: 'cover' }}
+                        />
+                        <div>
+                          <div style={{ fontWeight: '700', fontSize: '0.92rem', color: '#0f172a' }}>{person.name}</div>
+                          <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{person.role} • {person.chapter}</div>
+                        </div>
+                      </div>
+
+                      <button 
+                        onClick={() => triggerConfetti(person.id, person.name, 'Birthday')}
+                        className="btn btn-sm"
+                        style={{
+                          background: wishedIds.includes(person.id) ? '#dcfce7' : 'linear-gradient(135deg, #d946ef 0%, #c026d3 100%)',
+                          color: wishedIds.includes(person.id) ? '#166534' : 'white',
+                          fontWeight: '700'
+                        }}
+                      >
+                        {wishedIds.includes(person.id) ? '🎉 Wishes Sent!' : '🎉 Wish Now'}
+                      </button>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
 
@@ -365,47 +395,53 @@ export default function DailyHighlights({ onSelectBusiness, customBusinessOfTheD
                   </div>
                 </div>
                 <span className="badge-tag" style={{ background: 'rgba(244, 63, 94, 0.1)', color: '#be123c', marginBottom: 0 }}>
-                  {CELEBRATIONS.anniversariesToday.length} Couple
+                  {anniversariesToday.length} {anniversariesToday.length === 1 ? 'Couple' : 'Couples'}
                 </span>
               </div>
 
               {/* Anniversaries List */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                {CELEBRATIONS.anniversariesToday.map((item) => (
-                  <div key={item.id} style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '12px',
-                    borderRadius: '12px',
-                    background: 'white',
-                    border: '1px solid #f1f5f9'
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <img 
-                        src={item.avatar} 
-                        alt={item.names} 
-                        style={{ width: '44px', height: '44px', borderRadius: '50%', objectFit: 'cover' }}
-                      />
-                      <div>
-                        <div style={{ fontWeight: '700', fontSize: '0.92rem', color: '#0f172a' }}>{item.names}</div>
-                        <div style={{ fontSize: '0.75rem', color: '#e11d48', fontWeight: '600' }}>{item.years} ({item.chapter})</div>
-                      </div>
-                    </div>
-
-                    <button 
-                      onClick={() => triggerConfetti(item.id, item.names, 'Wedding Anniversary')}
-                      className="btn btn-sm"
-                      style={{
-                        background: wishedIds.includes(item.id) ? '#dcfce7' : 'linear-gradient(135deg, #f43f5e 0%, #e11d48 100%)',
-                        color: wishedIds.includes(item.id) ? '#166534' : 'white',
-                        fontWeight: '700'
-                      }}
-                    >
-                      {wishedIds.includes(item.id) ? '💖 Wishes Sent!' : '💖 Wish Couple'}
-                    </button>
+                {anniversariesToday.length === 0 ? (
+                  <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(255,255,255,0.8)', border: '1px dashed #fecdd3', textAlign: 'center', fontSize: '0.82rem', color: '#64748b' }}>
+                    No wedding anniversaries today — registered couples appear here automatically on their anniversary date.
                   </div>
-                ))}
+                ) : (
+                  anniversariesToday.map((item) => (
+                    <div key={item.id} style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '12px',
+                      borderRadius: '12px',
+                      background: 'white',
+                      border: '1px solid #f1f5f9'
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                        <img 
+                          src={item.avatar} 
+                          alt={item.names} 
+                          style={{ width: '44px', height: '44px', borderRadius: '50%', objectFit: 'cover' }}
+                        />
+                        <div>
+                          <div style={{ fontWeight: '700', fontSize: '0.92rem', color: '#0f172a' }}>{item.names}</div>
+                          <div style={{ fontSize: '0.75rem', color: '#e11d48', fontWeight: '600' }}>{item.years} ({item.chapter})</div>
+                        </div>
+                      </div>
+
+                      <button 
+                        onClick={() => triggerConfetti(item.id, item.names, 'Wedding Anniversary')}
+                        className="btn btn-sm"
+                        style={{
+                          background: wishedIds.includes(item.id) ? '#dcfce7' : 'linear-gradient(135deg, #f43f5e 0%, #e11d48 100%)',
+                          color: wishedIds.includes(item.id) ? '#166534' : 'white',
+                          fontWeight: '700'
+                        }}
+                      >
+                        {wishedIds.includes(item.id) ? '💖 Wishes Sent!' : '💖 Wish Couple'}
+                      </button>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           </div>
