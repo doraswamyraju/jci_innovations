@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { resolveMemberProducts } from '../utils/memberData';
 import ProductOfferingCard from './ProductOfferingCard';
+import { DatabaseService } from '../services/databaseService';
 
 export default function MemberProductDetailPage({
   member,
@@ -242,22 +243,30 @@ export default function MemberProductDetailPage({
                   {quoteSubmitted ? (
                     <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '14px', padding: '18px', textAlign: 'center' }}>
                       <CheckCircle2 size={32} color="#10b981" style={{ marginBottom: '8px' }} />
-                      <div style={{ fontWeight: '800', color: '#065f46', marginBottom: '6px' }}>Enquiry Ready!</div>
-                      <a
-                        href={`https://wa.me/${whatsappNum}?text=${encodeURIComponent(`Hi ${member.fullName}, I am ${quoteForm.name} (${quoteForm.phone}). ${quoteForm.notes}`)}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="btn btn-whatsapp btn-sm"
-                        style={{ width: '100%' }}
-                      >
-                        <MessageCircle size={15} />
-                        <span>Send via WhatsApp Now</span>
-                      </a>
+                      <div style={{ fontWeight: '800', color: '#065f46', marginBottom: '6px' }}>Proposal Request Delivered!</div>
+                      <div style={{ fontSize: '0.8rem', color: '#047857', marginBottom: '12px' }}>
+                        Saved straight into {member.fullName}&apos;s CRM &amp; Email alert desk.
+                      </div>
+                      {member.phone && (
+                        <a href={`tel:${member.phone}`} className="btn btn-primary btn-sm" style={{ width: '100%' }}>
+                          <Phone size={15} />
+                          <span>Call {member.phone}</span>
+                        </a>
+                      )}
                     </div>
                   ) : (
                     <form
-                      onSubmit={(e) => {
+                      onSubmit={async (e) => {
                         e.preventDefault();
+                        await DatabaseService.submitIncomingLead({
+                          targetMember: member,
+                          title: `Proposal Request: ${product.name}`,
+                          clientName: quoteForm.name,
+                          clientPhone: quoteForm.phone,
+                          source: 'Product Detail Page',
+                          temperature: 'Quote / Proposal Requested',
+                          notes: quoteForm.notes
+                        });
                         setQuoteSubmitted(true);
                       }}
                       style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}

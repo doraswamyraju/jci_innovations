@@ -88,34 +88,126 @@ export const DatabaseService = {
     return updated;
   },
 
-  // LEADS & CRM
-  getLeads: async () => {
-    const raw = loadStoredData('jci_db_leads', []);
-    return Array.isArray(raw) ? raw.filter(l => l && !LEGACY_LEAD_IDS.has(l.id)) : [];
-  },
-  saveLead: async (lead, currentList) => {
-    const updated = [lead, ...currentList.filter(l => l.id !== lead.id)];
-    saveStoredData('jci_db_leads', updated);
-    return updated;
-  },
-  updateLeadStage: async (leadId, newStage, closedValue, currentList) => {
-    const updated = currentList.map(l => {
-      if (l.id === leadId) {
-        return {
-          ...l,
-          stage: newStage || 'NEW',
-          actualClosedValueINR: closedValue !== null ? Number(closedValue) : l.actualClosedValueINR
-        };
+  // LEADS & CRM (VPS Cloud Sync + Local Cache)
+  getLeads: async (userId = null) => {
+    const query = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+    const res = await apiGet(`/api/leads${query}`);
+    if (res.ok && Array.isArray(res.data?.leads)) {
+      const clean = res.data.leads.filter((l) => l && !LEGACY_LEAD_IDS.has(l.id));
+      if (!userId) {
+        saveStoredData('jci_leads', clean);
+        saveStoredData('jci_db_leads', clean);
       }
-      return l;
-    });
+      return clean;
+    }
+    const raw = loadStoredData('jci_leads', loadStoredData('jci_db_leads', []));
+    return Array.isArray(raw) ? raw.filter((l) => l && !LEGACY_LEAD_IDS.has(l.id)) : [];
+  },
+  saveLead: async (lead, currentList = [], recipientEmail = '') => {
+    const cleanCurrent = (Array.isArray(currentList) ? currentList : []).filter((l) => l && !LEGACY_LEAD_IDS.has(l.id));
+    const updated = [lead, ...cleanCurrent.filter((l) => l.id !== lead.id)];
+    saveStoredData('jci_leads', updated);
     saveStoredData('jci_db_leads', updated);
+    await apiPost('/api/leads', { action: 'create', lead, recipientEmail });
     return updated;
   },
-  deleteLead: async (leadId, currentList) => {
-    const updated = currentList.filter(l => l.id !== leadId);
+  updateLeadStage: async (leadId, newStage, closedValue, currentList = [], extraPatch = {}) => {
+    const patch = {
+      ...(extraPatch || {}),
+      stage: newStage || 'NEW',
+      ...(closedValue !== null && closedValue !== undefined
+        ? { actualClosedValueINR: Number(closedValue) }
+        : {})
+    };
+    const updated = (Array.isArray(currentList) ? currentList : []).map((l) =>
+      l.id === leadId ? { ...l, ...patch } : l
+    );
+    saveStoredData('jci_leads', updated);
     saveStoredData('jci_db_leads', updated);
+    const res = await apiPost('/api/leads', { action: 'update', leadId, patch });
+    if (res.ok && Array.isArray(res.data?.connectFeed)) {
+      saveStoredData('jci_connect_feed', res.data.connectFeed);
+    }
     return updated;
+  },
+  deleteLead: async (leadId, currentList = []) => {
+    const updated = (Array.isArray(currentList) ? currentList : []).filter((l) => l.id !== leadId);
+    saveStoredData('jci_leads', updated);
+    saveStoredData('jci_db_leads', updated);
+    await apiPost('/api/leads', { action: 'delete', leadId });
+    return updated;
+  },
+
+  // Unified Incoming Lead / Storefront Enquiry / Pass-a-Connect Submission
+  submitIncomingLead: async ({
+    targetMember,
+    title,
+    clientName,
+    clientPhone,
+    clientEmail = '',
+    source = 'Website Public Storefront',
+    referrerName = '',
+    referrerUserId = '',
+    temperature = 'Warm — Mention My Name',
+    notes = '',
+    estimatedValueINR = 0,
+    actualClosedValueINR = 0,
+    stage = 'NEW',
+    connectId = null
+  }) => {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const newLead = {
+      id: `lead-${Date.now()}-${Math.floor(Math.random() * 100)}`,
+      connectId: connectId || null,
+      title: String(title || 'Business Enquiry').trim(),
+      clientName: String(clientName || 'Prospect').trim(),
+      clientPhone: String(clientPhone || '').trim(),
+      clientEmail: String(clientEmail || '').trim(),
+      source,
+      temperature,
+      assignedToId: targetMember?.id || '',
+      assignedToName: targetMember
+        ? `${targetMember.fullName}${targetMember.businessName ? ` (${targetMember.businessName})` : ''}`
+        : 'Chapter Member',
+      referrerName: referrerName || source,
+      referredByUserId: referrerUserId || '',
+      stage,
+      estimatedValueINR: Number(estimatedValueINR) || 0,
+      actualClosedValueINR: Number(actualClosedValueINR) || 0,
+      notes: String(notes || '').trim(),
+      nextFollowUpDate: todayStr,
+      createdAt: todayStr
+    };
+
+    const existing = loadStoredData('jci_leads', []);
+    const cleanExisting = Array.isArray(existing) ? existing.filter((l) => l && !LEGACY_LEAD_IDS.has(l.id)) : [];
+    const nextLeads = [newLead, ...cleanExisting];
+    saveStoredData('jci_leads', nextLeads);
+    saveStoredData('jci_db_leads', nextLeads);
+
+    const apiRes = await apiPost('/api/leads', {
+      action: 'create',
+      lead: newLead,
+      recipientEmail: targetMember?.email || ''
+    });
+
+    return { ok: true, lead: newLead, syncedToCloud: Boolean(apiRes?.ok) };
+  },
+
+  // NOTIFICATIONS (Dashboard Bell + Android/iOS Push Feed)
+  getNotifications: async (userId) => {
+    if (!userId) return [];
+    const res = await apiGet(`/api/notifications?userId=${encodeURIComponent(userId)}`);
+    if (res.ok && Array.isArray(res.data?.notifications)) {
+      return res.data.notifications;
+    }
+    return [];
+  },
+  markNotificationRead: async (notificationId, userId) => {
+    return apiPost('/api/notifications', { action: 'mark_read', notificationId, userId });
+  },
+  markAllNotificationsRead: async (userId) => {
+    return apiPost('/api/notifications', { action: 'mark_all_read', userId });
   },
 
   // ASSETS

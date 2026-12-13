@@ -431,6 +431,11 @@ export default function App() {
         }}
         siteSettings={siteSettings}
         connectFeed={connectFeed}
+        onConnectFeedSync={(nextFeed) => {
+          const clean = filterRealConnects(nextFeed);
+          setConnectFeed(clean);
+          saveStoredData('jci_connect_feed', clean);
+        }}
         onUpdateSiteSettings={handleUpdateSiteSettings}
         onExitToWebsite={() => {
           setIsJayceePortalOpen(false);
@@ -713,6 +718,7 @@ export default function App() {
       {isLogConnectOpen && (
         <LogConnectModal
           preselectedBusiness={logConnectTargetBiz}
+          currentUser={authenticatedUser}
           onClose={() => setIsLogConnectOpen(false)}
           onAddConnect={handleAddConnect}
         />

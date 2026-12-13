@@ -25,6 +25,7 @@ import {
 import { findMatchingBusiness, resolveMemberProducts } from '../utils/memberData';
 import ProductOfferingCard from './ProductOfferingCard';
 import { MemberSocialLinks } from './SocialLinksRow';
+import { DatabaseService } from '../services/databaseService';
 
 export default function MemberProfilePage({
   member,
@@ -120,13 +121,33 @@ END:VCARD`;
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const handleProductEnquirySubmit = (e) => {
+  const handleProductEnquirySubmit = async (e) => {
     e.preventDefault();
+    await DatabaseService.submitIncomingLead({
+      targetMember: member,
+      title: enquiryModalProduct?.name
+        ? `Product Enquiry: ${enquiryModalProduct.name}`
+        : `Product Enquiry for ${member.businessName || member.fullName}`,
+      clientName: enquiryForm.name,
+      clientPhone: enquiryForm.phone,
+      source: 'Member Storefront Product Modal',
+      temperature: 'Quote / Proposal Requested',
+      notes: enquiryForm.message
+    });
     setEnquirySent(true);
   };
 
-  const handleGeneralContactSubmit = (e) => {
+  const handleGeneralContactSubmit = async (e) => {
     e.preventDefault();
+    await DatabaseService.submitIncomingLead({
+      targetMember: member,
+      title: `Storefront Enquiry — ${member.businessName || member.fullName}`,
+      clientName: contactForm.name,
+      clientPhone: contactForm.phone,
+      source: 'Member Storefront Contact Form',
+      temperature: 'Warm — Website Enquiry',
+      notes: contactForm.message
+    });
     setContactSent(true);
   };
 
@@ -721,20 +742,17 @@ END:VCARD`;
                 <div style={{ textAlign: 'center', padding: '16px 0' }}>
                   <CheckCircle2 size={38} color="#10b981" style={{ marginBottom: '10px' }} />
                   <h4 style={{ fontSize: '1.15rem', fontWeight: '800', color: '#0b1f44', marginBottom: '6px' }}>
-                    Enquiry Ready to Send
+                    Enquiry Delivered to Member CRM
                   </h4>
                   <p style={{ fontSize: '0.84rem', color: '#64748b', marginBottom: '14px' }}>
-                    Continue on WhatsApp for an immediate reply from {member.fullName}.
+                    Your message has been logged in {member.fullName}&apos;s CRM &amp; Email alert desk.
                   </p>
                   <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap' }}>
-                    <a
-                      href={`https://wa.me/${whatsappNum}?text=${encodeURIComponent(`Hello ${member.fullName}, my name is ${contactForm.name} (${contactForm.phone}). ${contactForm.message}`)}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn btn-whatsapp btn-sm"
-                    >
-                      <MessageCircle size={14} /> Send via WhatsApp
-                    </a>
+                    {member.phone && (
+                      <a href={`tel:${member.phone}`} className="btn btn-primary btn-sm">
+                        <Phone size={14} /> Call Now
+                      </a>
+                    )}
                     <button onClick={() => setContactSent(false)} className="btn btn-outline btn-sm">
                       New Message
                     </button>
@@ -790,21 +808,17 @@ END:VCARD`;
               <div style={{ textAlign: 'center', padding: '16px 0' }}>
                 <CheckCircle2 size={42} color="#10b981" style={{ marginBottom: '10px' }} />
                 <h3 style={{ fontSize: '1.25rem', fontWeight: '800', color: '#0b1f44', marginBottom: '8px' }}>
-                  Enquiry Logged!
+                  Enquiry Delivered!
                 </h3>
                 <p style={{ fontSize: '0.86rem', color: '#64748b', marginBottom: '16px' }}>
-                  Send this straight to <strong>{member.fullName}</strong> on WhatsApp for fastest response.
+                  <strong>{member.fullName}</strong> has been notified in their CRM &amp; Email inbox.
                 </p>
-                <a
-                  href={`https://wa.me/${whatsappNum}?text=${encodeURIComponent(`Hi ${member.fullName}, I am ${enquiryForm.name} (${enquiryForm.phone}). Enquiry for "${enquiryModalProduct.name}": ${enquiryForm.message}`)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn btn-whatsapp"
-                  style={{ width: '100%' }}
-                >
-                  <MessageCircle size={16} />
-                  <span>Open WhatsApp Chat</span>
-                </a>
+                {member.phone && (
+                  <a href={`tel:${member.phone}`} className="btn btn-primary" style={{ width: '100%' }}>
+                    <Phone size={16} />
+                    <span>Call {member.phone}</span>
+                  </a>
+                )}
               </div>
             ) : (
               <>

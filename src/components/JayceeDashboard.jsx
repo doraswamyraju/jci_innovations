@@ -134,6 +134,7 @@ export default function JayceeDashboard({
   onTabChange,
   siteSettings: initialSiteSettings,
   connectFeed = [],
+  onConnectFeedSync,
   onUpdateSiteSettings,
   onExitToWebsite, 
   onLogout,
@@ -168,6 +169,7 @@ export default function JayceeDashboard({
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [readNotifIds, setReadNotifIds] = useState([]);
+  const [serverNotifications, setServerNotifications] = useState([]);
 
   // Super Admin configurable Member Types & Inner Portfolios
   const [memberTypes, setMemberTypes] = useState(() => getMemberTypes());
@@ -343,9 +345,19 @@ export default function JayceeDashboard({
         syncMembersReplaceToServer(getAllMembersRaw(), getDeletedUserKeys());
       }
     });
+    DatabaseService.getLeads().then((serverLeads) => {
+      if (Array.isArray(serverLeads)) {
+        setLeadsList(serverLeads);
+      }
+    });
+    if (currentUser?.id) {
+      DatabaseService.getNotifications(currentUser.id).then((notifs) => {
+        if (Array.isArray(notifs)) setServerNotifications(notifs);
+      });
+    }
   }, []);
 
-  // Re-sync live member roster when switching to Officers & Members, focusing tab, or polling as Admin
+  // Re-sync live member roster, leads & notifications on tab focus/switch
   useEffect(() => {
     const syncLatestMembers = () => {
       fetchMembersFromServer().then((serverMembers) => {
@@ -354,12 +366,26 @@ export default function JayceeDashboard({
         }
       });
     };
+    const syncLatestLeadsAndNotifs = () => {
+      DatabaseService.getLeads().then((serverLeads) => {
+        if (Array.isArray(serverLeads)) setLeadsList(serverLeads);
+      });
+      if (currentUser?.id) {
+        DatabaseService.getNotifications(currentUser.id).then((notifs) => {
+          if (Array.isArray(notifs)) setServerNotifications(notifs);
+        });
+      }
+    };
 
     if (activeTab === 'users' || activeTab === 'documents') {
       syncLatestMembers();
     }
+    if (activeTab === 'leads') {
+      syncLatestLeadsAndNotifs();
+    }
 
     const handleWindowFocus = () => {
+      syncLatestLeadsAndNotifs();
       if (['super_admin', 'president'].includes(currentUser?.role) || activeTab === 'users' || activeTab === 'documents') {
         syncLatestMembers();
       }
@@ -1038,7 +1064,17 @@ export default function JayceeDashboard({
       targetTab: 'users'
     });
   }
-  if (visibleLeads.length > 0) {
+  serverNotifications.slice(0, 12).forEach((sn) => {
+    rawNotifications.push({
+      id: sn.id,
+      title: sn.title,
+      desc: sn.desc,
+      time: sn.createdAt ? new Date(sn.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : 'Live',
+      targetTab: sn.targetTab || 'leads',
+      serverRead: Boolean(sn.read)
+    });
+  });
+  if (serverNotifications.length === 0 && visibleLeads.length > 0) {
     rawNotifications.push({
       id: `notif-lead-${visibleLeads[0].id}`,
       title: `Latest Lead: ${visibleLeads[0].title}`,
@@ -1049,56 +1085,69 @@ export default function JayceeDashboard({
   }
   const notificationsList = rawNotifications.map(n => ({
     ...n,
-    unread: !readNotifIds.includes(n.id)
+    unread: !n.serverRead && !readNotifIds.includes(n.id)
   }));
 
   // Actions
-  const handleUpdateLeadStage = (leadId, newStage, closedValue = null) => {
-    setLeadsList(prev => prev.map(lead => {
-      if (lead.id === leadId) {
-        const updated = { ...lead, stage: newStage };
-        if (newStage === 'CLOSED_WON') {
-          updated.actualClosedValueINR = closedValue ? Number(closedValue) : lead.estimatedValueINR;
-          confetti({ particleCount: 70, spread: 70, origin: { y: 0.6 } });
-          showToast(`🎉 Deal Won! ₹${(updated.actualClosedValueINR).toLocaleString()} logged into Chapter Connect Tracker!`);
-        } else {
-          showToast(`Lead stage updated to ${String(newStage || '').replace(/_/g, ' ')}`);
-        }
-        return updated;
-      }
-      return lead;
-    }));
+  const handleUpdateLeadStage = async (leadId, newStage, closedValue = null) => {
+    const targetLead = leadsList.find((l) => l.id === leadId);
+    const resolvedClosedValue =
+      newStage === 'CLOSED_WON'
+        ? (closedValue !== null ? Number(closedValue) : Number(targetLead?.estimatedValueINR || 0))
+        : null;
+
+    if (newStage === 'CLOSED_WON') {
+      confetti({ particleCount: 70, spread: 70, origin: { y: 0.6 } });
+      showToast(`🎉 Deal Won! ₹${(resolvedClosedValue || 0).toLocaleString()} logged into Chapter Connect Tracker!`);
+    } else {
+      showToast(`Lead stage updated to ${String(newStage || '').replace(/_/g, ' ')}`);
+    }
+
+    const updatedLeads = await DatabaseService.updateLeadStage(
+      leadId,
+      newStage,
+      resolvedClosedValue,
+      leadsList
+    );
+    setLeadsList(updatedLeads);
+    if (onConnectFeedSync) {
+      const updatedFeed = loadStoredData('jci_connect_feed', []);
+      if (Array.isArray(updatedFeed)) onConnectFeedSync(updatedFeed);
+    }
   };
 
-  const handleCreateLead = (e) => {
+  const handleCreateLead = async (e) => {
     e.preventDefault();
     if (!newLeadForm.title || !newLeadForm.clientName) return;
 
+    const todayStr = new Date().toISOString().slice(0, 10);
     const newLead = {
       id: `lead-${Date.now()}`,
       title: newLeadForm.title,
       clientName: newLeadForm.clientName,
-      clientPhone: newLeadForm.clientPhone || '+91 98490 00000',
-      clientEmail: 'lead@inquiry.example.com',
+      clientPhone: newLeadForm.clientPhone || '',
+      clientEmail: '',
       source: newLeadForm.source,
+      temperature: 'Manual Entry',
       assignedToId: currentUser.id,
-      assignedToName: `${currentUser.fullName} (${currentUser.businessName})`,
+      assignedToName: `${currentUser.fullName}${currentUser.businessName ? ` (${currentUser.businessName})` : ''}`,
       referrerName: 'Manual Entry / Jaycee Dashboard',
       stage: 'NEW',
-      estimatedValueINR: Number(newLeadForm.estimatedValueINR) || 25000,
+      estimatedValueINR: Number(newLeadForm.estimatedValueINR) || 0,
       actualClosedValueINR: 0,
       notes: newLeadForm.notes || 'Newly logged opportunity',
-      nextFollowUpDate: newLeadForm.nextFollowUpDate || '2026-10-20',
-      createdAt: 'Just now'
+      nextFollowUpDate: newLeadForm.nextFollowUpDate || todayStr,
+      createdAt: todayStr
     };
 
-    setLeadsList([newLead, ...leadsList]);
+    const nextLeads = await DatabaseService.saveLead(newLead, leadsList, currentUser?.email || '');
+    setLeadsList(nextLeads);
     setShowAddLeadModal(false);
     setNewLeadForm({
       title: '',
       clientName: '',
       clientPhone: '',
-      source: 'Website Public Directory / WhatsApp Click',
+      source: 'Direct Inbound / Chapter Referral',
       estimatedValueINR: '',
       notes: '',
       nextFollowUpDate: ''
@@ -2263,6 +2312,10 @@ END:VCARD`;
                       <button
                         onClick={() => {
                           setReadNotifIds(notificationsList.map(n => n.id));
+                          setServerNotifications(prev => prev.map(n => ({ ...n, read: true })));
+                          if (currentUser?.id) {
+                            DatabaseService.markAllNotificationsRead(currentUser.id);
+                          }
                         }}
                         style={{
                           background: 'transparent',
@@ -2851,17 +2904,31 @@ END:VCARD`;
                         boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
                       }}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                        <span style={{
-                          background: '#f1f5f9',
-                          color: '#475569',
-                          fontSize: '0.7rem',
-                          fontWeight: '700',
-                          padding: '3px 8px',
-                          borderRadius: '8px'
-                        }}>
-                          {lead.source}
-                        </span>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                          <span style={{
+                            background: '#f1f5f9',
+                            color: '#475569',
+                            fontSize: '0.7rem',
+                            fontWeight: '700',
+                            padding: '3px 8px',
+                            borderRadius: '8px'
+                          }}>
+                            {lead.source}
+                          </span>
+                          {lead.temperature && (
+                            <span style={{
+                              background: /hot/i.test(lead.temperature) ? '#ffedd5' : '#e0f2fe',
+                              color: /hot/i.test(lead.temperature) ? '#c2410c' : '#0369a1',
+                              fontSize: '0.68rem',
+                              fontWeight: '800',
+                              padding: '3px 8px',
+                              borderRadius: '8px'
+                            }}>
+                              {lead.temperature}
+                            </span>
+                          )}
+                        </div>
 
                         <span style={{
                           background: isWon ? '#d1fae5' : isLost ? '#fee2e2' : '#fef3c7',
@@ -2883,9 +2950,34 @@ END:VCARD`;
                         <div style={{ fontSize: '0.82rem', color: '#334155' }}>
                           Client: <strong>{lead.clientName}</strong>
                         </div>
-                        <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
-                          Phone: {lead.clientPhone}
-                        </div>
+                        {lead.referrerName && (
+                          <div style={{ fontSize: '0.75rem', color: '#0369a1', fontWeight: '600', marginTop: '2px' }}>
+                            Referred / Via: {lead.referrerName}
+                          </div>
+                        )}
+                        {lead.clientPhone && (
+                          <div style={{ marginTop: '6px' }}>
+                            <a
+                              href={`tel:${lead.clientPhone}`}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                                background: '#eff6ff',
+                                border: '1px solid #bfdbfe',
+                                color: '#005696',
+                                padding: '4px 10px',
+                                borderRadius: '8px',
+                                fontSize: '0.76rem',
+                                fontWeight: '700',
+                                textDecoration: 'none'
+                              }}
+                            >
+                              <Phone size={12} />
+                              <span>Call {lead.clientPhone}</span>
+                            </a>
+                          </div>
+                        )}
                       </div>
 
                       <div style={{

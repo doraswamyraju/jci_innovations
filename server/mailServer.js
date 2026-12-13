@@ -28,7 +28,10 @@ const DEFAULT_STORE = {
   users: null,
   deletedUserKeys: [],
   memberTypes: null,
-  connectFeed: []
+  connectFeed: [],
+  leads: [],
+  notifications: [],
+  deviceTokens: {}
 };
 
 function readStore() {
@@ -42,7 +45,11 @@ function readStore() {
       ...DEFAULT_STORE,
       ...parsed,
       deletedUserKeys: Array.isArray(parsed.deletedUserKeys) ? parsed.deletedUserKeys : [],
-      connectFeed: Array.isArray(parsed.connectFeed) ? parsed.connectFeed : []
+      connectFeed: Array.isArray(parsed.connectFeed) ? parsed.connectFeed : [],
+      leads: Array.isArray(parsed.leads) ? parsed.leads : [],
+      notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
+      deviceTokens:
+        parsed.deviceTokens && typeof parsed.deviceTokens === 'object' ? parsed.deviceTokens : {}
     };
   } catch (err) {
     console.error('Store read error:', err);
@@ -141,6 +148,86 @@ async function sendViaNodemailer(payload) {
     subject,
     html: buildHtmlEmail(payload)
   });
+}
+
+async function sendLeadAlertEmail({ toEmail, recipientName, lead }) {
+  if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS || !toEmail) return;
+  try {
+    const nodemailer = await import('nodemailer');
+    const transporter = nodemailer.default.createTransport({
+      host: SMTP_HOST,
+      port: SMTP_PORT,
+      secure: SMTP_PORT === 465,
+      auth: {
+        user: SMTP_USER,
+        pass: SMTP_PASS
+      }
+    });
+    const portalUrl = 'https://jcitirupatiinnovations.com/#portal/leads';
+    const tempBadge = lead.temperature || 'Warm Referral';
+    const estVal = Number(lead.estimatedValueINR || 0) > 0
+      ? `₹ ${Number(lead.estimatedValueINR).toLocaleString('en-IN')}`
+      : 'To be quoted';
+    const html = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #f8fafc; padding: 24px;">
+        <div style="background: linear-gradient(135deg, #0b1f44 0%, #005696 100%); color: #ffffff; padding: 22px 24px; border-radius: 16px 16px 0 0;">
+          <div style="font-size: 11px; font-weight: bold; color: #fbbf24; letter-spacing: 1px;">JCI TIRUPATI INNOVATIONS • B2B REFERRAL DESK</div>
+          <h2 style="margin: 8px 0 0 0; font-size: 20px;">New Business Lead Received</h2>
+        </div>
+        <div style="background: #ffffff; padding: 24px; border: 1px solid #e2e8f0; border-radius: 0 0 16px 16px;">
+          <p style="color: #334155; font-size: 14px; margin-top: 0;">Hello <strong>${recipientName || 'Jaycee Member'}</strong>, you have a new opportunity waiting in your Leads CRM:</p>
+          <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin-bottom: 18px; font-size: 14px; color: #0f172a; line-height: 1.6;">
+            <div><strong>Requirement:</strong> ${lead.title}</div>
+            <div><strong>Client / Prospect:</strong> ${lead.clientName}</div>
+            <div><strong>Phone:</strong> <a href="tel:${lead.clientPhone || ''}" style="color: #005696; font-weight: bold;">${lead.clientPhone || 'Not provided'}</a></div>
+            <div><strong>Source / Referrer:</strong> ${lead.referrerName || lead.source || 'Chapter Network'}</div>
+            <div><strong>Priority:</strong> ${tempBadge} &nbsp;|&nbsp; <strong>Est. Value:</strong> ${estVal}</div>
+            ${lead.notes ? `<div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #e2e8f0;"><strong>Brief:</strong> ${lead.notes}</div>` : ''}
+          </div>
+          <div style="text-align: center; margin: 20px 0;">
+            <a href="${portalUrl}" style="display: inline-block; background: #005696; color: #ffffff; font-weight: bold; text-decoration: none; padding: 12px 24px; border-radius: 999px; font-size: 14px;">
+              Open Leads CRM &amp; Update Stage →
+            </a>
+          </div>
+          <p style="color: #94a3b8; font-size: 12px; margin: 0;">Speed-to-lead tip: Responding within 15 minutes converts 3x more referrals.</p>
+        </div>
+      </div>
+    `;
+    await transporter.sendMail({
+      from: SMTP_FROM,
+      to: toEmail,
+      subject: `New Lead: ${lead.title} (${lead.clientName})`,
+      html
+    });
+  } catch (err) {
+    console.warn('Lead email alert skipped:', err.message);
+  }
+}
+
+/**
+ * Mobile & Web Push Notification dispatch hook.
+ * Records unread notifications in store.notifications immediately and exposes
+ * registered FCM tokens so Android/iOS native push can be dispatched as soon as
+ * FIREBASE_SERVICE_ACCOUNT is enabled.
+ */
+function appendNotification(store, notification) {
+  const entry = {
+    id: notification.id || `notif-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    userId: notification.userId || 'ALL',
+    eventType: notification.eventType || 'INFO',
+    title: notification.title || 'Chapter Alert',
+    desc: notification.desc || '',
+    targetTab: notification.targetTab || 'leads',
+    leadId: notification.leadId || null,
+    read: false,
+    createdAt: notification.createdAt || new Date().toISOString()
+  };
+  const nextNotifications = [entry, ...(Array.isArray(store.notifications) ? store.notifications : [])].slice(0, 250);
+  const tokens = (store.deviceTokens && entry.userId && store.deviceTokens[entry.userId]) || [];
+  if (tokens.length > 0) {
+    console.log(`[PushHook] Queued ${entry.eventType} notification for ${entry.userId} (${tokens.length} registered device(s))`);
+  }
+  return { entry, nextNotifications };
 }
 
 const server = http.createServer(async (req, res) => {
@@ -289,6 +376,208 @@ const server = http.createServer(async (req, res) => {
         : store.connectFeed || [];
       writeStore({ ...store, connectFeed: nextFeed });
       return sendJson(res, 200, { ok: true, connectFeed: nextFeed });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  // Shared Leads & Referral CRM Pipeline (Web + Android + iOS)
+  if (req.method === 'GET' && reqPath === '/api/leads') {
+    const store = readStore();
+    const urlObj = new URL(req.url || '/', 'http://localhost');
+    const userId = urlObj.searchParams.get('userId');
+    const allLeads = Array.isArray(store.leads) ? store.leads : [];
+    const leads = userId
+      ? allLeads.filter((l) => l.assignedToId === userId || l.referredByUserId === userId)
+      : allLeads;
+    return sendJson(res, 200, { ok: true, leads });
+  }
+
+  if (req.method === 'POST' && reqPath === '/api/leads') {
+    try {
+      const payload = await readJsonBody(req);
+      const store = readStore();
+      const action = payload.action || 'create';
+      const existingLeads = Array.isArray(store.leads) ? store.leads : [];
+      let nextStore = { ...store };
+
+      if (action === 'create' && payload.lead) {
+        const incoming = {
+          stage: 'NEW',
+          createdAt: new Date().toISOString(),
+          ...payload.lead,
+          id: payload.lead.id || `lead-${Date.now()}`
+        };
+        const nextLeads = [incoming, ...existingLeads.filter((l) => l.id !== incoming.id)];
+        nextStore.leads = nextLeads;
+
+        if (incoming.assignedToId) {
+          const { nextNotifications } = appendNotification(nextStore, {
+            userId: incoming.assignedToId,
+            eventType: incoming.connectId ? 'NEW_REFERRAL' : 'STOREFRONT_ENQUIRY',
+            title: incoming.connectId ? `Referral Received: ${incoming.title}` : `New Enquiry: ${incoming.title}`,
+            desc: `Client: ${incoming.clientName}${incoming.referrerName ? ` • From ${incoming.referrerName}` : ''}`,
+            targetTab: 'leads',
+            leadId: incoming.id
+          });
+          nextStore.notifications = nextNotifications;
+        }
+
+        writeStore(nextStore);
+
+        // Fire-and-forget Email alert to recipient member if email is resolvable
+        const usersList = Array.isArray(store.users) ? store.users : [];
+        const recipient = usersList.find((u) => u.id === incoming.assignedToId);
+        const toEmail = payload.recipientEmail || recipient?.email;
+        if (toEmail) {
+          sendLeadAlertEmail({
+            toEmail,
+            recipientName: recipient?.fullName || incoming.assignedToName,
+            lead: incoming
+          });
+        }
+
+        return sendJson(res, 200, { ok: true, lead: incoming, leads: nextLeads });
+      }
+
+      if (action === 'update' && payload.leadId) {
+        const patch = payload.patch || {};
+        let updatedLead = null;
+        const nextLeads = existingLeads.map((l) => {
+          if (l.id === payload.leadId) {
+            updatedLead = { ...l, ...patch, updatedAt: new Date().toISOString() };
+            return updatedLead;
+          }
+          return l;
+        });
+        nextStore.leads = nextLeads;
+
+        // Sync linked Connect status & Closed Won ₹ value back to public Connect Tracker
+        if (updatedLead && updatedLead.connectId) {
+          const isWon = updatedLead.stage === 'CLOSED_WON';
+          const closedAmt = Number(updatedLead.actualClosedValueINR || updatedLead.estimatedValueINR || 0);
+          nextStore.connectFeed = (Array.isArray(store.connectFeed) ? store.connectFeed : []).map((c) => {
+            if (c.id !== updatedLead.connectId) return c;
+            if (isWon) {
+              return {
+                ...c,
+                status: 'CLOSED_WON',
+                numericValueINR: closedAmt,
+                valueINR: closedAmt > 0 ? `₹ ${closedAmt.toLocaleString('en-IN')}` : c.valueINR
+              };
+            }
+            return {
+              ...c,
+              status: updatedLead.stage === 'CLOSED_LOST' ? 'CLOSED_LOST' : 'IN_PROGRESS'
+            };
+          });
+        }
+
+        // Notify referrer when a referred deal is won
+        if (updatedLead && updatedLead.stage === 'CLOSED_WON' && updatedLead.referredByUserId) {
+          const wonAmt = Number(updatedLead.actualClosedValueINR || updatedLead.estimatedValueINR || 0);
+          const { nextNotifications } = appendNotification(nextStore, {
+            userId: updatedLead.referredByUserId,
+            eventType: 'DEAL_WON',
+            title: `Referral Deal Closed! ${updatedLead.title}`,
+            desc: `${updatedLead.assignedToName || 'Member'} closed${wonAmt > 0 ? ` ₹${wonAmt.toLocaleString('en-IN')}` : ''} from your referral.`,
+            targetTab: 'leads',
+            leadId: updatedLead.id
+          });
+          nextStore.notifications = nextNotifications;
+        }
+
+        writeStore(nextStore);
+        return sendJson(res, 200, {
+          ok: true,
+          lead: updatedLead,
+          leads: nextLeads,
+          connectFeed: nextStore.connectFeed
+        });
+      }
+
+      if (action === 'delete' && payload.leadId) {
+        const nextLeads = existingLeads.filter((l) => l.id !== payload.leadId);
+        nextStore.leads = nextLeads;
+        writeStore(nextStore);
+        return sendJson(res, 200, { ok: true, leads: nextLeads });
+      }
+
+      if (Array.isArray(payload.leads)) {
+        nextStore.leads = payload.leads;
+        writeStore(nextStore);
+        return sendJson(res, 200, { ok: true, leads: nextStore.leads });
+      }
+
+      return sendJson(res, 400, { ok: false, error: 'Invalid leads action payload' });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  // Notifications API (Dashboard Bell + Android/iOS Push Feed)
+  if (req.method === 'GET' && reqPath === '/api/notifications') {
+    const store = readStore();
+    const urlObj = new URL(req.url || '/', 'http://localhost');
+    const userId = urlObj.searchParams.get('userId');
+    const all = Array.isArray(store.notifications) ? store.notifications : [];
+    const notifications = userId
+      ? all.filter((n) => n.userId === userId || n.userId === 'ALL')
+      : all;
+    return sendJson(res, 200, { ok: true, notifications });
+  }
+
+  if (req.method === 'POST' && reqPath === '/api/notifications') {
+    try {
+      const payload = await readJsonBody(req);
+      const store = readStore();
+      const all = Array.isArray(store.notifications) ? store.notifications : [];
+      let nextNotifications = all;
+
+      if (payload.action === 'mark_all_read') {
+        nextNotifications = all.map((n) =>
+          !payload.userId || n.userId === payload.userId || n.userId === 'ALL'
+            ? { ...n, read: true }
+            : n
+        );
+      } else if (payload.action === 'mark_read' && payload.notificationId) {
+        nextNotifications = all.map((n) =>
+          n.id === payload.notificationId ? { ...n, read: true } : n
+        );
+      } else if (payload.notification) {
+        const resAppend = appendNotification(store, payload.notification);
+        nextNotifications = resAppend.nextNotifications;
+      }
+
+      writeStore({ ...store, notifications: nextNotifications });
+      return sendJson(res, 200, { ok: true, notifications: nextNotifications });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  // Mobile Push Device Token Registration (FCM / APNs for Android & iOS Apps)
+  if (req.method === 'POST' && reqPath === '/api/devices/register') {
+    try {
+      const payload = await readJsonBody(req);
+      if (!payload.userId || !payload.token) {
+        return sendJson(res, 400, { ok: false, error: 'userId and token are required' });
+      }
+      const store = readStore();
+      const tokensByUser = { ...(store.deviceTokens || {}) };
+      const existing = Array.isArray(tokensByUser[payload.userId]) ? tokensByUser[payload.userId] : [];
+      const filtered = existing.filter((d) => d.token !== payload.token);
+      tokensByUser[payload.userId] = [
+        {
+          token: payload.token,
+          platform: payload.platform || 'android',
+          deviceName: payload.deviceName || 'Mobile Device',
+          updatedAt: new Date().toISOString()
+        },
+        ...filtered
+      ].slice(0, 10);
+      writeStore({ ...store, deviceTokens: tokensByUser });
+      return sendJson(res, 200, { ok: true, registeredDevices: tokensByUser[payload.userId].length });
     } catch (err) {
       return sendJson(res, 400, { ok: false, error: err.message });
     }
