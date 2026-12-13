@@ -19,6 +19,8 @@ export const DEFAULT_SITE_SETTINGS = {
   // 'LIVE_METRICS' (Super Admin toggled: displays actual live business counts, connects passed & verified ₹ closed value)
   publicB2BMode: 'REFERRAL_DESK',
   membershipPaymentQR: DEFAULT_PAYMENT_QR_CONFIG,
+  publicEvents: [],
+  merchantPerks: [],
   updatedAt: null,
   updatedBy: null
 };
@@ -57,7 +59,9 @@ function hasCustomLocalSiteSettings(stored) {
     qr.qrImageDataUrl ||
     (qr.upiId && qr.upiId !== DEFAULT_PAYMENT_QR_CONFIG.upiId) ||
     (qr.feeAmountINR && qr.feeAmountINR !== DEFAULT_PAYMENT_QR_CONFIG.feeAmountINR) ||
-    (stored.publicB2BMode && stored.publicB2BMode !== 'REFERRAL_DESK')
+    (stored.publicB2BMode && stored.publicB2BMode !== 'REFERRAL_DESK') ||
+    (Array.isArray(stored.publicEvents) && stored.publicEvents.length > 0) ||
+    (Array.isArray(stored.merchantPerks) && stored.merchantPerks.length > 0)
   );
 }
 

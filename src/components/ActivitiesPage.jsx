@@ -2,9 +2,11 @@ import React from 'react';
 import { ArrowLeft, Calendar, MapPin, Clock, Sparkles } from 'lucide-react';
 import EventsSection from './EventsSection';
 import PartnerBenefits from './PartnerBenefits';
-import { CHAPTER_CALENDAR_ITEMS } from '../data/mockData';
+import { getSiteSettings } from '../utils/siteSettings';
 
-export default function ActivitiesPage({ onBackHome, onOpenRegister }) {
+export default function ActivitiesPage({ siteSettings, onBackHome, onOpenRegister, onSelectMember }) {
+  const liveSettings = siteSettings || getSiteSettings();
+  const scheduleItems = Array.isArray(liveSettings?.publicEvents) ? liveSettings.publicEvents : [];
   return (
     <div style={{ minHeight: '100vh', background: '#f8fafc' }}>
       {/* Hero Banner */}
@@ -78,7 +80,7 @@ export default function ActivitiesPage({ onBackHome, onOpenRegister }) {
       </section>
 
       {/* Upcoming Events with Digital Pass RSVP */}
-      <EventsSection hidePageCta={true} />
+      <EventsSection siteSettings={liveSettings} onOpenRegister={onOpenRegister} hidePageCta={true} />
 
       {/* Chapter Official Calendar Schedule */}
       <section className="section-padding" style={{ background: '#ffffff' }}>
@@ -94,51 +96,57 @@ export default function ActivitiesPage({ onBackHome, onOpenRegister }) {
             </p>
           </div>
 
-          <div className="grid-2">
-            {CHAPTER_CALENDAR_ITEMS.map((item) => (
-              <div
-                key={item.id}
-                className="glass-card"
-                style={{ padding: '24px', background: '#f8fafc', border: '1px solid #e2e8f0' }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
-                  <span style={{ background: '#e0f2fe', color: '#0369a1', fontSize: '0.74rem', fontWeight: '800', padding: '4px 10px', borderRadius: '999px' }}>
-                    {item.category || item.type || 'CHAPTER EVENT'}
-                  </span>
-                  <span style={{ fontSize: '0.78rem', fontWeight: '700', color: '#059669' }}>
-                    {item.rsvpStatus || 'RSVP OPEN'}
-                  </span>
+          {scheduleItems.length > 0 ? (
+            <div className="grid-2">
+              {scheduleItems.map((item) => (
+                <div
+                  key={item.id}
+                  className="glass-card"
+                  style={{ padding: '24px', background: '#f8fafc', border: '1px solid #e2e8f0' }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
+                    <span style={{ background: '#e0f2fe', color: '#0369a1', fontSize: '0.74rem', fontWeight: '800', padding: '4px 10px', borderRadius: '999px' }}>
+                      {item.category || item.type || 'CHAPTER EVENT'}
+                    </span>
+                    <span style={{ fontSize: '0.78rem', fontWeight: '700', color: '#059669' }}>
+                      {item.rsvpStatus || 'RSVP OPEN'}
+                    </span>
+                  </div>
+
+                  <h3 style={{ fontSize: '1.15rem', fontWeight: '800', color: '#0b1f44', marginBottom: '10px' }}>
+                    {item.title}
+                  </h3>
+
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', fontSize: '0.82rem', color: '#475569', marginBottom: '10px' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                      <Calendar size={14} color="#005696" /> {item.date}
+                    </span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                      <Clock size={14} color="#005696" /> {item.time}
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', fontSize: '0.82rem', color: '#64748b', marginBottom: '10px' }}>
+                    <MapPin size={14} color="#0284c7" style={{ marginTop: '3px', flexShrink: 0 }} />
+                    <span>{item.venue}</span>
+                  </div>
+
+                  <p style={{ fontSize: '0.85rem', color: '#475569', margin: 0, lineHeight: '1.5' }}>
+                    {item.description}
+                  </p>
                 </div>
-
-                <h3 style={{ fontSize: '1.15rem', fontWeight: '800', color: '#0b1f44', marginBottom: '10px' }}>
-                  {item.title}
-                </h3>
-
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', fontSize: '0.82rem', color: '#475569', marginBottom: '10px' }}>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                    <Calendar size={14} color="#005696" /> {item.date}
-                  </span>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                    <Clock size={14} color="#005696" /> {item.time}
-                  </span>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', fontSize: '0.82rem', color: '#64748b', marginBottom: '10px' }}>
-                  <MapPin size={14} color="#0284c7" style={{ marginTop: '3px', flexShrink: 0 }} />
-                  <span>{item.venue}</span>
-                </div>
-
-                <p style={{ fontSize: '0.85rem', color: '#475569', margin: 0, lineHeight: '1.5' }}>
-                  {item.description}
-                </p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <div style={{ background: '#f8fafc', borderRadius: '18px', border: '1px dashed #cbd5e1', padding: '32px', textAlign: 'center', color: '#64748b', fontSize: '0.9rem' }}>
+              Official LO Chapter Calendar items will appear here as scheduled by Chapter Administration.
+            </div>
+          )}
         </div>
       </section>
 
       {/* Partner Benefits */}
-      <PartnerBenefits />
+      <PartnerBenefits siteSettings={liveSettings} onSelectMember={onSelectMember} onOpenRegister={onOpenRegister} />
     </div>
   );
 }

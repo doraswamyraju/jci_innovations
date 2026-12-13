@@ -534,8 +534,10 @@ export default function App() {
         />
       ) : routeState.view === 'activities' ? (
         <ActivitiesPage
+          siteSettings={siteSettings}
           onBackHome={() => handleNavigatePage('home')}
           onOpenRegister={openJoinJayceeModal}
+          onSelectMember={handleNavigateProfile}
         />
       ) : routeState.view === 'contact' ? (
         <ContactPage
@@ -607,10 +609,17 @@ export default function App() {
           />
 
           <EventsSection
+            siteSettings={siteSettings}
+            onOpenRegister={openJoinJayceeModal}
             onOpenActivitiesPage={() => handleNavigatePage('activities')}
           />
 
-          <PartnerBenefits />
+          <PartnerBenefits
+            key={`perks-${dataSyncVersion}`}
+            siteSettings={siteSettings}
+            onSelectMember={handleNavigateProfile}
+            onOpenRegister={openJoinJayceeModal}
+          />
         </>
       )}
 

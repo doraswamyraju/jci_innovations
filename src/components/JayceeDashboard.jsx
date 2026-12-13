@@ -1318,7 +1318,18 @@ export default function JayceeDashboard({
       rsvpStatus: 'RSVP OPEN',
       confirmedCount: 12
     };
-    setCalendarList([newEvent, ...calendarList]);
+    const nextCalendar = [newEvent, ...calendarList];
+    setCalendarList(nextCalendar);
+
+    if (canManageChapter) {
+      const nextPublicEvents = [newEvent, ...(localSiteSettings.publicEvents || [])];
+      const updated = onUpdateSiteSettings
+        ? onUpdateSiteSettings({ publicEvents: nextPublicEvents })
+        : saveSiteSettings({ ...localSiteSettings, publicEvents: nextPublicEvents });
+      setLocalSiteSettings(updated);
+      syncSiteSettingsToCloud(updated);
+    }
+
     setShowAddCalendarModal(false);
     setNewCalendarForm({
       title: '',
@@ -1330,12 +1341,20 @@ export default function JayceeDashboard({
       dressCode: 'Jaycee Formal (with Lapel Pin)',
       rsvpStatus: 'RSVP OPEN'
     });
-    showToast(`✓ Event "${newEvent.title}" added to Chapter Calendar!`);
+    showToast(`✓ Event "${newEvent.title}" added to Chapter Calendar & synced!`);
   };
 
   const handleDeleteCalendarEvent = (eventId) => {
     if (window.confirm('Remove this event from chapter calendar?')) {
       setCalendarList(prev => prev.filter(c => c.id !== eventId));
+      if (canManageChapter && Array.isArray(localSiteSettings.publicEvents)) {
+        const nextPublicEvents = localSiteSettings.publicEvents.filter(e => e.id !== eventId);
+        const updated = onUpdateSiteSettings
+          ? onUpdateSiteSettings({ publicEvents: nextPublicEvents })
+          : saveSiteSettings({ ...localSiteSettings, publicEvents: nextPublicEvents });
+        setLocalSiteSettings(updated);
+        syncSiteSettingsToCloud(updated);
+      }
       showToast('Event removed.');
     }
   };
