@@ -262,7 +262,7 @@ export const PILLARS = [
     icon: 'Sparkles',
     tagline: 'Unlocking personal potential & executive public speaking',
     description: 'Delivering JCI signature training courses, public speaking workshops, negotiation mastery, and personal branding.',
-    stats: '12+ Workshops in 2026'
+    stats: 'Personal Growth & EPS Track'
   },
   {
     id: 'leadership',
@@ -270,7 +270,7 @@ export const PILLARS = [
     icon: 'Award',
     tagline: 'Nurturing community leaders and ethical decision makers',
     description: 'Practical board leadership, parliamentary procedures, team governance, and strategic planning for young professionals.',
-    stats: '35+ Trained Board Officers'
+    stats: 'Officer Governance Track'
   },
   {
     id: 'community',
@@ -278,15 +278,15 @@ export const PILLARS = [
     icon: 'HeartHandshake',
     tagline: 'Sustainable civic action and welfare in Tirupati',
     description: 'From mass blood donation camps to tree planting drives and municipal citizen problem resolution initiatives.',
-    stats: '1,400+ Beneficiaries'
+    stats: 'Civic Welfare Pillar'
   },
   {
     id: 'health',
-    title: 'Health, Fitness & Boxing',
+    title: 'Health, Fitness & Wellness',
     icon: 'Flame',
-    tagline: 'Active lifestyle, boxing academy & wellness drives',
-    description: 'Promoting youth fitness through boxing camps, morning marathon walks ("Walk the Talk"), and free orthopaedic screenings.',
-    stats: '8 Health Camps Conducted'
+    tagline: 'Active lifestyle, fitness drives & preventive care',
+    description: 'Promoting youth fitness through morning marathon walks ("Walk the Talk"), sports meets, and free health screenings.',
+    stats: 'Health & Sports Pillar'
   },
   {
     id: 'youth',
@@ -294,7 +294,7 @@ export const PILLARS = [
     icon: 'GraduationCap',
     tagline: 'Career guidance, skill building & school aid',
     description: 'Career guidance seminars across Tirupati colleges, digital literacy for rural schools, and leadership camps for students.',
-    stats: '600+ Students Mentored'
+    stats: 'Youth Empowerment Track'
   },
   {
     id: 'networking',
@@ -302,7 +302,7 @@ export const PILLARS = [
     icon: 'Globe',
     tagline: 'Inter-LO twinning and global Jaycee connections',
     description: 'Connecting Tirupati Jaycees with national and international JCI chapters for cross-border fellowship and trade exchange.',
-    stats: '15+ Chapter Twinnings'
+    stats: 'Zone XXVI & Inter-LO Alliance'
   },
   {
     id: 'innovation',

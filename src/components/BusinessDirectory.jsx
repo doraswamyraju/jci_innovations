@@ -12,7 +12,7 @@ import {
   Sparkles, 
   ChevronRight 
 } from 'lucide-react';
-import { BUSINESSES, BUSINESS_CATEGORIES, TIRUPATI_CHAPTERS } from '../data/mockData';
+import { BUSINESS_CATEGORIES, TIRUPATI_CHAPTERS } from '../data/mockData';
 import { getPublicChapterMembers } from '../utils/memberData';
 
 export default function BusinessDirectory({ onSelectBusiness, onOpenRegister, onOpenBusinessNetworkPage, hidePageCta = false }) {
@@ -22,9 +22,8 @@ export default function BusinessDirectory({ onSelectBusiness, onOpenRegister, on
 
   const combinedBusinesses = useMemo(() => {
     const publicMembers = getPublicChapterMembers();
-    const existingNames = new Set(BUSINESSES.map((b) => String(b.name || '').toLowerCase()));
-    const dynamicEntries = publicMembers
-      .filter((m) => m.businessName && !existingNames.has(String(m.businessName).toLowerCase()))
+    return publicMembers
+      .filter((m) => m.businessName && String(m.businessName).trim().length > 0)
       .map((m) => ({
         id: m.id,
         name: m.businessName,
@@ -42,11 +41,11 @@ export default function BusinessDirectory({ onSelectBusiness, onOpenRegister, on
         email: m.email || '',
         logo: m.avatar,
         coverImage: 'https://images.unsplash.com/photo-1497366216548-37526070297c?w=800&auto=format&fit=crop&q=80',
+        isVerified: true,
         memberOffer: m.memberDiscount || '',
         website: m.website || '',
         productsAndServices: Array.isArray(m.products) ? m.products : []
       }));
-    return [...dynamicEntries, ...BUSINESSES];
   }, []);
 
   const filteredBusinesses = useMemo(() => {
@@ -387,22 +386,37 @@ export default function BusinessDirectory({ onSelectBusiness, onOpenRegister, on
         ) : (
           <div style={{
             textAlign: 'center',
-            padding: '60px 20px',
+            padding: '54px 20px',
             background: 'white',
             borderRadius: '20px',
             border: '1px dashed #cbd5e1'
           }}>
-            <Building2 size={48} color="#94a3b8" style={{ margin: '0 auto 16px auto' }} />
-            <h4 style={{ fontSize: '1.2rem', color: '#1e293b', marginBottom: '8px' }}>No businesses found matching your filter</h4>
-            <p style={{ fontSize: '0.9rem', color: '#64748b', marginBottom: '20px' }}>
-              Try searching with another keyword or resetting the category filter.
+            <Building2 size={46} color="#94a3b8" style={{ margin: '0 auto 14px auto' }} />
+            <h4 style={{ fontSize: '1.2rem', color: '#1e293b', marginBottom: '8px' }}>
+              {combinedBusinesses.length === 0
+                ? 'Founding Jaycee Enterprises Launching Soon'
+                : 'No businesses found matching your filter'}
+            </h4>
+            <p style={{ fontSize: '0.9rem', color: '#64748b', marginBottom: '20px', maxWidth: '520px', margin: '0 auto 20px' }}>
+              {combinedBusinesses.length === 0
+                ? 'Verified JCI Tirupati Innovations & Partner LO member enterprises will appear live here as applications are approved.'
+                : 'Try searching with another keyword or resetting the category filter.'}
             </p>
-            <button 
-              onClick={() => { setSearchQuery(''); setSelectedCategory('All'); setSelectedChapter('All'); }}
-              className="btn btn-outline btn-sm"
-            >
-              Reset Filters
-            </button>
+            {combinedBusinesses.length === 0 ? (
+              onOpenRegister && (
+                <button onClick={onOpenRegister} className="btn btn-gold btn-sm" style={{ borderRadius: '999px' }}>
+                  <Sparkles size={14} />
+                  <span>Join &amp; List Your Business</span>
+                </button>
+              )
+            ) : (
+              <button 
+                onClick={() => { setSearchQuery(''); setSelectedCategory('All'); setSelectedChapter('All'); }}
+                className="btn btn-outline btn-sm"
+              >
+                Reset Filters
+              </button>
+            )}
           </div>
         )}
 
