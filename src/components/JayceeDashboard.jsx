@@ -63,8 +63,10 @@ import {
   fetchMembersFromServer,
   syncMembersReplaceToServer,
   syncMemberUpsertToServer,
-  DEMO_USER_IDS
+  DEMO_USER_IDS,
+  normalizeSocialLinks
 } from '../utils/memberData';
+import { MEMBER_SOCIAL_PLATFORMS, MemberSocialLinks } from './SocialLinksRow';
 import {
   getSiteSettings,
   saveSiteSettings,
@@ -567,6 +569,7 @@ export default function JayceeDashboard({
     memberDiscount: u.memberDiscount || '',
     businessLogo: u.businessLogo || '',
     businessBanner: u.businessBanner || '',
+    socialLinks: normalizeSocialLinks(u.socialLinks),
     documents: Array.isArray(u.documents) ? u.documents : []
   });
 
@@ -582,7 +585,7 @@ export default function JayceeDashboard({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const dataUrl = await readAndCompressImageFile(file, maxDim);
+      const dataUrl = await readAndCompressImageFile(file, maxDim, targetField === 'businessLogo');
       setProfileForm((prev) => ({
         ...prev,
         [targetField]: dataUrl,
@@ -652,6 +655,7 @@ export default function JayceeDashboard({
         memberDiscount: profileForm.memberDiscount.trim(),
         businessLogo: profileForm.businessLogo || '',
         businessBanner: profileForm.businessBanner || '',
+        socialLinks: normalizeSocialLinks(profileForm.socialLinks),
         documents: Array.isArray(profileForm.documents) ? profileForm.documents : [],
         aadhaarProof: profileForm.aadhaarImage
           ? {
@@ -3324,7 +3328,9 @@ END:VCARD`;
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                       {profileForm.businessLogo && (
-                        <img src={profileForm.businessLogo} alt="Business Logo" style={{ width: '54px', height: '54px', borderRadius: '10px', objectFit: 'cover', border: '1px solid #cbd5e1', background: '#ffffff' }} />
+                        <div style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '10px', padding: '4px 8px', height: '54px', minWidth: '58px', maxWidth: '140px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <img src={profileForm.businessLogo} alt="Business Logo" style={{ width: 'auto', height: 'auto', maxWidth: '122px', maxHeight: '44px', objectFit: 'contain' }} />
+                        </div>
                       )}
                       <label style={{ background: '#ffffff', border: '1.5px dashed #38bdf8', color: '#0369a1', padding: '7px 12px', borderRadius: '8px', fontSize: '0.76rem', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                         <Upload size={14} />
@@ -3358,6 +3364,41 @@ END:VCARD`;
                         </button>
                       )}
                     </div>
+                  </div>
+                </div>
+
+                {/* Social Media Handles Editor */}
+                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '14px', marginTop: '4px' }}>
+                  <div style={{ fontSize: '0.78rem', fontWeight: '800', color: '#0b1f44', marginBottom: '4px' }}>
+                    Social Media Handles (Shown on Showcase Page &amp; Business Directory)
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: '#64748b', marginBottom: '12px' }}>
+                    Enter full URLs or just your @username for Instagram, Facebook, LinkedIn, YouTube, or X.
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px' }}>
+                    {MEMBER_SOCIAL_PLATFORMS.map((platform) => (
+                      <div key={platform.id}>
+                        <label style={{ fontSize: '0.72rem', fontWeight: '700', color: '#475569', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
+                          <span style={{ color: platform.lightColor, display: 'inline-flex' }}>{platform.icon(13)}</span>
+                          <span>{platform.label}</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={profileForm.socialLinks?.[platform.id] || ''}
+                          onChange={(e) =>
+                            setProfileForm((prev) => ({
+                              ...prev,
+                              socialLinks: {
+                                ...(prev.socialLinks || {}),
+                                [platform.id]: e.target.value
+                              }
+                            }))
+                          }
+                          placeholder={platform.placeholder}
+                          style={{ width: '100%', padding: '8px 11px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.82rem', background: '#ffffff' }}
+                        />
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -6774,6 +6815,12 @@ END:VCARD`;
                   <div style={{ gridColumn: '1 / -1' }}><strong>Business Address:</strong> {inspectionApplicant.businessAddress || 'Not provided'}</div>
                   {inspectionApplicant.memberDiscount && (
                     <div style={{ gridColumn: '1 / -1', color: '#047857' }}><strong>Jaycee Member Privilege / Discount:</strong> {inspectionApplicant.memberDiscount}</div>
+                  )}
+                  {inspectionApplicant.socialLinks && Object.values(inspectionApplicant.socialLinks).some((v) => String(v || '').trim()) && (
+                    <div style={{ gridColumn: '1 / -1', marginTop: '4px' }}>
+                      <strong style={{ display: 'block', marginBottom: '6px' }}>Social Media Handles:</strong>
+                      <MemberSocialLinks links={inspectionApplicant.socialLinks} size="sm" theme="light" showLabels />
+                    </div>
                   )}
                 </div>
               </div>

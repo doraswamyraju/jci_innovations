@@ -23,7 +23,8 @@ import {
 import JciLogo from './JciLogo';
 import { BUSINESS_CATEGORIES } from '../data/mockData';
 import { getSiteSettings, fetchSiteSettingsFromCloud, readAndCompressImageFile } from '../utils/siteSettings';
-import { slugifyProductName, upsertStoredMember, syncMemberUpsertToServer } from '../utils/memberData';
+import { slugifyProductName, upsertStoredMember, syncMemberUpsertToServer, normalizeSocialLinks } from '../utils/memberData';
+import { MEMBER_SOCIAL_PLATFORMS } from './SocialLinksRow';
 
 const STEPS = [
   { id: 1, title: 'JCI Details & Payment', short: 'Membership', icon: UserCheck },
@@ -126,7 +127,14 @@ export default function MemberOnboardingModal({
     businessLogo: '',
     businessLogoFileName: '',
     businessBanner: '',
-    businessBannerFileName: ''
+    businessBannerFileName: '',
+    socialLinks: {
+      instagram: '',
+      facebook: '',
+      linkedin: '',
+      youtube: '',
+      x: ''
+    }
   });
 
   const [offerings, setOfferings] = useState([]);
@@ -198,7 +206,7 @@ export default function MemberOnboardingModal({
     setErrorMsg('');
     setIsLogoCompressing(true);
     try {
-      const dataUrl = await readAndCompressImageFile(file, 480);
+      const dataUrl = await readAndCompressImageFile(file, 480, true);
       setForm((prev) => ({
         ...prev,
         businessLogo: dataUrl,
@@ -416,6 +424,7 @@ export default function MemberOnboardingModal({
       memberDiscount: form.memberDiscount.trim(),
       businessLogo: form.businessLogo || '',
       businessBanner: form.businessBanner || '',
+      socialLinks: normalizeSocialLinks(form.socialLinks),
       tenantEnabled: false,
       cardTheme: 'royal-blue',
       approvalStatus: 'PENDING_APPROVAL',
@@ -1591,7 +1600,9 @@ export default function MemberOnboardingModal({
                       </label>
                       {form.businessLogo && (
                         <div style={{ marginTop: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <img src={form.businessLogo} alt="Business Logo" style={{ width: '44px', height: '44px', borderRadius: '8px', objectFit: 'cover', border: '1px solid #cbd5e1' }} />
+                          <div style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '4px 8px', height: '48px', minWidth: '54px', maxWidth: '130px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <img src={form.businessLogo} alt="Business Logo" style={{ width: 'auto', height: 'auto', maxWidth: '112px', maxHeight: '38px', objectFit: 'contain' }} />
+                          </div>
                           <button type="button" onClick={() => setForm({ ...form, businessLogo: '', businessLogoFileName: '' })} style={{ background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: '6px', padding: '4px 8px', fontSize: '0.7rem', fontWeight: '700', cursor: 'pointer' }}>
                             Remove
                           </button>
@@ -1616,6 +1627,41 @@ export default function MemberOnboardingModal({
                           </button>
                         </div>
                       )}
+                    </div>
+                  </div>
+
+                  {/* Social Media Handles (Optional) */}
+                  <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '14px' }}>
+                    <div style={{ fontSize: '0.76rem', fontWeight: '800', color: '#0b1f44', marginBottom: '4px' }}>
+                      Social Media Handles (Optional)
+                    </div>
+                    <div style={{ fontSize: '0.72rem', color: '#64748b', marginBottom: '10px' }}>
+                      Paste full URLs or just your @username — clickable icons will appear on your Showcase Page &amp; Business Directory card.
+                    </div>
+                    <div className="responsive-grid-2">
+                      {MEMBER_SOCIAL_PLATFORMS.map((platform) => (
+                        <div key={platform.id}>
+                          <label style={{ fontSize: '0.72rem', fontWeight: '700', color: '#334155', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
+                            <span style={{ color: platform.lightColor, display: 'inline-flex' }}>{platform.icon(13)}</span>
+                            <span>{platform.label}</span>
+                          </label>
+                          <input
+                            type="text"
+                            placeholder={platform.placeholder}
+                            value={form.socialLinks?.[platform.id] || ''}
+                            onChange={(e) =>
+                              setForm((prev) => ({
+                                ...prev,
+                                socialLinks: {
+                                  ...(prev.socialLinks || {}),
+                                  [platform.id]: e.target.value
+                                }
+                              }))
+                            }
+                            style={{ width: '100%', padding: '8px 10px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.8rem', background: '#ffffff' }}
+                          />
+                        </div>
+                      ))}
                     </div>
                   </div>
                 </>

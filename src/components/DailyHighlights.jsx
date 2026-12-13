@@ -12,6 +12,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { resolveLiveBusinessSpotlight, getTodayMilestonesFromMembers } from '../utils/memberData';
+import { MemberSocialLinks } from './SocialLinksRow';
 
 export default function DailyHighlights({
   onSelectBusiness,
@@ -226,14 +227,15 @@ export default function DailyHighlights({
                 {/* Body with Overlapping Business Logo */}
                 <div style={{ padding: '0 26px 26px', display: 'flex', flexDirection: 'column', flex: 1 }}>
                   <div style={{ display: 'flex', alignItems: 'flex-end', gap: '16px', marginTop: '-34px', marginBottom: '16px', flexWrap: 'wrap' }}>
-                    {/* Prominent Business Logo */}
+                    {/* Prominent Adaptive Business Logo */}
                     <div
                       style={{
-                        width: '82px',
+                        minWidth: '82px',
+                        maxWidth: businessOfTheDay.hasCustomBusinessLogo ? '190px' : '82px',
                         height: '82px',
                         borderRadius: '20px',
                         background: '#ffffff',
-                        padding: '4px',
+                        padding: businessOfTheDay.hasCustomBusinessLogo ? '6px 12px' : '4px',
                         border: '3px solid #ffffff',
                         boxShadow: '0 10px 24px rgba(6, 18, 44, 0.18)',
                         flexShrink: 0,
@@ -247,7 +249,11 @@ export default function DailyHighlights({
                         <img
                           src={businessOfTheDay.logo}
                           alt={`${businessOfTheDay.name} logo`}
-                          style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '14px' }}
+                          style={
+                            businessOfTheDay.hasCustomBusinessLogo
+                              ? { width: 'auto', height: 'auto', maxWidth: '164px', maxHeight: '66px', objectFit: 'contain' }
+                              : { width: '72px', height: '72px', objectFit: 'cover', borderRadius: '14px' }
+                          }
                         />
                       ) : (
                         <Building2 size={32} color="#005696" />
@@ -295,9 +301,15 @@ export default function DailyHighlights({
                   </div>
 
                   {/* Business Summary / Bio */}
-                  <p style={{ fontSize: '0.93rem', color: '#334155', lineHeight: '1.6', margin: '0 0 18px 0' }}>
+                  <p style={{ fontSize: '0.93rem', color: '#334155', lineHeight: '1.6', margin: '0 0 14px 0' }}>
                     {businessOfTheDay.description}
                   </p>
+
+                  {businessOfTheDay.socialLinks && Object.values(businessOfTheDay.socialLinks).some((v) => String(v || '').trim()) && (
+                    <div style={{ marginBottom: '16px' }}>
+                      <MemberSocialLinks links={businessOfTheDay.socialLinks} size="sm" theme="light" />
+                    </div>
+                  )}
 
                   {/* Special Member Privilege Box */}
                   <div

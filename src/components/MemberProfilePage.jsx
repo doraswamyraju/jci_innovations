@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { findMatchingBusiness, resolveMemberProducts } from '../utils/memberData';
 import ProductOfferingCard from './ProductOfferingCard';
+import { MemberSocialLinks } from './SocialLinksRow';
 
 export default function MemberProfilePage({
   member,
@@ -260,6 +261,28 @@ END:VCARD`;
                 </span>
               </div>
 
+              {member.businessLogo && (
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    background: '#ffffff',
+                    padding: '8px 14px',
+                    borderRadius: '14px',
+                    marginBottom: '14px',
+                    boxShadow: '0 8px 24px rgba(4, 10, 23, 0.35)',
+                    maxWidth: '220px'
+                  }}
+                >
+                  <img
+                    src={member.businessLogo}
+                    alt={`${member.businessName || member.fullName} logo`}
+                    style={{ width: 'auto', height: 'auto', maxWidth: '190px', maxHeight: '56px', objectFit: 'contain' }}
+                  />
+                </div>
+              )}
+
               <h1 style={{ fontSize: 'clamp(2rem, 4vw, 3rem)', fontWeight: '900', color: '#ffffff', marginBottom: '8px', lineHeight: '1.12' }}>
                 {member.businessName || `${member.fullName} Enterprise`}
               </h1>
@@ -318,6 +341,12 @@ END:VCARD`;
                   <span>Send Enquiry</span>
                 </button>
               </div>
+
+              {member.socialLinks && Object.values(member.socialLinks).some((v) => String(v || '').trim()) && (
+                <div style={{ marginTop: '16px' }}>
+                  <MemberSocialLinks links={member.socialLinks} size="sm" theme="dark" showLabels />
+                </div>
+              )}
             </div>
 
             {/* Right: Digital Visiting Card + QR Glass Box */}
@@ -676,6 +705,15 @@ END:VCARD`;
                   </a>
                 )}
               </div>
+
+              {member.socialLinks && Object.values(member.socialLinks).some((v) => String(v || '').trim()) && (
+                <div style={{ marginTop: '16px' }}>
+                  <div style={{ fontSize: '0.72rem', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '8px' }}>
+                    Social Media &amp; Official Profiles
+                  </div>
+                  <MemberSocialLinks links={member.socialLinks} size="md" theme="light" showLabels />
+                </div>
+              )}
             </div>
 
             <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '18px', padding: '22px' }}>

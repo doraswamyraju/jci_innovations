@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { BUSINESS_CATEGORIES, TIRUPATI_CHAPTERS } from '../data/mockData';
 import { getPublicChapterMembers } from '../utils/memberData';
+import { MemberSocialLinks } from './SocialLinksRow';
 
 export default function BusinessDirectory({ onSelectBusiness, onOpenRegister, onOpenBusinessNetworkPage, hidePageCta = false }) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -42,10 +43,12 @@ export default function BusinessDirectory({ onSelectBusiness, onOpenRegister, on
         whatsapp: m.whatsapp || (m.phone || '').replace(/[^0-9]/g, ''),
         email: m.email || '',
         logo: m.businessLogo || m.avatar || '',
+        hasCustomBusinessLogo: Boolean(m.businessLogo),
         banner: m.businessBanner || '',
         isVerified: true,
         memberOffer: m.memberDiscount || '',
         website: m.website || '',
+        socialLinks: m.socialLinks || {},
         productsAndServices: Array.isArray(m.products) ? m.products : []
       }));
   }, []);
@@ -345,14 +348,15 @@ export default function BusinessDirectory({ onSelectBusiness, onOpenRegister, on
                 {/* Body */}
                 <div style={{ padding: '0 20px 20px', display: 'flex', flexDirection: 'column', flex: 1 }}>
                   {/* Overlapping Business Logo + Title */}
-                  <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-end', marginTop: '-34px', marginBottom: '14px', position: 'relative', zIndex: 3 }}>
+                  <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-end', marginTop: '-34px', marginBottom: '14px', position: 'relative', zIndex: 3, flexWrap: 'wrap' }}>
                     <div
                       style={{
-                        width: '68px',
+                        minWidth: '68px',
+                        maxWidth: biz.hasCustomBusinessLogo ? '168px' : '68px',
                         height: '68px',
                         borderRadius: '16px',
                         background: '#ffffff',
-                        padding: '3px',
+                        padding: biz.hasCustomBusinessLogo ? '6px 10px' : '3px',
                         border: '3px solid #ffffff',
                         boxShadow: '0 8px 20px rgba(6, 18, 44, 0.16)',
                         flexShrink: 0,
@@ -366,13 +370,17 @@ export default function BusinessDirectory({ onSelectBusiness, onOpenRegister, on
                         <img
                           src={biz.logo}
                           alt={biz.name}
-                          style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '12px' }}
+                          style={
+                            biz.hasCustomBusinessLogo
+                              ? { width: 'auto', height: 'auto', maxWidth: '144px', maxHeight: '52px', objectFit: 'contain' }
+                              : { width: '60px', height: '60px', objectFit: 'cover', borderRadius: '12px' }
+                          }
                         />
                       ) : (
                         <Building2 size={28} color="#005696" />
                       )}
                     </div>
-                    <div style={{ paddingTop: '36px', minWidth: 0, flex: 1 }}>
+                    <div style={{ paddingTop: '36px', minWidth: '140px', flex: 1 }}>
                       <h3
                         style={{
                           fontSize: '1.14rem',
@@ -437,18 +445,30 @@ export default function BusinessDirectory({ onSelectBusiness, onOpenRegister, on
                     {biz.tagline}
                   </p>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', fontSize: '0.74rem', color: '#64748b', marginBottom: '14px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', fontSize: '0.74rem', color: '#64748b', marginBottom: '12px' }}>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                       <MapPin size={12} color="#0284c7" />
                       {biz.address}
                     </span>
                     {biz.website && (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0369a1', fontWeight: '600' }}>
+                      <a
+                        href={biz.website.startsWith('http') ? biz.website : `https://${biz.website}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0369a1', fontWeight: '600' }}
+                      >
                         <Globe size={12} />
                         Website
-                      </span>
+                      </a>
                     )}
                   </div>
+
+                  {biz.socialLinks && Object.values(biz.socialLinks).some((v) => String(v || '').trim()) && (
+                    <div style={{ marginBottom: '12px' }}>
+                      <MemberSocialLinks links={biz.socialLinks} size="sm" theme="light" />
+                    </div>
+                  )}
 
                   {/* Member Privilege Banner */}
                   {biz.memberOffer && (

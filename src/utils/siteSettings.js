@@ -144,9 +144,9 @@ export function saveSiteSettings(nextSettings) {
 
 /**
  * Compresses an uploaded image file cleanly into a lightweight DataURL
- * (with white background fill so transparent PNG QR codes stay crisp).
+ * (with white background fill by default, or alpha-preserving PNG when preserveAlpha is true).
  */
-export function readAndCompressImageFile(file, maxDim = 640) {
+export function readAndCompressImageFile(file, maxDim = 640, preserveAlpha = false) {
   return new Promise((resolve, reject) => {
     if (!file) {
       reject(new Error('No file selected'));
@@ -158,6 +158,13 @@ export function readAndCompressImageFile(file, maxDim = 640) {
       const rawDataUrl = ev.target?.result;
       if (typeof rawDataUrl !== 'string') {
         reject(new Error('Invalid file data'));
+        return;
+      }
+      const keepPng =
+        preserveAlpha &&
+        /png|webp|svg/i.test(file.type || '');
+      if (preserveAlpha && /svg/i.test(file.type || '')) {
+        resolve(rawDataUrl);
         return;
       }
       const img = new Image();
@@ -174,10 +181,16 @@ export function readAndCompressImageFile(file, maxDim = 640) {
           resolve(rawDataUrl);
           return;
         }
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, width, height);
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', 0.8));
+        if (!keepPng) {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/jpeg', 0.8));
+        } else {
+          ctx.clearRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/png'));
+        }
       };
       img.src = rawDataUrl;
     };

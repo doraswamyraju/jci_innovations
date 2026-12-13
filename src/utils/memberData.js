@@ -405,6 +405,37 @@ export function findMemberProduct(member, productSlug) {
   return products.find((p) => p.slug === productSlug) || null;
 }
 
+export const SOCIAL_PLATFORM_BASES = {
+  instagram: 'https://www.instagram.com/',
+  facebook: 'https://www.facebook.com/',
+  linkedin: 'https://www.linkedin.com/in/',
+  youtube: 'https://www.youtube.com/@',
+  x: 'https://x.com/'
+};
+
+export function normalizeSocialUrl(value, platform = 'instagram') {
+  const trimmed = String(value || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^(www\.)?(instagram\.com|facebook\.com|fb\.com|linkedin\.com|youtube\.com|youtu\.be|x\.com|twitter\.com)\//i.test(trimmed)) {
+    return `https://${trimmed}`;
+  }
+  const handle = trimmed.replace(/^@+/, '');
+  const base = SOCIAL_PLATFORM_BASES[platform] || 'https://';
+  return `${base}${handle}`;
+}
+
+export function normalizeSocialLinks(rawLinks = {}) {
+  const src = rawLinks && typeof rawLinks === 'object' ? rawLinks : {};
+  return {
+    instagram: String(src.instagram || '').trim(),
+    facebook: String(src.facebook || '').trim(),
+    linkedin: String(src.linkedin || '').trim(),
+    youtube: String(src.youtube || '').trim(),
+    x: String(src.x || '').trim()
+  };
+}
+
 export const MOCK_BUSINESS_IDS = new Set(['biz-1', 'biz-2', 'biz-3', 'biz-4', 'biz-5', 'biz-6']);
 
 export function resolveLiveBusinessSpotlight(customSpotlight = null) {
@@ -412,11 +443,14 @@ export function resolveLiveBusinessSpotlight(customSpotlight = null) {
     const matched = getPublicChapterMembers().find(
       (m) => m.id === customSpotlight.id || (m.businessName && m.businessName === customSpotlight.name)
     );
+    const hasCustomBusinessLogo = Boolean(matched?.businessLogo || customSpotlight.businessLogo);
     return {
       ...customSpotlight,
       ownerAvatar: customSpotlight.ownerAvatar || matched?.avatar || customSpotlight.logo,
       logo: matched?.businessLogo || customSpotlight.businessLogo || customSpotlight.logo || matched?.avatar || '',
-      banner: matched?.businessBanner || customSpotlight.businessBanner || customSpotlight.banner || ''
+      hasCustomBusinessLogo,
+      banner: matched?.businessBanner || customSpotlight.businessBanner || customSpotlight.banner || '',
+      socialLinks: matched?.socialLinks || customSpotlight.socialLinks || {}
     };
   }
   const approvedWithBiz = getPublicChapterMembers().filter(
@@ -433,6 +467,7 @@ export function resolveLiveBusinessSpotlight(customSpotlight = null) {
     chapter: member.homeChapter || member.chapter || 'JCI Tirupati Innovations',
     category: member.businessCategory || 'Member Enterprise',
     logo: member.businessLogo || member.avatar || '',
+    hasCustomBusinessLogo: Boolean(member.businessLogo),
     banner: member.businessBanner || '',
     tagline: member.businessTagline || '',
     description:
@@ -443,7 +478,8 @@ export function resolveLiveBusinessSpotlight(customSpotlight = null) {
       member.memberDiscount ||
       'Direct priority support and member B2B collaboration for fellow Jaycees.',
     whatsapp: member.whatsapp || (member.phone || '').replace(/[^0-9]/g, ''),
-    phone: member.phone || ''
+    phone: member.phone || '',
+    socialLinks: member.socialLinks || {}
   };
 }
 

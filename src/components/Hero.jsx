@@ -525,11 +525,32 @@ export default function Hero({
                     </div>
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px' }}>
-                      <img
-                        src={businessOfTheDay.logo}
-                        alt={businessOfTheDay.name}
-                        style={{ width: '52px', height: '52px', borderRadius: '14px', objectFit: 'cover', border: '1px solid rgba(255,255,255,0.25)' }}
-                      />
+                      <div
+                        style={{
+                          minWidth: '52px',
+                          maxWidth: businessOfTheDay.hasCustomBusinessLogo ? '124px' : '52px',
+                          height: '52px',
+                          borderRadius: '14px',
+                          background: businessOfTheDay.hasCustomBusinessLogo ? '#ffffff' : 'rgba(255,255,255,0.08)',
+                          padding: businessOfTheDay.hasCustomBusinessLogo ? '5px 8px' : '0',
+                          border: '1px solid rgba(255,255,255,0.28)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          overflow: 'hidden',
+                          flexShrink: 0
+                        }}
+                      >
+                        <img
+                          src={businessOfTheDay.logo}
+                          alt={businessOfTheDay.name}
+                          style={
+                            businessOfTheDay.hasCustomBusinessLogo
+                              ? { width: 'auto', height: 'auto', maxWidth: '108px', maxHeight: '42px', objectFit: 'contain' }
+                              : { width: '52px', height: '52px', objectFit: 'cover', borderRadius: '13px' }
+                          }
+                        />
+                      </div>
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontWeight: '800', fontSize: '0.94rem', color: '#ffffff', lineHeight: 1.25, wordBreak: 'break-word' }}>
                           {businessOfTheDay.name}
