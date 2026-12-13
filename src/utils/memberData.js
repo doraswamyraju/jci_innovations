@@ -409,7 +409,15 @@ export const MOCK_BUSINESS_IDS = new Set(['biz-1', 'biz-2', 'biz-3', 'biz-4', 'b
 
 export function resolveLiveBusinessSpotlight(customSpotlight = null) {
   if (customSpotlight && customSpotlight.name && !MOCK_BUSINESS_IDS.has(customSpotlight.id)) {
-    return customSpotlight;
+    const matched = getPublicChapterMembers().find(
+      (m) => m.id === customSpotlight.id || (m.businessName && m.businessName === customSpotlight.name)
+    );
+    return {
+      ...customSpotlight,
+      ownerAvatar: customSpotlight.ownerAvatar || matched?.avatar || customSpotlight.logo,
+      logo: matched?.businessLogo || customSpotlight.businessLogo || customSpotlight.logo || matched?.avatar || '',
+      banner: matched?.businessBanner || customSpotlight.businessBanner || customSpotlight.banner || ''
+    };
   }
   const approvedWithBiz = getPublicChapterMembers().filter(
     (m) => m.businessName && String(m.businessName).trim().length > 0
@@ -420,10 +428,13 @@ export function resolveLiveBusinessSpotlight(customSpotlight = null) {
     id: member.id,
     name: member.businessName,
     ownerName: member.fullName,
+    ownerAvatar: member.avatar,
     ownerDesignation: member.designation || 'Verified Jaycee Member',
     chapter: member.homeChapter || member.chapter || 'JCI Tirupati Innovations',
     category: member.businessCategory || 'Member Enterprise',
-    logo: member.avatar,
+    logo: member.businessLogo || member.avatar || '',
+    banner: member.businessBanner || '',
+    tagline: member.businessTagline || '',
     description:
       member.jciJourney?.bio ||
       member.businessTagline ||
