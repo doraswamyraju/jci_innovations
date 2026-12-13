@@ -3185,270 +3185,289 @@ END:VCARD`;
                 }
 
                 return (
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(295px, 1fr))',
-                gap: '16px'
-              }}>
-                {filteredLeads.map(lead => {
-                  const isWon = lead.stage === 'CLOSED_WON';
-                  const isLost = lead.stage === 'CLOSED_LOST';
-                  const overdueSla = isLeadOverdueSLA(lead);
-                  const followUpDue = isLeadFollowUpDue(lead);
-                  return (
-                    <div
-                      key={lead.id}
-                      style={{
-                        background: '#ffffff',
-                        border: isWon ? '1.5px solid #10b981' : overdueSla ? '1.5px solid #f97316' : isLost ? '1.5px solid #ef4444' : '1px solid #e2e8f0',
-                        borderRadius: '16px',
-                        padding: '20px',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '12px',
-                        boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', flexWrap: 'wrap' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                          <span style={{
-                            background: '#f1f5f9',
-                            color: '#475569',
-                            fontSize: '0.7rem',
-                            fontWeight: '700',
-                            padding: '3px 8px',
-                            borderRadius: '8px'
-                          }}>
-                            {lead.source}
-                          </span>
-                          {lead.temperature && (
-                            <span style={{
-                              background: /hot/i.test(lead.temperature) ? '#ffedd5' : '#e0f2fe',
-                              color: /hot/i.test(lead.temperature) ? '#c2410c' : '#0369a1',
-                              fontSize: '0.68rem',
-                              fontWeight: '800',
-                              padding: '3px 8px',
-                              borderRadius: '8px'
-                            }}>
-                              {lead.temperature}
-                            </span>
-                          )}
-                          {overdueSla && (
-                            <span style={{
-                              background: '#fee2e2',
-                              color: '#b91c1c',
-                              fontSize: '0.68rem',
-                              fontWeight: '800',
-                              padding: '3px 8px',
-                              borderRadius: '8px'
-                            }}>
-                              ⚠ Untouched &gt;48h
-                            </span>
-                          )}
-                          {!overdueSla && followUpDue && (
-                            <span style={{
-                              background: '#fef3c7',
-                              color: '#b45309',
-                              fontSize: '0.68rem',
-                              fontWeight: '800',
-                              padding: '3px 8px',
-                              borderRadius: '8px'
-                            }}>
-                              Follow-Up Due
-                            </span>
-                          )}
-                        </div>
+                  <div
+                    style={{
+                      background: '#ffffff',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: '16px',
+                      boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)',
+                      overflowX: 'auto'
+                    }}
+                  >
+                    <table style={{ width: '100%', minWidth: '880px', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.82rem' }}>
+                      <thead>
+                        <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                          <th style={{ padding: '12px 14px' }}>Lead / Requirement</th>
+                          <th style={{ padding: '12px 12px' }}>Client &amp; Source</th>
+                          <th style={{ padding: '12px 12px' }}>Value (₹)</th>
+                          <th style={{ padding: '12px 12px' }}>Follow-Up</th>
+                          <th style={{ padding: '12px 12px' }}>Stage</th>
+                          <th style={{ padding: '12px 14px', textAlign: 'right' }}>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredLeads.map((lead) => {
+                          const isWon = lead.stage === 'CLOSED_WON';
+                          const isLost = lead.stage === 'CLOSED_LOST';
+                          const overdueSla = isLeadOverdueSLA(lead);
+                          const followUpDue = isLeadFollowUpDue(lead);
 
-                        <span style={{
-                          background: isWon ? '#d1fae5' : isLost ? '#fee2e2' : '#fef3c7',
-                          color: isWon ? '#065f46' : isLost ? '#991b1b' : '#92400e',
-                          fontSize: '0.72rem',
-                          fontWeight: '800',
-                          padding: '3px 10px',
-                          borderRadius: '12px',
-                          textTransform: 'uppercase'
-                        }}>
-                          {String(lead?.stage || 'NEW').replace(/_/g, ' ')}
-                        </span>
-                      </div>
-
-                      <div>
-                        <h3 style={{ fontSize: '1.02rem', fontWeight: '700', color: '#0f172a', margin: '0 0 4px 0' }}>
-                          {lead.title}
-                        </h3>
-                        <div style={{ fontSize: '0.82rem', color: '#334155' }}>
-                          Client: <strong>{lead.clientName}</strong>
-                        </div>
-                        {lead.referrerName && (
-                          <div style={{ fontSize: '0.75rem', color: '#0369a1', fontWeight: '600', marginTop: '2px' }}>
-                            Referred / Via: {lead.referrerName}
-                          </div>
-                        )}
-                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '8px' }}>
-                          {lead.clientPhone && (
-                            <a
-                              href={`tel:${lead.clientPhone}`}
+                          return (
+                            <tr
+                              key={lead.id}
                               style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '5px',
-                                background: '#eff6ff',
-                                border: '1px solid #bfdbfe',
-                                color: '#005696',
-                                padding: '5px 10px',
-                                borderRadius: '8px',
-                                fontSize: '0.75rem',
-                                fontWeight: '700',
-                                textDecoration: 'none'
+                                borderBottom: '1px solid #f1f5f9',
+                                background: isWon
+                                  ? 'rgba(16, 185, 129, 0.03)'
+                                  : overdueSla
+                                  ? 'rgba(249, 115, 22, 0.04)'
+                                  : '#ffffff'
                               }}
                             >
-                              <Phone size={12} />
-                              <span>Call {lead.clientPhone}</span>
-                            </a>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setEditFollowUpModal({
-                                id: lead.id,
-                                stage: lead.stage || 'NEW',
-                                title: lead.title,
-                                nextFollowUpDate: lead.nextFollowUpDate || new Date().toISOString().slice(0, 10),
-                                estimatedValueINR: String(lead.estimatedValueINR || ''),
-                                notes: lead.notes || ''
-                              })
-                            }
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '4px',
-                              background: '#f8fafc',
-                              border: '1px solid #cbd5e1',
-                              color: '#334155',
-                              padding: '5px 10px',
-                              borderRadius: '8px',
-                              fontSize: '0.74rem',
-                              fontWeight: '700',
-                              cursor: 'pointer'
-                            }}
-                          >
-                            <Edit3 size={12} />
-                            <span>Notes / Follow-Up</span>
-                          </button>
-                        </div>
-                      </div>
+                              {/* Col 1: Lead Title, Alerts & Brief */}
+                              <td style={{ padding: '14px', maxWidth: '280px', verticalAlign: 'top' }}>
+                                <div style={{ fontWeight: '800', color: '#0b1f44', fontSize: '0.88rem', marginBottom: '4px' }}>
+                                  {lead.title}
+                                </div>
+                                {lead.notes && (
+                                  <div
+                                    style={{
+                                      fontSize: '0.74rem',
+                                      color: '#64748b',
+                                      marginBottom: '6px',
+                                      display: '-webkit-box',
+                                      WebkitLineClamp: 2,
+                                      WebkitBoxOrient: 'vertical',
+                                      overflow: 'hidden',
+                                      lineHeight: '1.35'
+                                    }}
+                                  >
+                                    {lead.notes}
+                                  </div>
+                                )}
+                                <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
+                                  {lead.temperature && (
+                                    <span style={{
+                                      background: /hot/i.test(lead.temperature) ? '#ffedd5' : '#e0f2fe',
+                                      color: /hot/i.test(lead.temperature) ? '#c2410c' : '#0369a1',
+                                      fontSize: '0.67rem',
+                                      fontWeight: '800',
+                                      padding: '2px 7px',
+                                      borderRadius: '6px'
+                                    }}>
+                                      {lead.temperature}
+                                    </span>
+                                  )}
+                                  {overdueSla && (
+                                    <span style={{
+                                      background: '#fee2e2',
+                                      color: '#b91c1c',
+                                      fontSize: '0.67rem',
+                                      fontWeight: '800',
+                                      padding: '2px 7px',
+                                      borderRadius: '6px'
+                                    }}>
+                                      ⚠ Untouched &gt;48h
+                                    </span>
+                                  )}
+                                  {!overdueSla && followUpDue && (
+                                    <span style={{
+                                      background: '#fef3c7',
+                                      color: '#b45309',
+                                      fontSize: '0.67rem',
+                                      fontWeight: '800',
+                                      padding: '2px 7px',
+                                      borderRadius: '6px'
+                                    }}>
+                                      Follow-Up Due
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
 
-                      <div style={{
-                        background: '#f8fafc',
-                        padding: '10px 14px',
-                        borderRadius: '10px',
-                        border: '1px solid #f1f5f9',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center'
-                      }}>
-                        <div>
-                          <div style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: '700' }}>DEAL VALUE</div>
-                          <div style={{ fontSize: '1rem', fontWeight: '800', color: isWon ? '#059669' : '#005696' }}>
-                            ₹ {(isWon ? (lead.actualClosedValueINR || 0) : (lead.estimatedValueINR || 0)).toLocaleString()}
-                          </div>
-                        </div>
-                        <div style={{ textAlign: 'right' }}>
-                          <div style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: '700' }}>FOLLOW UP</div>
-                          <div style={{ fontSize: '0.78rem', color: followUpDue ? '#dc2626' : '#334155', fontWeight: '700' }}>
-                            {lead.nextFollowUpDate || 'Not set'}
-                          </div>
-                        </div>
-                      </div>
+                              {/* Col 2: Client & Source / Referrer */}
+                              <td style={{ padding: '14px 12px', verticalAlign: 'top' }}>
+                                <div style={{ fontWeight: '700', color: '#0f172a' }}>{lead.clientName}</div>
+                                {lead.clientPhone && (
+                                  <div style={{ fontSize: '0.75rem', color: '#475569', marginTop: '2px' }}>{lead.clientPhone}</div>
+                                )}
+                                <div style={{ fontSize: '0.72rem', color: '#0369a1', fontWeight: '600', marginTop: '4px' }}>
+                                  {lead.referrerName || lead.source}
+                                </div>
+                              </td>
 
-                      <p style={{ fontSize: '0.76rem', color: '#64748b', fontStyle: 'italic', margin: 0, lineHeight: '1.4' }}>
-                        &quot;{lead.notes}&quot;
-                      </p>
+                              {/* Col 3: Deal Value */}
+                              <td style={{ padding: '14px 12px', verticalAlign: 'top', whiteSpace: 'nowrap' }}>
+                                <div style={{ fontWeight: '800', fontSize: '0.9rem', color: isWon ? '#059669' : '#005696' }}>
+                                  ₹ {(isWon ? (lead.actualClosedValueINR || 0) : (lead.estimatedValueINR || 0)).toLocaleString('en-IN')}
+                                </div>
+                                <div style={{ fontSize: '0.68rem', color: '#64748b' }}>
+                                  {isWon ? 'Closed Won' : 'Estimated'}
+                                </div>
+                              </td>
 
-                      {isWon && lead.referredByUserId && (
-                        <div>
-                          {lead.thankYouSent ? (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.74rem', fontWeight: '700', color: '#059669', background: '#ecfdf5', padding: '5px 10px', borderRadius: '8px' }}>
-                              <CheckCircle2 size={13} />
-                              <span>Thank You Sent to Referrer</span>
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleSendThankYouDirect(lead)}
-                              style={{
-                                width: '100%',
-                                background: '#fffbeb',
-                                border: '1px solid #fde68a',
-                                color: '#b45309',
-                                padding: '7px 10px',
-                                borderRadius: '8px',
-                                fontSize: '0.76rem',
-                                fontWeight: '800',
-                                cursor: 'pointer'
-                              }}
-                            >
-                              Send Thank You Alert to Referrer
-                            </button>
-                          )}
-                        </div>
-                      )}
+                              {/* Col 4: Follow-Up Date */}
+                              <td style={{ padding: '14px 12px', verticalAlign: 'top', whiteSpace: 'nowrap' }}>
+                                <div style={{ fontWeight: '700', color: followUpDue ? '#dc2626' : '#334155', fontSize: '0.8rem' }}>
+                                  {lead.nextFollowUpDate || 'Not set'}
+                                </div>
+                                <div style={{ fontSize: '0.68rem', color: '#94a3b8' }}>
+                                  Logged {lead.createdAt || '—'}
+                                </div>
+                              </td>
 
-                      <div style={{
-                        marginTop: 'auto',
-                        paddingTop: '12px',
-                        borderTop: '1px solid #f1f5f9',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: '8px'
-                      }}>
-                        <label style={{ fontSize: '0.74rem', color: '#64748b', fontWeight: '700' }}>UPDATE STAGE:</label>
-                        <select
-                          value={lead.stage}
-                          onChange={(e) => handleStageSelectChange(lead, e.target.value)}
-                          style={{
-                            background: '#ffffff',
-                            color: '#0f172a',
-                            border: '1px solid #cbd5e1',
-                            borderRadius: '8px',
-                            padding: '6px 10px',
-                            fontSize: '0.76rem',
-                            fontWeight: '600',
-                            outline: 'none',
-                            cursor: 'pointer',
-                            flex: 1
-                          }}
-                        >
-                          <option value="NEW">New Lead</option>
-                          <option value="CONTACTED">Contacted</option>
-                          <option value="IN_DISCUSSION">In Discussion</option>
-                          <option value="PROPOSAL_SENT">Proposal Sent</option>
-                          <option value="CLOSED_WON">Closed Won (Confirm Value)</option>
-                          <option value="CLOSED_LOST">Closed Lost</option>
-                        </select>
-                        <button
-                          onClick={() => handleDeleteLead(lead.id)}
-                          style={{
-                            background: '#fee2e2',
-                            color: '#dc2626',
-                            border: '1px solid #fecaca',
-                            borderRadius: '8px',
-                            padding: '6px 8px',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center'
-                          }}
-                          title="Delete Lead"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                              {/* Col 5: Stage Select */}
+                              <td style={{ padding: '14px 12px', verticalAlign: 'top', minWidth: '155px' }}>
+                                <select
+                                  value={lead.stage}
+                                  onChange={(e) => handleStageSelectChange(lead, e.target.value)}
+                                  style={{
+                                    width: '100%',
+                                    background: isWon ? '#ecfdf5' : isLost ? '#fef2f2' : '#ffffff',
+                                    color: isWon ? '#065f46' : isLost ? '#991b1b' : '#0f172a',
+                                    border: `1px solid ${isWon ? '#6ee7b7' : isLost ? '#fca5a5' : '#cbd5e1'}`,
+                                    borderRadius: '8px',
+                                    padding: '6px 8px',
+                                    fontSize: '0.75rem',
+                                    fontWeight: '700',
+                                    outline: 'none',
+                                    cursor: 'pointer'
+                                  }}
+                                >
+                                  <option value="NEW">New Lead</option>
+                                  <option value="CONTACTED">Contacted</option>
+                                  <option value="IN_DISCUSSION">In Discussion</option>
+                                  <option value="PROPOSAL_SENT">Proposal Sent</option>
+                                  <option value="CLOSED_WON">Closed Won (Confirm Value)</option>
+                                  <option value="CLOSED_LOST">Closed Lost</option>
+                                </select>
+                              </td>
+
+                              {/* Col 6: Action Icons */}
+                              <td style={{ padding: '14px', verticalAlign: 'top', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', justifyContent: 'flex-end' }}>
+                                  {lead.clientPhone && (
+                                    <a
+                                      href={`tel:${lead.clientPhone}`}
+                                      title={`Call ${lead.clientPhone}`}
+                                      aria-label={`Call ${lead.clientName}`}
+                                      style={{
+                                        width: '32px',
+                                        height: '32px',
+                                        borderRadius: '8px',
+                                        background: '#eff6ff',
+                                        border: '1px solid #bfdbfe',
+                                        color: '#005696',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        textDecoration: 'none'
+                                      }}
+                                    >
+                                      <Phone size={14} />
+                                    </a>
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    title="Edit Follow-Up & Notes"
+                                    aria-label="Edit Follow-Up & Notes"
+                                    onClick={() =>
+                                      setEditFollowUpModal({
+                                        id: lead.id,
+                                        stage: lead.stage || 'NEW',
+                                        title: lead.title,
+                                        nextFollowUpDate: lead.nextFollowUpDate || new Date().toISOString().slice(0, 10),
+                                        estimatedValueINR: String(lead.estimatedValueINR || ''),
+                                        notes: lead.notes || ''
+                                      })
+                                    }
+                                    style={{
+                                      width: '32px',
+                                      height: '32px',
+                                      borderRadius: '8px',
+                                      background: '#f8fafc',
+                                      border: '1px solid #cbd5e1',
+                                      color: '#334155',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      cursor: 'pointer'
+                                    }}
+                                  >
+                                    <Edit3 size={14} />
+                                  </button>
+
+                                  {isWon && lead.referredByUserId && (
+                                    lead.thankYouSent ? (
+                                      <span
+                                        title="Thank You Sent to Referrer"
+                                        style={{
+                                          width: '32px',
+                                          height: '32px',
+                                          borderRadius: '8px',
+                                          background: '#ecfdf5',
+                                          border: '1px solid #a7f3d0',
+                                          color: '#059669',
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'center'
+                                        }}
+                                      >
+                                        <CheckCircle2 size={14} />
+                                      </span>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        title="Send Thank You Alert to Referrer"
+                                        aria-label="Send Thank You Alert to Referrer"
+                                        onClick={() => handleSendThankYouDirect(lead)}
+                                        style={{
+                                          width: '32px',
+                                          height: '32px',
+                                          borderRadius: '8px',
+                                          background: '#fffbeb',
+                                          border: '1px solid #fde68a',
+                                          color: '#d97706',
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'center',
+                                          cursor: 'pointer'
+                                        }}
+                                      >
+                                        <Award size={14} />
+                                      </button>
+                                    )
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    title="Delete Lead"
+                                    aria-label="Delete Lead"
+                                    onClick={() => handleDeleteLead(lead.id)}
+                                    style={{
+                                      width: '32px',
+                                      height: '32px',
+                                      borderRadius: '8px',
+                                      background: '#fee2e2',
+                                      border: '1px solid #fecaca',
+                                      color: '#dc2626',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      cursor: 'pointer'
+                                    }}
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 );
               })()}
             </div>
