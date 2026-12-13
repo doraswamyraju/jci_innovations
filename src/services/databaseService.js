@@ -3,28 +3,19 @@
  * Integrates with Firebase Firestore and provides resilient offline-first caching
  */
 import { 
-  DEMO_USERS, 
-  INITIAL_CHAPTER_ASSETS, 
-  INITIAL_ACCOUNTS_LEDGER, 
-  PRESIDENTIAL_TENURES, 
-  INITIAL_LEADS_PIPELINE, 
-  CHAPTER_CALENDAR_ITEMS,
-  SHOWCASE_SCHEDULE,
-  BUSINESSES
+  DEMO_USERS
 } from '../data/mockData';
 import { loadStoredData, saveStoredData } from '../utils/storage';
 import { apiGet, apiPost } from './vpsApi';
+import { resolveLiveBusinessSpotlight } from '../utils/memberData';
 
 const DB_SYNC_KEY = 'jci_last_sync_timestamp';
 
-// Normalize calendar items so both .category and .type work reliably
-const NORMALIZED_CALENDAR = CHAPTER_CALENDAR_ITEMS.map(item => ({
-  ...item,
-  category: item.category || item.type || 'GBM',
-  type: item.type || item.category || 'GBM',
-  rsvpStatus: item.rsvpStatus || 'RSVP OPEN',
-  confirmedCount: item.confirmedCount || 18
-}));
+const LEGACY_LEAD_IDS = new Set(['lead-1', 'lead-2', 'lead-3', 'lead-4', 'lead-5', 'lead-301', 'lead-302', 'lead-303', 'lead-304', 'lead-305']);
+const LEGACY_ASSET_IDS = new Set(['ast-101', 'ast-102', 'ast-103', 'ast-104', 'ast-105', 'ast-106']);
+const LEGACY_ACCOUNT_IDS = new Set(['tx-201', 'tx-202', 'tx-203', 'tx-204', 'tx-205']);
+const LEGACY_CALENDAR_IDS = new Set(['cal-1', 'cal-2', 'cal-3', 'cal-4']);
+const LEGACY_BUSINESS_IDS = new Set(['biz-1', 'biz-2', 'biz-3', 'biz-4', 'biz-5', 'biz-6']);
 
 export const DatabaseService = {
   // Connection state
@@ -99,7 +90,8 @@ export const DatabaseService = {
 
   // LEADS & CRM
   getLeads: async () => {
-    return loadStoredData('jci_db_leads', INITIAL_LEADS_PIPELINE);
+    const raw = loadStoredData('jci_db_leads', []);
+    return Array.isArray(raw) ? raw.filter(l => l && !LEGACY_LEAD_IDS.has(l.id)) : [];
   },
   saveLead: async (lead, currentList) => {
     const updated = [lead, ...currentList.filter(l => l.id !== lead.id)];
@@ -128,7 +120,8 @@ export const DatabaseService = {
 
   // ASSETS
   getAssets: async () => {
-    return loadStoredData('jci_db_assets', INITIAL_CHAPTER_ASSETS);
+    const raw = loadStoredData('jci_db_assets', []);
+    return Array.isArray(raw) ? raw.filter(a => a && !LEGACY_ASSET_IDS.has(a.id)) : [];
   },
   saveAsset: async (asset, currentList) => {
     const updated = [asset, ...currentList.filter(a => a.id !== asset.id)];
@@ -148,7 +141,8 @@ export const DatabaseService = {
 
   // TREASURY / ACCOUNTS
   getAccounts: async () => {
-    return loadStoredData('jci_db_accounts', INITIAL_ACCOUNTS_LEDGER);
+    const raw = loadStoredData('jci_db_accounts', []);
+    return Array.isArray(raw) ? raw.filter(a => a && !LEGACY_ACCOUNT_IDS.has(a.id)) : [];
   },
   saveAccount: async (account, currentList) => {
     const updated = [account, ...currentList.filter(a => a.id !== account.id)];
@@ -177,7 +171,8 @@ export const DatabaseService = {
 
   // CALENDAR
   getCalendar: async () => {
-    return loadStoredData('jci_db_calendar', NORMALIZED_CALENDAR);
+    const raw = loadStoredData('jci_db_calendar', []);
+    return Array.isArray(raw) ? raw.filter(c => c && !LEGACY_CALENDAR_IDS.has(c.id)) : [];
   },
   saveCalendarEvent: async (event, currentList) => {
     const normalized = {
@@ -197,10 +192,13 @@ export const DatabaseService = {
 
   // SHOWCASE & SPOTLIGHT
   getSchedule: async () => {
-    return loadStoredData('jci_db_schedule', SHOWCASE_SCHEDULE);
+    const raw = loadStoredData('jci_db_schedule', []);
+    return Array.isArray(raw) ? raw.filter(s => s && !LEGACY_BUSINESS_IDS.has(s.businessId)) : [];
   },
   getSpotlight: async () => {
-    return loadStoredData('jci_db_spotlight', BUSINESSES.find(b => b.isBusinessOfTheDay) || BUSINESSES[0]);
+    const stored = loadStoredData('jci_db_spotlight', null);
+    if (stored && !LEGACY_BUSINESS_IDS.has(stored.id)) return stored;
+    return resolveLiveBusinessSpotlight(null);
   },
   setSpotlight: async (biz) => {
     saveStoredData('jci_db_spotlight', biz);

@@ -23,13 +23,9 @@ import {
   Download 
 } from 'lucide-react';
 import { 
-  TIRUPATI_CHAPTERS, 
-  BUSINESSES, 
-  SHOWCASE_SCHEDULE, 
-  CELEBRATIONS, 
-  UPCOMING_EVENTS, 
-  PARTNER_BENEFITS 
+  TIRUPATI_CHAPTERS
 } from '../data/mockData';
+import { getPublicChapterMembers, getTodayMilestonesFromMembers } from '../utils/memberData';
 import { computeActualChapterMetrics, getSiteSettings, saveSiteSettings } from '../utils/siteSettings';
 
 export default function AdminPanel({ 
@@ -43,11 +39,23 @@ export default function AdminPanel({
 }) {
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'approvals' | 'businesses' | 'connects' | 'events' | 'celebrations'
   const [selectedChapterFilter, setSelectedChapterFilter] = useState('All');
-  const [scheduleList, setScheduleList] = useState(SHOWCASE_SCHEDULE);
+  const [scheduleList, setScheduleList] = useState([]);
   const [showAddEventModal, setShowAddEventModal] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [localSettings, setLocalSettings] = useState(() => initialSiteSettings || getSiteSettings());
   const actualMetrics = computeActualChapterMetrics(connectFeed);
+  const liveBusinesses = getPublicChapterMembers()
+    .filter((m) => m.businessName && String(m.businessName).trim().length > 0)
+    .map((m) => ({
+      id: m.id,
+      name: m.businessName,
+      ownerName: m.fullName,
+      chapter: m.homeChapter || m.chapter || 'JCI Tirupati Innovations',
+      category: m.businessCategory || 'Member Enterprise',
+      logo: m.businessLogo || m.avatar || ''
+    }));
+  const liveMilestones = getTodayMilestonesFromMembers();
+  const liveEvents = Array.isArray(localSettings?.chapterEvents) ? localSettings.chapterEvents : [];
 
   const handleSwitchB2BMode = (mode) => {
     const saved = onUpdateSiteSettings
@@ -509,10 +517,13 @@ export default function AdminPanel({
               {/* Business Listings Table */}
               <div style={{ background: '#111a2e', border: '1px solid #1e293b', borderRadius: '16px', padding: '24px' }}>
                 <h3 style={{ fontSize: '1.1rem', fontWeight: '800', color: '#ffffff', marginBottom: '16px' }}>
-                  All Verified Jaycee Enterprises ({BUSINESSES.length})
+                  All Verified Jaycee Enterprises ({liveBusinesses.length})
                 </h3>
+                {liveBusinesses.length === 0 ? (
+                  <div style={{ color: '#94a3b8', padding: '16px 0' }}>No verified member enterprises listed yet.</div>
+                ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  {BUSINESSES.map(biz => (
+                  {liveBusinesses.map(biz => (
                     <div key={biz.id} style={{
                       background: '#0b1322',
                       border: '1px solid #1e293b',
@@ -525,7 +536,7 @@ export default function AdminPanel({
                       gap: '12px'
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                        <img src={biz.logo} alt={biz.name} style={{ width: '44px', height: '44px', borderRadius: '10px', objectFit: 'cover' }} />
+                        <img src={biz.logo} alt={biz.name} style={{ width: '44px', height: '44px', borderRadius: '10px', objectFit: 'contain', background: '#ffffff', padding: '3px' }} />
                         <div>
                           <div style={{ fontWeight: '800', color: '#ffffff', fontSize: '0.98rem' }}>{biz.name}</div>
                           <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
@@ -554,6 +565,7 @@ export default function AdminPanel({
                     </div>
                   ))}
                 </div>
+                )}
               </div>
             </div>
           )}
@@ -666,7 +678,11 @@ export default function AdminPanel({
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                {UPCOMING_EVENTS.map(ev => (
+                {liveEvents.length === 0 ? (
+                  <div style={{ background: '#111a2e', border: '1px solid #1e293b', borderRadius: '16px', padding: '24px', color: '#94a3b8' }}>
+                    No upcoming chapter events published yet.
+                  </div>
+                ) : liveEvents.map(ev => (
                   <div key={ev.id} style={{
                     background: '#111a2e',
                     border: '1px solid #1e293b',
@@ -714,9 +730,11 @@ export default function AdminPanel({
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
                 <div style={{ background: '#111a2e', border: '1px solid #1e293b', borderRadius: '16px', padding: '20px' }}>
                   <h3 style={{ fontSize: '1.1rem', fontWeight: '800', color: '#d946ef', marginBottom: '14px' }}>
-                    Birthdays Today ({CELEBRATIONS.birthdaysToday.length})
+                    Birthdays Today ({liveMilestones.birthdaysToday.length})
                   </h3>
-                  {CELEBRATIONS.birthdaysToday.map(b => (
+                  {liveMilestones.birthdaysToday.length === 0 ? (
+                    <div style={{ color: '#94a3b8', fontSize: '0.84rem' }}>No member birthdays today.</div>
+                  ) : liveMilestones.birthdaysToday.map(b => (
                     <div key={b.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', background: '#0b1322', padding: '12px', borderRadius: '10px', marginBottom: '8px' }}>
                       <img src={b.avatar} alt={b.name} style={{ width: '40px', height: '40px', borderRadius: '50%', objectFit: 'cover' }} />
                       <div>
@@ -729,9 +747,11 @@ export default function AdminPanel({
 
                 <div style={{ background: '#111a2e', border: '1px solid #1e293b', borderRadius: '16px', padding: '20px' }}>
                   <h3 style={{ fontSize: '1.1rem', fontWeight: '800', color: '#f43f5e', marginBottom: '14px' }}>
-                    Wedding Anniversaries Today ({CELEBRATIONS.anniversariesToday.length})
+                    Wedding Anniversaries Today ({liveMilestones.anniversariesToday.length})
                   </h3>
-                  {CELEBRATIONS.anniversariesToday.map(a => (
+                  {liveMilestones.anniversariesToday.length === 0 ? (
+                    <div style={{ color: '#94a3b8', fontSize: '0.84rem' }}>No wedding anniversaries today.</div>
+                  ) : liveMilestones.anniversariesToday.map(a => (
                     <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', background: '#0b1322', padding: '12px', borderRadius: '10px', marginBottom: '8px' }}>
                       <img src={a.avatar} alt={a.names} style={{ width: '40px', height: '40px', borderRadius: '50%', objectFit: 'cover' }} />
                       <div>

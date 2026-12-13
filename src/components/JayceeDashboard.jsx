@@ -64,7 +64,8 @@ import {
   syncMembersReplaceToServer,
   syncMemberUpsertToServer,
   DEMO_USER_IDS,
-  normalizeSocialLinks
+  normalizeSocialLinks,
+  getPublicChapterMembers
 } from '../utils/memberData';
 import { MEMBER_SOCIAL_PLATFORMS, MemberSocialLinks } from './SocialLinksRow';
 import {
@@ -88,14 +89,7 @@ import { generateInviteToken, buildAccountSetupUrl, sendMemberSetupInviteEmail }
 
 import { 
   DEMO_USERS, 
-  INITIAL_CHAPTER_ASSETS, 
-  INITIAL_ACCOUNTS_LEDGER, 
-  PRESIDENTIAL_TENURES, 
-  INITIAL_LEADS_PIPELINE, 
-  CHAPTER_CALENDAR_ITEMS,
-  BUSINESSES,
-  BUSINESS_CATEGORIES,
-  SHOWCASE_SCHEDULE
+  BUSINESS_CATEGORIES
 } from '../data/mockData';
 
 const CARD_THEMES = [
@@ -136,6 +130,8 @@ const CARD_THEMES = [
 
 export default function JayceeDashboard({ 
   authenticatedUser,
+  initialTab = 'leads',
+  onTabChange,
   siteSettings: initialSiteSettings,
   connectFeed = [],
   onUpdateSiteSettings,
@@ -151,8 +147,20 @@ export default function JayceeDashboard({
   const [localSiteSettings, setLocalSiteSettings] = useState(() => initialSiteSettings || getSiteSettings());
   const [paymentQrForm, setPaymentQrForm] = useState(() => (initialSiteSettings || getSiteSettings()).membershipPaymentQR || {});
   const [inspectionApplicant, setInspectionApplicant] = useState(null);
-  const [activeTab, setActiveTab] = useState('leads'); // 'leads' | 'catalog' | 'vcard' | 'flyers' | 'assets' | 'accounts' | 'handover' | 'showcase' | 'calendar' | 'users' | 'member-types'
+  const [activeTab, setActiveTab] = useState(() => initialTab || 'leads');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    if (initialTab && initialTab !== activeTab) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
+
+  useEffect(() => {
+    if (onTabChange && activeTab) {
+      onTabChange(activeTab);
+    }
+  }, [activeTab]);
   const [isSyncing, setIsSyncing] = useState(false);
   const [dbStatus, setDbStatus] = useState(() => DatabaseService.getStatus());
 
@@ -171,9 +179,14 @@ export default function JayceeDashboard({
   });
   const [portfolioDrafts, setPortfolioDrafts] = useState({});
 
-  const LEGACY_DUMMY_LEAD_IDS = new Set(['lead-1', 'lead-2', 'lead-3', 'lead-4', 'lead-5']);
+  const LEGACY_DUMMY_LEAD_IDS = new Set(['lead-1', 'lead-2', 'lead-3', 'lead-4', 'lead-5', 'lead-301', 'lead-302', 'lead-303', 'lead-304', 'lead-305']);
+  const LEGACY_DUMMY_ASSET_IDS = new Set(['ast-101', 'ast-102', 'ast-103', 'ast-104', 'ast-105', 'ast-106']);
+  const LEGACY_DUMMY_ACCOUNT_IDS = new Set(['tx-201', 'tx-202', 'tx-203', 'tx-204', 'tx-205']);
+  const LEGACY_DUMMY_CALENDAR_IDS = new Set(['cal-1', 'cal-2', 'cal-3', 'cal-4']);
+  const LEGACY_DUMMY_BUSINESS_IDS = new Set(['biz-1', 'biz-2', 'biz-3', 'biz-4', 'biz-5', 'biz-6']);
+  const LEGACY_DUMMY_TENURE_PRESIDENTS = new Set(['Jc. T. Venkatesh Chowdary', 'Jc. Er. P. Ramachandra Raju', 'Jc. R. Dinesh Kumar (President-Elect)']);
 
-  // Dynamic state with LocalStorage & Cloud DB sync (no hardcoded dummy deals for members)
+  // Dynamic state with LocalStorage & Cloud DB sync (no hardcoded dummy data)
   const [leadsList, setLeadsList] = useState(() => {
     const raw = loadStoredData('jci_leads', []);
     return Array.isArray(raw)
@@ -182,19 +195,35 @@ export default function JayceeDashboard({
           .map(l => ({ ...l, stage: l.stage || 'NEW' }))
       : [];
   });
-  const [assetsList, setAssetsList] = useState(() => loadStoredData('jci_assets', INITIAL_CHAPTER_ASSETS));
-  const [accountsList, setAccountsList] = useState(() => loadStoredData('jci_accounts', INITIAL_ACCOUNTS_LEDGER));
-  const [tenuresList, setTenuresList] = useState(() => loadStoredData('jci_tenures', PRESIDENTIAL_TENURES));
-  const [calendarList, setCalendarList] = useState(() => {
-    const raw = loadStoredData('jci_calendar', CHAPTER_CALENDAR_ITEMS);
-    return Array.isArray(raw) ? raw.map(c => ({
-      ...c,
-      category: c.category || c.type || 'GBM',
-      type: c.type || c.category || 'GBM',
-      rsvpStatus: c.rsvpStatus || 'RSVP OPEN'
-    })) : CHAPTER_CALENDAR_ITEMS;
+  const [assetsList, setAssetsList] = useState(() => {
+    const raw = loadStoredData('jci_assets', []);
+    return Array.isArray(raw) ? raw.filter(a => a && !LEGACY_DUMMY_ASSET_IDS.has(a.id)) : [];
   });
-  const [scheduleList, setScheduleList] = useState(() => loadStoredData('jci_showcase', SHOWCASE_SCHEDULE));
+  const [accountsList, setAccountsList] = useState(() => {
+    const raw = loadStoredData('jci_accounts', []);
+    return Array.isArray(raw) ? raw.filter(a => a && !LEGACY_DUMMY_ACCOUNT_IDS.has(a.id)) : [];
+  });
+  const [tenuresList, setTenuresList] = useState(() => {
+    const raw = loadStoredData('jci_tenures', []);
+    return Array.isArray(raw) ? raw.filter(t => t && !LEGACY_DUMMY_TENURE_PRESIDENTS.has(t.presidentName)) : [];
+  });
+  const [calendarList, setCalendarList] = useState(() => {
+    const raw = loadStoredData('jci_calendar', []);
+    return Array.isArray(raw)
+      ? raw
+          .filter(c => c && !LEGACY_DUMMY_CALENDAR_IDS.has(c.id))
+          .map(c => ({
+            ...c,
+            category: c.category || c.type || 'GBM',
+            type: c.type || c.category || 'GBM',
+            rsvpStatus: c.rsvpStatus || 'RSVP OPEN'
+          }))
+      : [];
+  });
+  const [scheduleList, setScheduleList] = useState(() => {
+    const raw = loadStoredData('jci_showcase', []);
+    return Array.isArray(raw) ? raw.filter(s => s && !LEGACY_DUMMY_BUSINESS_IDS.has(s.businessId)) : [];
+  });
   const [userProducts, setUserProducts] = useState(currentUser.products || []);
   const [usersList, setUsersList] = useState(() => {
     let list = getAllMembersRaw();
@@ -374,10 +403,10 @@ export default function JayceeDashboard({
       ]);
       setUsersList(users);
       setLeadsList(Array.isArray(leads) ? leads.filter(l => l && !LEGACY_DUMMY_LEAD_IDS.has(l.id)) : []);
-      setAssetsList(assets);
-      setAccountsList(accounts);
-      setCalendarList(cal);
-      setScheduleList(sched);
+      setAssetsList(Array.isArray(assets) ? assets.filter(a => a && !LEGACY_DUMMY_ASSET_IDS.has(a.id)) : []);
+      setAccountsList(Array.isArray(accounts) ? accounts.filter(a => a && !LEGACY_DUMMY_ACCOUNT_IDS.has(a.id)) : []);
+      setCalendarList(Array.isArray(cal) ? cal.filter(c => c && !LEGACY_DUMMY_CALENDAR_IDS.has(c.id)) : []);
+      setScheduleList(Array.isArray(sched) ? sched.filter(s => s && !LEGACY_DUMMY_BUSINESS_IDS.has(s.businessId)) : []);
       setDbStatus(DatabaseService.getStatus());
       showToast('🟢 Live Database: Data synchronized from cloud successfully!');
     } catch (err) {
@@ -1498,12 +1527,10 @@ export default function JayceeDashboard({
   };
 
   const handleSetBizOfTheDay = (biz) => {
-    const updated = scheduleList.map((item, idx) => {
-      if (idx === 0) {
-        return { ...item, businessId: biz.id, businessName: biz.name, chapter: biz.chapter };
-      }
-      return item;
-    });
+    const entry = { date: 'Today', businessId: biz.id, businessName: biz.name, chapter: biz.chapter, status: 'ACTIVE_TODAY' };
+    const updated = scheduleList.length > 0
+      ? scheduleList.map((item, idx) => (idx === 0 ? entry : item))
+      : [entry];
     setScheduleList(updated);
     if (onSetBusinessOfTheDay) onSetBusinessOfTheDay(biz);
     showToast(`🌟 "${biz.name}" is now featured on the Homepage!`);
@@ -4430,6 +4457,13 @@ END:VCARD`;
               </div>
 
               {/* Event Cards Grid */}
+              {calendarList.filter(ev => calendarFilter === 'ALL' || (ev.category || ev.type || '') === calendarFilter).length === 0 ? (
+                <div style={{ background: '#ffffff', border: '1px dashed #cbd5e1', borderRadius: '16px', padding: '36px 24px', textAlign: 'center', color: '#64748b' }}>
+                  <Calendar size={32} color="#94a3b8" style={{ margin: '0 auto 10px' }} />
+                  <div style={{ fontWeight: '700', color: '#0f172a', marginBottom: '4px' }}>No Chapter Events Scheduled Yet</div>
+                  <div style={{ fontSize: '0.82rem' }}>Add official BOD meetings, GB meetings, or chapter conclaves from the Add Event form.</div>
+                </div>
+              ) : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
                 {calendarList
                   .filter(ev => calendarFilter === 'ALL' || (ev.category || ev.type || '') === calendarFilter)
@@ -4544,6 +4578,7 @@ END:VCARD`;
                     </div>
                   ))}
               </div>
+              )}
             </div>
           )}
 
@@ -4629,6 +4664,13 @@ END:VCARD`;
                 </div>
               </div>
 
+              {assetsList.length === 0 ? (
+                <div style={{ background: '#ffffff', border: '1px dashed #cbd5e1', borderRadius: '16px', padding: '36px 24px', textAlign: 'center', color: '#64748b' }}>
+                  <ShieldCheck size={32} color="#94a3b8" style={{ margin: '0 auto 10px' }} />
+                  <div style={{ fontWeight: '700', color: '#0f172a', marginBottom: '4px' }}>No Chapter Assets Recorded Yet</div>
+                  <div style={{ fontSize: '0.82rem' }}>Use "Register Asset" above to log regalia, audio/visual gear, flags, or chapter equipment.</div>
+                </div>
+              ) : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))', gap: '16px' }}>
                 {assetsList.map(asset => (
                   <div
@@ -4722,6 +4764,7 @@ END:VCARD`;
                   </div>
                 ))}
               </div>
+              )}
             </div>
           )}
 
@@ -4825,7 +4868,13 @@ END:VCARD`;
                     </tr>
                   </thead>
                   <tbody>
-                    {accountsList.map(item => {
+                    {accountsList.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} style={{ padding: '28px 12px', textAlign: 'center', color: '#64748b' }}>
+                          No treasury vouchers or income entries recorded yet.
+                        </td>
+                      </tr>
+                    ) : accountsList.map(item => {
                       const isIncome = item.type === 'INCOME';
                       const isPending = item.status === 'PENDING_PRESIDENT_APPROVAL';
                       return (
@@ -4956,8 +5005,25 @@ END:VCARD`;
                 </button>
               </div>
 
+              {(() => {
+                const livePres = chapterMembersList.find((m) => m.role === 'president' || /president/i.test(m.designation || ''));
+                const liveSec = chapterMembersList.find((m) => /secretary/i.test(m.designation || ''));
+                const liveTreas = chapterMembersList.find((m) => /treasurer/i.test(m.designation || ''));
+                const displayTenures = tenuresList.length > 0
+                  ? tenuresList
+                  : [
+                      {
+                        year: new Date().getFullYear(),
+                        status: 'ACTIVE_TENURE',
+                        presidentName: livePres?.fullName || 'Not Assigned Yet',
+                        theme: 'JCI Tirupati Innovations • Zone XXVI (26)',
+                        secretary: liveSec?.fullName || 'Not Assigned Yet',
+                        treasurer: liveTreas?.fullName || 'Not Assigned Yet'
+                      }
+                    ];
+                return (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '16px' }}>
-                {tenuresList.map(tenure => {
+                {displayTenures.map(tenure => {
                   const isActive = tenure.status.includes('ACTIVE');
                   const isIncoming = tenure.status.includes('INCOMING');
                   return (
@@ -5010,26 +5076,52 @@ END:VCARD`;
                   );
                 })}
               </div>
+                );
+              })()}
             </div>
           )}
 
           {/* ===================================================================
               VIEW 8: BUSINESS OF THE DAY
              =================================================================== */}
-          {activeTab === 'showcase' && (
+          {activeTab === 'showcase' && (() => {
+            const liveMemberBusinesses = getPublicChapterMembers()
+              .filter((m) => m.businessName && String(m.businessName).trim().length > 0)
+              .map((m) => ({
+                id: m.id,
+                name: m.businessName,
+                ownerName: m.fullName,
+                ownerAvatar: m.avatar,
+                ownerDesignation: m.designation || 'Verified Jaycee Member',
+                chapter: m.homeChapter || m.chapter || 'JCI Tirupati Innovations',
+                category: m.businessCategory || 'Member Enterprise',
+                logo: m.businessLogo || m.avatar || '',
+                banner: m.businessBanner || '',
+                socialLinks: m.socialLinks || {},
+                memberOffer: m.memberDiscount || 'Direct B2B collaboration for fellow Jaycees',
+                phone: m.phone || '',
+                whatsapp: m.whatsapp || ''
+              }));
+
+            return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
               <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '20px' }}>
                 <h2 style={{ fontSize: '1.25rem', fontWeight: '800', color: '#0f172a', margin: '0 0 4px 0' }}>
                   Business of the Day Spotlight Scheduler
                 </h2>
                 <p style={{ fontSize: '0.82rem', color: '#64748b', margin: 0 }}>
-                  Select which member business will be pinned on the public homepage hero banner for the day.
+                  Select which verified member business will be pinned on the public homepage hero banner for the day.
                 </p>
               </div>
 
+              {liveMemberBusinesses.length === 0 ? (
+                <div style={{ background: '#ffffff', border: '1px dashed #cbd5e1', borderRadius: '16px', padding: '36px 24px', textAlign: 'center', color: '#64748b' }}>
+                  No verified member businesses listed yet. Approve a member enterprise in Officers &amp; Members to feature it here.
+                </div>
+              ) : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
-                {BUSINESSES.map(biz => {
-                  const isLive = scheduleList[0]?.businessName === biz.name;
+                {liveMemberBusinesses.map(biz => {
+                  const isLive = scheduleList[0]?.businessId === biz.id || scheduleList[0]?.businessName === biz.name;
                   return (
                     <div
                       key={biz.id}
@@ -5085,8 +5177,10 @@ END:VCARD`;
                   );
                 })}
               </div>
+              )}
             </div>
-          )}
+            );
+          })()}
 
           {/* ===================================================================
               VIEW 10: MEMBERS & OFFICERS MANAGEMENT (ADMIN & SUPER ADMIN)

@@ -49,10 +49,15 @@ import { apiGet, apiPost } from './services/vpsApi';
 import { DatabaseService } from './services/databaseService';
 
 function parseHashRoute() {
-  if (typeof window === 'undefined') return { view: 'home', profileId: null, productSlug: null, query: {} };
+  if (typeof window === 'undefined') return { view: 'home', portalTab: 'leads', profileId: null, productSlug: null, query: {} };
   const rawHash = window.location.hash || '';
   const [hashPath, queryString] = rawHash.split('?');
   const params = new URLSearchParams(queryString || '');
+
+  if (hashPath === '#portal' || hashPath === '#/portal' || hashPath.startsWith('#portal/') || hashPath.startsWith('#/portal/')) {
+    const portalTab = decodeURIComponent(hashPath.replace(/^#\/?portal\/?/, '').split('/')[0] || 'leads');
+    return { view: 'portal', portalTab: portalTab || 'leads', profileId: null, productSlug: null, query: {} };
+  }
 
   if (hashPath === '#members' || hashPath === '#/members') {
     return { view: 'members', profileId: null, productSlug: null, query: {} };
@@ -105,18 +110,23 @@ function parseHashRoute() {
   return { view: 'home', profileId: null, productSlug: null, query: {} };
 }
 
+const LEGACY_MOCK_APP_IDS = new Set(['app-101', 'app-102']);
+
 export default function App() {
   const [routeState, setRouteState] = useState(() => parseHashRoute());
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
   const [isAdminQueueOpen, setIsAdminQueueOpen] = useState(false);
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(false);
-  const [isJayceePortalOpen, setIsJayceePortalOpen] = useState(false);
-  const [isLogConnectOpen, setIsLogConnectOpen] = useState(false);
-  const [logConnectTargetBiz, setLogConnectTargetBiz] = useState(null);
-
   const [authenticatedUser, setAuthenticatedUser] = useState(() => {
     return loadStoredData('jci_auth_user', null);
   });
+  const [isJayceePortalOpen, setIsJayceePortalOpen] = useState(() => {
+    const initialRoute = parseHashRoute();
+    return initialRoute.view === 'portal' && Boolean(loadStoredData('jci_auth_user', null));
+  });
+  const [isLogConnectOpen, setIsLogConnectOpen] = useState(false);
+  const [logConnectTargetBiz, setLogConnectTargetBiz] = useState(null);
+
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [authInitialMode, setAuthInitialMode] = useState('login');
 
@@ -130,7 +140,10 @@ export default function App() {
     setIsAuthOpen(true);
   };
 
-  const [applications, setApplications] = useState(() => loadStoredData('jci_applications', PENDING_JAYCEE_APPLICATIONS));
+  const [applications, setApplications] = useState(() => {
+    const stored = loadStoredData('jci_applications', []);
+    return Array.isArray(stored) ? stored.filter((a) => a && !LEGACY_MOCK_APP_IDS.has(a.id)) : [];
+  });
   const [connectFeed, setConnectFeed] = useState(() => filterRealConnects(loadStoredData('jci_connect_feed', [])));
   const [siteSettings, setSiteSettings] = useState(() => getSiteSettings());
   const [dataSyncVersion, setDataSyncVersion] = useState(0);
@@ -163,12 +176,28 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (routeState.view === 'portal' && !authenticatedUser) {
+      setIsJayceePortalOpen(false);
+      setIsAuthOpen(true);
+    }
+  }, [routeState.view, authenticatedUser]);
+
+  useEffect(() => {
     const handleHashChange = () => {
       const next = parseHashRoute();
       setRouteState(next);
-      if (next.view !== 'home') {
+      if (next.view === 'portal') {
+        if (loadStoredData('jci_auth_user', null)) {
+          setIsJayceePortalOpen(true);
+        } else {
+          setIsJayceePortalOpen(false);
+          setIsAuthOpen(true);
+        }
+      } else {
         setIsJayceePortalOpen(false);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (next.view !== 'home') {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
       }
     };
 
@@ -294,11 +323,18 @@ export default function App() {
     }
   };
 
+  const openPortalDashboard = (tab = 'leads') => {
+    const cleanTab = tab || 'leads';
+    window.location.hash = `#portal/${cleanTab}`;
+    setRouteState({ view: 'portal', portalTab: cleanTab, profileId: null, productSlug: null, query: {} });
+    setIsJayceePortalOpen(true);
+  };
+
   const handleLoginSuccess = (user) => {
     setAuthenticatedUser(user);
     saveStoredData('jci_auth_user', user);
     setIsAuthOpen(false);
-    setIsJayceePortalOpen(true);
+    openPortalDashboard(routeState.view === 'portal' ? routeState.portalTab : 'leads');
   };
 
   const handleLogout = () => {
@@ -307,6 +343,7 @@ export default function App() {
       localStorage.removeItem('jci_auth_user');
     }
     setIsJayceePortalOpen(false);
+    handleNavigatePage('home');
   };
 
   const handleSetLiveSpotlight = (biz) => {
@@ -385,6 +422,13 @@ export default function App() {
     return (
       <JayceeDashboard
         authenticatedUser={authenticatedUser}
+        initialTab={routeState.portalTab || 'leads'}
+        onTabChange={(tab) => {
+          if (tab && typeof window !== 'undefined' && window.location.hash !== `#portal/${tab}`) {
+            window.history.replaceState(null, '', `#portal/${tab}`);
+            setRouteState((prev) => ({ ...prev, view: 'portal', portalTab: tab }));
+          }
+        }}
         siteSettings={siteSettings}
         connectFeed={connectFeed}
         onUpdateSiteSettings={handleUpdateSiteSettings}
@@ -392,6 +436,7 @@ export default function App() {
           setIsJayceePortalOpen(false);
           setSiteSettings(getSiteSettings());
           setDataSyncVersion((v) => v + 1);
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
           setRouteState(parseHashRoute());
         }}
         onLogout={handleLogout}
@@ -442,7 +487,7 @@ export default function App() {
           if (!authenticatedUser) {
             setIsAuthOpen(true);
           } else {
-            setIsJayceePortalOpen(true);
+            openPortalDashboard('leads');
           }
         }}
         pendingCount={pendingCount}
@@ -552,8 +597,7 @@ export default function App() {
           onSetupComplete={(user) => {
             setAuthenticatedUser(user);
             saveStoredData('jci_auth_user', user);
-            handleNavigatePage('home');
-            setIsJayceePortalOpen(true);
+            openPortalDashboard('leads');
           }}
         />
       ) : (
@@ -631,7 +675,7 @@ export default function App() {
           if (!authenticatedUser) {
             openMemberLoginModal();
           } else {
-            setIsJayceePortalOpen(true);
+            openPortalDashboard('leads');
           }
         }}
         onNavigateHomeSection={handleNavigateHomeSection}
