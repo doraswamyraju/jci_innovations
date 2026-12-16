@@ -16,6 +16,7 @@ import {
   ScanLine,
   Award
 } from 'lucide-react';
+import lead360Logo from '../assets/lead360-logo.png';
 
 const SHOWCASE_MODES = [
   {
@@ -199,9 +200,9 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
                   }}
                 >
                   <img
-                    src="/lead360-logo.png"
-                    alt="Lead 360"
-                    style={{ width: '100%', maxHeight: '44px', objectFit: 'contain', display: 'block' }}
+                    src={lead360Logo}
+                    alt="Lead 360 — Chapter Command Center"
+                    style={{ width: '100%', maxHeight: '58px', objectFit: 'contain', display: 'block' }}
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
@@ -430,7 +431,7 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
                           <div style={{ background: '#ffffff', padding: '4px 9px', borderRadius: '8px' }}>
-                            <img src="/lead360-logo.png" alt="Lead 360" style={{ height: '24px', width: 'auto', objectFit: 'contain', display: 'block' }} />
+                            <img src={lead360Logo} alt="Lead 360" style={{ height: '30px', width: 'auto', objectFit: 'contain', display: 'block' }} />
                           </div>
                           <span
                             style={{
@@ -542,9 +543,9 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
                         }}
                       >
                         <img
-                          src="/lead360-logo.png"
+                          src={lead360Logo}
                           alt="Lead 360"
-                          style={{ height: '32px', width: 'auto', objectFit: 'contain' }}
+                          style={{ height: '38px', width: 'auto', objectFit: 'contain' }}
                         />
                       </div>
 
