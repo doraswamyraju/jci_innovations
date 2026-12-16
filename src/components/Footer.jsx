@@ -252,12 +252,15 @@ export default function Footer({
                 { label: 'Our Members (PST & Roster)', action: () => onNavigateMembers?.() },
                 { label: 'Business Network', action: () => onNavigateHomeSection?.('business-network') },
                 { label: 'Activities & Conclaves', action: () => onNavigateHomeSection?.('activities') },
-                { label: 'B2B Connect Tracker (₹)', action: () => onNavigateHomeSection?.('connect-tracker') }
+                { label: 'B2B Connect Tracker (₹)', action: () => onNavigateHomeSection?.('connect-tracker') },
+                { label: 'JCI LEAD360 (Flagship Project)', externalUrl: 'https://lead.jcitirupatiinnovations.com' }
               ].map((item, idx) => (
                 <a
                   key={idx}
-                  href="#"
-                  onClick={(e) => handleLinkClick(e, item.action)}
+                  href={item.externalUrl || '#'}
+                  target={item.externalUrl ? '_blank' : undefined}
+                  rel={item.externalUrl ? 'noreferrer' : undefined}
+                  onClick={item.externalUrl ? undefined : (e) => handleLinkClick(e, item.action)}
                   className="footer-glass-link"
                 >
                   <span>{item.label}</span>

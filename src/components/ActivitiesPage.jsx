@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowLeft, Calendar, MapPin, Clock, Sparkles } from 'lucide-react';
 import EventsSection from './EventsSection';
 import PartnerBenefits from './PartnerBenefits';
+import FlagshipProjectsSection from './FlagshipProjectsSection';
 import { getSiteSettings } from '../utils/siteSettings';
 
 export default function ActivitiesPage({ siteSettings, onBackHome, onOpenRegister, onSelectMember }) {
@@ -147,6 +148,9 @@ export default function ActivitiesPage({ siteSettings, onBackHome, onOpenRegiste
 
       {/* Partner Benefits */}
       <PartnerBenefits siteSettings={liveSettings} onSelectMember={onSelectMember} onOpenRegister={onOpenRegister} />
+
+      {/* Chapter Technology Projects (JCI LEAD360) */}
+      <FlagshipProjectsSection />
     </div>
   );
 }

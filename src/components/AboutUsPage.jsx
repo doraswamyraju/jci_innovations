@@ -10,6 +10,7 @@ import {
   Building2
 } from 'lucide-react';
 import PillarsSection from './PillarsSection';
+import FlagshipProjectsSection from './FlagshipProjectsSection';
 import { TIRUPATI_CHAPTERS, PRESIDENTIAL_TENURES } from '../data/mockData';
 
 export default function AboutUsPage({ onBackHome, onNavigateMembers, onOpenRegister }) {
@@ -205,6 +206,9 @@ export default function AboutUsPage({ onBackHome, onNavigateMembers, onOpenRegis
 
       {/* Full Interactive 10 Organizational Pillars */}
       <PillarsSection hidePageCta={true} />
+
+      {/* Flagship Chapter Digital Projects (JCI LEAD360) */}
+      <FlagshipProjectsSection onOpenMembers={onNavigateMembers} />
     </div>
   );
 }

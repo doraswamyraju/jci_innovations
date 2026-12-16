@@ -5,6 +5,7 @@ import DailyHighlights from './components/DailyHighlights';
 import ConnectTrackerSection from './components/ConnectTrackerSection';
 import BusinessDirectory from './components/BusinessDirectory';
 import PillarsSection from './components/PillarsSection';
+import FlagshipProjectsSection from './components/FlagshipProjectsSection';
 import EventsSection from './components/EventsSection';
 import PartnerBenefits from './components/PartnerBenefits';
 import Footer from './components/Footer';
@@ -658,6 +659,11 @@ export default function App() {
 
           <PillarsSection
             onOpenAboutPage={() => handleNavigatePage('about-us')}
+          />
+
+          <FlagshipProjectsSection
+            onOpenMembers={handleNavigateMembers}
+            onOpenBusinessNetwork={() => handleNavigatePage('business-network')}
           />
 
           <EventsSection
