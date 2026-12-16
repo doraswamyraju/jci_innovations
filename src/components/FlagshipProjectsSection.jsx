@@ -16,7 +16,6 @@ import {
   ScanLine,
   Award
 } from 'lucide-react';
-import JciLogo from './JciLogo';
 
 const SHOWCASE_MODES = [
   {
@@ -26,17 +25,17 @@ const SHOWCASE_MODES = [
     icon: Smartphone,
     headline: 'President, Admin & Vendor Workspaces',
     summary:
-      'Unified mobile & web command suite running on lead.jcitirupatiinnovations.com for Presidents, LGB/PST Officers, and JCI Merchandise Vendors.',
-    highlights: ['President & PST Control', 'Super Admin & Staff DB', 'Native Android & iOS Apps']
+      'Unified multi-chapter platform for Presidents, Executive Officers, and Merchandise Vendors across any club, chamber, or organization.',
+    highlights: ['Multi-Organization Support', 'Executive & Staff RBAC', 'Native Android & iOS Apps']
   },
   {
     id: 'flyer',
     label: 'AI Flyer & Photo Frame Studio',
     tag: 'Interactive Demo',
     icon: Sparkles,
-    headline: 'Customize 20+ Official JCI Posters Live',
+    headline: 'Customize 20+ Chapter Posters Live',
     summary:
-      'Pick a template, customize the event title or milestone wish, stamp chapter branding automatically, and export print-ready 300 DPI PNG flyers.',
+      'Pick a template, customize the event title or milestone wish, stamp your chapter logo automatically, and export 300 DPI PNG flyers.',
     highlights: ['20 Ready-to-Use Templates', 'Auto Chapter Logo Stamp', '1-Tap Export & Share']
   },
   {
@@ -51,30 +50,30 @@ const SHOWCASE_MODES = [
   },
   {
     id: 'store',
-    label: 'Official JCI Merch & Vendor Store',
+    label: 'Chapter Merch & Vendor Store',
     tag: 'Live Catalog',
     icon: ShoppingBag,
     headline: 'Mementoes, Standees, Brochures & Apparel',
     summary:
-      'Browse official JCI merchandise, customize chapter print specifications, and send instant RFQ orders with live delivery tracking.',
+      'Browse custom chapter merchandise, configure print specifications for any club or association, and send instant RFQ orders with live tracking.',
     highlights: ['Crystal Mementoes & Shields', 'Event Standees & Apparel', 'Custom Chapter RFQs']
   },
   {
     id: 'resources',
-    label: 'LO Portal Builder, Calendar & JCI Vault',
+    label: 'Chapter Website Builder, Calendar & Vault',
     tag: 'Governance',
     icon: FileText,
-    headline: 'Instant LO Website, Calendar & Policy Manuals',
+    headline: 'Instant Micro-Site, Calendar & Policy Vault',
     summary:
-      'Publish a public Local Organization web link, manage National/Zone/LO schedules on a monthly grid, and access official JCI protocols.',
-    highlights: ['Public LO Micro-Site', 'Zone & National Calendar', 'Brand & Policy Handbooks']
+      'Publish a public chapter web link, coordinate regional and club schedules on a monthly grid, and store official handbooks in one hub.',
+    highlights: ['Public Chapter Micro-Site', 'Multi-Tier Event Calendar', 'Brand & Policy Handbooks']
   }
 ];
 
 const DEMO_VENDOR_ITEMS = [
-  { id: 'cat_01', name: 'JCI Crystal Memento', category: 'Mementoes', price: '₹ 1,250', unit: 'piece', eta: '3–4 Days' },
+  { id: 'cat_01', name: 'Chapter Crystal Memento', category: 'Mementoes', price: '₹ 1,250', unit: 'piece', eta: '3–4 Days' },
   { id: 'cat_02', name: 'Roll-Up Standee (6×3 ft)', category: 'Banners', price: '₹ 1,450', unit: 'unit', eta: '24 Hours' },
-  { id: 'cat_03', name: 'Official JCI Dry-Fit Polo', category: 'Merchandise', price: '₹ 450', unit: 'piece', eta: '5 Days' },
+  { id: 'cat_03', name: 'Embroidered Chapter Polo', category: 'Merchandise', price: '₹ 450', unit: 'piece', eta: '5 Days' },
   { id: 'cat_04', name: '170 GSM Tri-Fold Brochures', category: 'Brochures', price: '₹ 8.50', unit: 'piece', eta: '2 Days' }
 ];
 
@@ -137,12 +136,12 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
         <div className="section-header" style={{ marginBottom: '38px' }}>
           <div className="badge-tag">
             <Rocket size={14} />
-            <span>Chapter Digital Project • Powered by JCI Tirupati Innovations</span>
+            <span>Universal Chapter SaaS • Incubated in Tirupati</span>
           </div>
-          <h2 className="section-title">Featured Innovation: Lead 360</h2>
+          <h2 className="section-title">Featured Product: Lead 360</h2>
           <p className="section-subtitle">
-            An all-in-one leadership &amp; branding suite built under{' '}
-            <strong style={{ color: '#0b1f44' }}>JCI Tirupati Innovations</strong> — live at{' '}
+            An organization-agnostic <strong style={{ color: '#0b1f44' }}>Chapter Command Center</strong> built for
+            chambers, business clubs, service organizations, and professional associations — live at{' '}
             <a
               href="https://lead.jcitirupatiinnovations.com"
               target="_blank"
@@ -431,7 +430,7 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
                           <div style={{ background: '#ffffff', padding: '4px 9px', borderRadius: '8px' }}>
-                            <JciLogo height={22} />
+                            <img src="/lead360-logo.png" alt="Lead 360" style={{ height: '24px', width: 'auto', objectFit: 'contain', display: 'block' }} />
                           </div>
                           <span
                             style={{
@@ -448,13 +447,13 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
                         </div>
 
                         <div style={{ fontSize: '0.66rem', fontWeight: '800', color: '#fde68a', letterSpacing: '0.06em' }}>
-                          JCI TIRUPATI INNOVATIONS • ZONE XXVI
+                          PARTNER CHAPTER • EXECUTIVE SUMMIT
                         </div>
                         <div style={{ fontSize: '1.1rem', fontWeight: '900', color: '#ffffff', margin: '4px 0 6px', lineHeight: '1.2', wordBreak: 'break-word' }}>
                           {flyerTitle || 'Chapter Official Event'}
                         </div>
                         <div style={{ fontSize: '0.74rem', color: '#e2e8f0', marginBottom: '12px' }}>
-                          {flyerDate || 'Tirupati • Zone XXVI'}
+                          {flyerDate || 'Sunday • 10:00 AM • Chapter Hall'}
                         </div>
 
                         <div style={{ background: 'rgba(0, 0, 0, 0.25)', borderRadius: '10px', padding: '8px 10px', fontSize: '0.7rem', color: '#bae6fd', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -566,8 +565,8 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
                           </span>
                         </div>
                         <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 10px', fontSize: '0.73rem', color: '#334155', marginBottom: '10px', lineHeight: '1.45' }}>
-                          {commandRole === 'PRESIDENT' && 'Modules: Projects, Members, OCR Scanner, AI Flyer Studio, Merch Store & LO Website'}
-                          {commandRole === 'ADMIN' && 'Modules: Vendors & Catalog Approval, Chapter Leaders DB, Flyer Template Publisher'}
+                          {commandRole === 'PRESIDENT' && 'Modules: Projects, Members, OCR Scanner, AI Flyer Studio, Merch Store & Chapter Website'}
+                          {commandRole === 'ADMIN' && 'Modules: Vendors & Catalog Approval, Multi-Chapter Leaders DB, Flyer Template Publisher'}
                           {commandRole === 'VENDOR' && 'Modules: Product Catalog, Chapter Orders, Custom Quote RFQs & Payout Ledger'}
                         </div>
                         <a
@@ -654,10 +653,10 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
                             </span>
                           </div>
                           <div style={{ background: '#f8fafc', border: '1px dashed #38bdf8', borderRadius: '12px', padding: '12px', fontSize: '0.76rem', lineHeight: '1.6', color: '#334155' }}>
-                            <div><strong>Name:</strong> Jc. Business Delegate</div>
-                            <div><strong>Company:</strong> Tirupati Infra &amp; Solar</div>
+                            <div><strong>Name:</strong> Alex / Business Delegate</div>
+                            <div><strong>Company:</strong> Summit Infra &amp; Solar</div>
                             <div><strong>Phone:</strong> +91 98490 XXXXX <span style={{ color: '#059669', fontWeight: '700' }}>✓ Deduplicated</span></div>
-                            <div><strong>Event Tag:</strong> Zone XXVI Business Expo</div>
+                            <div><strong>Event Tag:</strong> Annual Chapter Business Expo</div>
                           </div>
                         </div>
                       )}
@@ -718,28 +717,28 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
                     </div>
                   )}
 
-                  {/* 5. LO PORTAL, CALENDAR & JCI RESOURCES VAULT */}
+                  {/* 5. CHAPTER PORTAL, CALENDAR & GOVERNANCE VAULT */}
                   {activeModeId === 'resources' && (
                     <div style={{ width: '100%', maxWidth: '360px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                       <div style={{ background: '#ffffff', borderRadius: '14px', padding: '14px', color: '#0f172a' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
                           <Globe size={16} color="#005696" />
-                          <span style={{ fontSize: '0.82rem', fontWeight: '800' }}>Public LO Website Portal</span>
+                          <span style={{ fontSize: '0.82rem', fontWeight: '800' }}>Public Chapter Website Portal</span>
                         </div>
                         <div style={{ background: '#f0f9ff', padding: '6px 10px', borderRadius: '8px', fontSize: '0.72rem', fontWeight: '700', color: '#0369a1' }}>
-                          lead.jcitirupatiinnovations.com/lo/tirupati
+                          lead.jcitirupatiinnovations.com/join
                         </div>
                       </div>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                         <div style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', padding: '12px' }}>
                           <Calendar size={16} color="#fbbf24" style={{ marginBottom: '6px' }} />
                           <div style={{ fontSize: '0.78rem', fontWeight: '800' }}>Chapter Calendar</div>
-                          <div style={{ fontSize: '0.68rem', color: '#cbd5e1', marginTop: '2px' }}>National, Zone &amp; Local meets + 1-tap flyer</div>
+                          <div style={{ fontSize: '0.68rem', color: '#cbd5e1', marginTop: '2px' }}>National, Regional &amp; Local meets + 1-tap flyer</div>
                         </div>
                         <div style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', padding: '12px' }}>
                           <Award size={16} color="#34d399" style={{ marginBottom: '6px' }} />
-                          <div style={{ fontSize: '0.78rem', fontWeight: '800' }}>JCI Vault &amp; LGB</div>
-                          <div style={{ fontSize: '0.68rem', color: '#cbd5e1', marginTop: '2px' }}>Constitution, Brand Kit &amp; PST/LGB Roster</div>
+                          <div style={{ fontSize: '0.78rem', fontWeight: '800' }}>Brand Vault &amp; Board</div>
+                          <div style={{ fontSize: '0.68rem', color: '#cbd5e1', marginTop: '2px' }}>Bylaws, Brand Kit &amp; Officer Roster</div>
                         </div>
                       </div>
                     </div>
@@ -811,7 +810,7 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
                     Lead 360 Mobile Apps
                   </div>
                   <div style={{ fontSize: '0.68rem', color: '#64748b' }}>
-                    Android &amp; iOS synced with Tirupati
+                    Android &amp; iOS Chapter Command Center
                   </div>
                 </div>
                 <a
