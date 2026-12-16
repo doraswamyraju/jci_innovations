@@ -7,7 +7,14 @@ import {
 } from '../data/mockData';
 import { loadStoredData, saveStoredData } from '../utils/storage';
 import { apiGet, apiPost } from './vpsApi';
-import { resolveLiveBusinessSpotlight } from '../utils/memberData';
+import {
+  resolveLiveBusinessSpotlight,
+  getAllMembersRaw,
+  persistUsersSafeCache,
+  normalizeMembersList,
+  getDeletedUserKeys,
+  DELETED_USERS_STORAGE_KEY
+} from '../utils/memberData';
 
 const DB_SYNC_KEY = 'jci_last_sync_timestamp';
 
@@ -32,58 +39,40 @@ export const DatabaseService = {
   getUsers: async () => {
     const serverRes = await apiGet('/api/members');
     if (serverRes.ok && serverRes.data) {
+      const deletedKeys = Array.isArray(serverRes.data.deletedUserKeys)
+        ? serverRes.data.deletedUserKeys
+        : getDeletedUserKeys();
       if (Array.isArray(serverRes.data.deletedUserKeys)) {
-        saveStoredData('jci_deleted_user_ids', serverRes.data.deletedUserKeys);
+        saveStoredData(DELETED_USERS_STORAGE_KEY, serverRes.data.deletedUserKeys);
       }
       if (Array.isArray(serverRes.data.users)) {
-        saveStoredData('jci_users', serverRes.data.users);
-        saveStoredData('jci_db_users', serverRes.data.users);
+        const normalized = normalizeMembersList(serverRes.data.users, deletedKeys);
+        persistUsersSafeCache(normalized);
         saveStoredData(DB_SYNC_KEY, new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }));
-        return serverRes.data.users;
+        return normalized;
       }
     }
 
-    const storedUsers = loadStoredData('jci_users', null);
-    const dbCached = loadStoredData('jci_db_users', null);
-    const deletedKeys = loadStoredData('jci_deleted_user_ids', []);
-    const deletedSet = new Set(
-      (Array.isArray(deletedKeys) ? deletedKeys : []).map((k) => String(k).toLowerCase())
-    );
-    const base = Array.isArray(storedUsers)
-      ? storedUsers
-      : Array.isArray(dbCached)
-      ? dbCached
-      : DEMO_USERS;
-    const filtered = base.filter(
-      (u) =>
-        u &&
-        u.id &&
-        !deletedSet.has(String(u.id).toLowerCase()) &&
-        (!u.email || !deletedSet.has(String(u.email).trim().toLowerCase()))
-    );
-    saveStoredData('jci_db_users', filtered);
+    const fallback = getAllMembersRaw();
     saveStoredData(DB_SYNC_KEY, new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }));
-    return filtered;
+    return fallback;
   },
   saveUser: async (user, currentList) => {
     const updated = [user, ...currentList.filter(u => u.id !== user.id)];
-    saveStoredData('jci_db_users', updated);
-    saveStoredData('jci_users', updated);
+    persistUsersSafeCache(updated);
     apiPost('/api/members', { action: 'upsert', member: user });
     return updated;
   },
   updateUser: async (updatedUser, currentList) => {
     const updated = currentList.map(u => u.id === updatedUser.id ? { ...u, ...updatedUser } : u);
-    saveStoredData('jci_db_users', updated);
-    saveStoredData('jci_users', updated);
+    persistUsersSafeCache(updated);
     apiPost('/api/members', { action: 'upsert', member: updatedUser });
     return updated;
   },
   deleteUser: async (userId, currentList) => {
     const updated = currentList.filter(u => u.id !== userId);
-    const deletedKeys = loadStoredData('jci_deleted_user_ids', []);
-    saveStoredData('jci_db_users', updated);
-    saveStoredData('jci_users', updated);
+    const deletedKeys = getDeletedUserKeys();
+    persistUsersSafeCache(updated);
     apiPost('/api/members', { action: 'delete', userId, deletedKeys });
     return updated;
   },

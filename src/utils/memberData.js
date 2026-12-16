@@ -7,6 +7,106 @@ export const DEMO_USER_IDS = new Set(
   DEMO_USERS.filter((u) => u.role !== 'super_admin').map((u) => u.id)
 );
 
+// Authoritative in-memory member list so large base64 documents/images never get lost
+// or reverted to stale localStorage data if browser 5MB localStorage quota fills up.
+let liveMembersMemoryCache = null;
+
+function stripLargeBase64FromMemberForStorage(member) {
+  if (!member || typeof member !== 'object') return member;
+  const slimVal = (val) =>
+    typeof val === 'string' && val.startsWith('data:') && val.length > 8000 ? '' : val;
+
+  return {
+    ...member,
+    aadhaarProof: member.aadhaarProof
+      ? { ...member.aadhaarProof, image: slimVal(member.aadhaarProof.image) }
+      : member.aadhaarProof,
+    paymentProof: member.paymentProof
+      ? { ...member.paymentProof, receiptImage: slimVal(member.paymentProof.receiptImage) }
+      : member.paymentProof,
+    jciIdProof: member.jciIdProof
+      ? { ...member.jciIdProof, image: slimVal(member.jciIdProof.image) }
+      : member.jciIdProof,
+    businessBanner: slimVal(member.businessBanner),
+    spouseAvatar: slimVal(member.spouseAvatar),
+    documents: Array.isArray(member.documents)
+      ? member.documents.map((d) => (d ? { ...d, dataUrl: slimVal(d.dataUrl), image: slimVal(d.image) } : d))
+      : member.documents,
+    products: Array.isArray(member.products)
+      ? member.products.map((p) => (p ? { ...p, image: slimVal(p.image) } : p))
+      : member.products
+  };
+}
+
+export function persistUsersSafeCache(usersList) {
+  if (!Array.isArray(usersList)) return;
+  liveMembersMemoryCache = usersList;
+  if (typeof window === 'undefined') return;
+  try {
+    // Remove legacy duplicate key that doubled localStorage consumption
+    localStorage.removeItem('jci_db_users');
+  } catch {
+    // ignore
+  }
+  try {
+    localStorage.setItem('jci_users', JSON.stringify(usersList));
+  } catch {
+    // Browser localStorage (~5MB) exceeded: keep full high-res objects in memory & persist slim copy to localStorage
+    try {
+      const slim = usersList.map(stripLargeBase64FromMemberForStorage);
+      localStorage.setItem('jci_users', JSON.stringify(slim));
+    } catch {
+      try {
+        const superSlim = usersList.map((u) => ({
+          ...stripLargeBase64FromMemberForStorage(u),
+          avatar:
+            typeof u.avatar === 'string' && u.avatar.startsWith('data:') && u.avatar.length > 4000
+              ? ''
+              : u.avatar,
+          businessLogo:
+            typeof u.businessLogo === 'string' && u.businessLogo.startsWith('data:') && u.businessLogo.length > 4000
+              ? ''
+              : u.businessLogo
+        }));
+        localStorage.setItem('jci_users', JSON.stringify(superSlim));
+      } catch (err) {
+        console.warn('[StorageEngine] Unable to cache members locally:', err);
+      }
+    }
+  }
+}
+
+export function normalizeMembersList(rawUsers, deletedKeys = getDeletedUserKeys()) {
+  if (!Array.isArray(rawUsers)) return [];
+  const deletedSet = new Set(deletedKeys.map((v) => String(v).toLowerCase()));
+  const isDeleted = (u) =>
+    !u ||
+    !u.id ||
+    deletedSet.has(String(u.id).toLowerCase()) ||
+    (u.email && deletedSet.has(String(u.email).trim().toLowerCase()));
+
+  const mergedMap = new Map();
+  for (const user of rawUsers) {
+    if (isDeleted(user)) continue;
+    const demoFallback = DEMO_USERS.find(
+      (d) =>
+        d.id === user.id ||
+        (d.email && user.email && d.email.toLowerCase() === user.email.toLowerCase())
+    );
+
+    mergedMap.set(user.id, {
+      ...(demoFallback || {}),
+      ...user,
+      approvalStatus: user.approvalStatus || demoFallback?.approvalStatus || 'APPROVED',
+      accountStatus: user.accountStatus || demoFallback?.accountStatus || 'ACTIVE',
+      jciJourney: user.jciJourney || demoFallback?.jciJourney || buildDefaultJourney(user),
+      products: Array.isArray(user.products) ? user.products : demoFallback?.products || []
+    });
+  }
+
+  return Array.from(mergedMap.values());
+}
+
 export function getDeletedUserKeys() {
   const raw = loadStoredData(DELETED_USERS_STORAGE_KEY, []);
   return Array.isArray(raw) ? raw : [];
@@ -73,8 +173,13 @@ export function slugifyProductName(name = '', index = 0) {
  * re-injects deleted demo/dummy members back into the roster.
  */
 export function getAllMembersRaw() {
+  const deletedKeys = getDeletedUserKeys();
+  if (Array.isArray(liveMembersMemoryCache)) {
+    return normalizeMembersList(liveMembersMemoryCache, deletedKeys);
+  }
+
   const stored = loadStoredData('jci_users', null);
-  const deletedSet = new Set(getDeletedUserKeys().map((v) => String(v).toLowerCase()));
+  const deletedSet = new Set(deletedKeys.map((v) => String(v).toLowerCase()));
   const isDeleted = (u) =>
     !u ||
     !u.id ||
@@ -87,43 +192,30 @@ export function getAllMembersRaw() {
       approvalStatus: demo.approvalStatus || 'APPROVED',
       accountStatus: demo.accountStatus || 'ACTIVE'
     }));
-    saveStoredData('jci_users', initial);
+    persistUsersSafeCache(initial);
     return initial;
   }
 
-  const mergedMap = new Map();
-  for (const user of stored) {
-    if (isDeleted(user)) continue;
-    const demoFallback = DEMO_USERS.find(
-      (d) =>
-        d.id === user.id ||
-        (d.email && user.email && d.email.toLowerCase() === user.email.toLowerCase())
-    );
-
-    mergedMap.set(user.id, {
-      ...(demoFallback || {}),
-      ...user,
-      approvalStatus: user.approvalStatus || demoFallback?.approvalStatus || 'APPROVED',
-      accountStatus: user.accountStatus || demoFallback?.accountStatus || 'ACTIVE',
-      jciJourney: user.jciJourney || demoFallback?.jciJourney || buildDefaultJourney(user),
-      products: Array.isArray(user.products) ? user.products : demoFallback?.products || []
-    });
-  }
-
-  return Array.from(mergedMap.values());
+  const normalized = normalizeMembersList(stored, deletedKeys);
+  liveMembersMemoryCache = normalized;
+  return normalized;
 }
 
 export async function fetchMembersFromServer() {
   const res = await apiGet('/api/members');
   if (!res.ok || !res.data) return null;
 
+  const deletedKeys = Array.isArray(res.data.deletedUserKeys)
+    ? res.data.deletedUserKeys
+    : getDeletedUserKeys();
+
   if (Array.isArray(res.data.deletedUserKeys)) {
     saveStoredData(DELETED_USERS_STORAGE_KEY, res.data.deletedUserKeys);
   }
   if (Array.isArray(res.data.users)) {
-    saveStoredData('jci_users', res.data.users);
-    saveStoredData('jci_db_users', res.data.users);
-    return getAllMembersRaw();
+    const normalized = normalizeMembersList(res.data.users, deletedKeys);
+    persistUsersSafeCache(normalized);
+    return normalized;
   }
   return null;
 }
@@ -159,7 +251,7 @@ export function upsertStoredMember(memberRecord, options = {}) {
   } else {
     nextList = [memberRecord, ...all];
   }
-  saveStoredData('jci_users', nextList);
+  persistUsersSafeCache(nextList);
   if (!options.skipServerSync) {
     syncMemberUpsertToServer(memberRecord);
   }

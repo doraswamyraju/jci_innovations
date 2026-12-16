@@ -166,6 +166,19 @@ export default function App() {
       if (cloudSettings) {
         setSiteSettings(cloudSettings);
       }
+      if (Array.isArray(serverMembers)) {
+        const cachedAuth = loadStoredData('jci_auth_user', null);
+        if (cachedAuth) {
+          const authEmail = cachedAuth.email?.toLowerCase();
+          const freshAuth = serverMembers.find(
+            (u) => u.id === cachedAuth.id || (authEmail && u.email?.toLowerCase() === authEmail)
+          );
+          if (freshAuth) {
+            setAuthenticatedUser(freshAuth);
+            saveStoredData('jci_auth_user', freshAuth);
+          }
+        }
+      }
       if (connectsRes?.ok && Array.isArray(connectsRes.data?.connectFeed)) {
         const clean = filterRealConnects(connectsRes.data.connectFeed);
         setConnectFeed(clean);

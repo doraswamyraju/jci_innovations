@@ -22,6 +22,24 @@ export function saveStoredData(key, data) {
   try {
     localStorage.setItem(key, JSON.stringify(data));
   } catch (err) {
+    if (key === 'jci_auth_user' && data && typeof data === 'object') {
+      try {
+        const slim = {
+          ...data,
+          aadhaarProof: data.aadhaarProof ? { ...data.aadhaarProof, image: '' } : data.aadhaarProof,
+          paymentProof: data.paymentProof ? { ...data.paymentProof, receiptImage: '' } : data.paymentProof,
+          jciIdProof: data.jciIdProof ? { ...data.jciIdProof, image: '' } : data.jciIdProof,
+          businessBanner:
+            typeof data.businessBanner === 'string' && data.businessBanner.startsWith('data:') && data.businessBanner.length > 8000
+              ? ''
+              : data.businessBanner
+        };
+        localStorage.setItem(key, JSON.stringify(slim));
+        return;
+      } catch {
+        // ignore fallback failure
+      }
+    }
     console.warn(`[StorageEngine] Failed writing ${key} to localStorage:`, err);
   }
 }

@@ -63,6 +63,7 @@ import {
   fetchMembersFromServer,
   syncMembersReplaceToServer,
   syncMemberUpsertToServer,
+  persistUsersSafeCache,
   DEMO_USER_IDS,
   normalizeSocialLinks,
   getPublicChapterMembers,
@@ -253,7 +254,7 @@ export default function JayceeDashboard({
         list = [normalizedSessionUser, ...list];
       }
       saveStoredData('jci_auth_user', normalizedSessionUser);
-      saveStoredData('jci_users', list);
+      persistUsersSafeCache(list);
     }
     return list;
   });
@@ -263,14 +264,14 @@ export default function JayceeDashboard({
   const pendingApprovalMembers = chapterMembersList.filter(user => user.approvalStatus === 'PENDING_APPROVAL');
   const [inviteBanner, setInviteBanner] = useState(null); // { fullName, email, setupUrl, message, delivered }
 
-  // Sync state changes to localStorage
+  // Sync state changes to quota-safe local cache
   useEffect(() => { saveStoredData('jci_leads', leadsList); }, [leadsList]);
   useEffect(() => { saveStoredData('jci_assets', assetsList); }, [assetsList]);
   useEffect(() => { saveStoredData('jci_accounts', accountsList); }, [accountsList]);
   useEffect(() => { saveStoredData('jci_tenures', tenuresList); }, [tenuresList]);
   useEffect(() => { saveStoredData('jci_calendar', calendarList); }, [calendarList]);
   useEffect(() => { saveStoredData('jci_showcase', scheduleList); }, [scheduleList]);
-  useEffect(() => { saveStoredData('jci_users', usersList); }, [usersList]);
+  useEffect(() => { persistUsersSafeCache(usersList); }, [usersList]);
 
   // Synchronize authenticatedUser prop into currentUser and usersList
   useEffect(() => {
@@ -317,12 +318,25 @@ export default function JayceeDashboard({
         } else {
           updated = [resolvedUser, ...prev];
         }
-        saveStoredData('jci_users', updated);
-        DatabaseService.saveUser(resolvedUser, prev);
+        persistUsersSafeCache(updated);
         return updated;
       });
     }
   }, [authenticatedUser]);
+
+  const applyServerMembersToState = (serverMembers) => {
+    if (!Array.isArray(serverMembers)) return;
+    setUsersList(serverMembers);
+    const activeEmail = currentUser?.email?.toLowerCase();
+    const freshSelf = serverMembers.find(
+      (u) => u.id === currentUser?.id || (activeEmail && u.email?.toLowerCase() === activeEmail)
+    );
+    if (freshSelf) {
+      setCurrentUser(freshSelf);
+      setUserProducts(freshSelf.products || []);
+      saveStoredData('jci_auth_user', freshSelf);
+    }
+  };
 
   // Sync latest Payment QR, site settings, member types, and roster from VPS cloud on dashboard open
   useEffect(() => {
@@ -342,7 +356,7 @@ export default function JayceeDashboard({
     });
     fetchMembersFromServer().then((serverMembers) => {
       if (Array.isArray(serverMembers)) {
-        setUsersList(serverMembers);
+        applyServerMembersToState(serverMembers);
       } else {
         // First time VPS backend sees an initialized roster: seed current clean roster
         syncMembersReplaceToServer(getAllMembersRaw(), getDeletedUserKeys());
@@ -365,7 +379,7 @@ export default function JayceeDashboard({
     const syncLatestMembers = () => {
       fetchMembersFromServer().then((serverMembers) => {
         if (Array.isArray(serverMembers)) {
-          setUsersList(serverMembers);
+          applyServerMembersToState(serverMembers);
         }
       });
     };
@@ -439,6 +453,21 @@ export default function JayceeDashboard({
         eventSource.addEventListener('lead_deleted', () => {
           syncLatestLeadsAndNotifs();
         });
+        eventSource.addEventListener('member_updated', (ev) => {
+          syncLatestMembers();
+          syncLatestLeadsAndNotifs();
+          try {
+            const parsed = JSON.parse(ev.data || '{}');
+            if (
+              parsed?.approvalStatus === 'PENDING_APPROVAL' &&
+              ['super_admin', 'president', 'admin'].includes(currentUser?.role)
+            ) {
+              showToast(`🔔 New Member Signup Awaiting Approval: ${parsed.fullName || 'Applicant'}`);
+            }
+          } catch {
+            // ignore parse error
+          }
+        });
       } catch {
         // Fallback 15s polling remains active
       }
@@ -476,6 +505,15 @@ export default function JayceeDashboard({
         DatabaseService.getSchedule()
       ]);
       setUsersList(users);
+      const activeEmail = currentUser?.email?.toLowerCase();
+      const freshSelf = Array.isArray(users)
+        ? users.find((u) => u.id === currentUser?.id || (activeEmail && u.email?.toLowerCase() === activeEmail))
+        : null;
+      if (freshSelf) {
+        setCurrentUser(freshSelf);
+        setUserProducts(freshSelf.products || []);
+        saveStoredData('jci_auth_user', freshSelf);
+      }
       setLeadsList(Array.isArray(leads) ? leads.filter(l => l && !LEGACY_DUMMY_LEAD_IDS.has(l.id)) : []);
       setAssetsList(Array.isArray(assets) ? assets.filter(a => a && !LEGACY_DUMMY_ASSET_IDS.has(a.id)) : []);
       setAccountsList(Array.isArray(accounts) ? accounts.filter(a => a && !LEGACY_DUMMY_ACCOUNT_IDS.has(a.id)) : []);
@@ -5963,6 +6001,26 @@ END:VCARD`;
                     </button>
                   )}
                   <button
+                    type="button"
+                    onClick={handleSyncDatabase}
+                    style={{
+                      background: '#f59e0b',
+                      color: '#06122c',
+                      border: 'none',
+                      padding: '9px 14px',
+                      borderRadius: '8px',
+                      fontSize: '0.82rem',
+                      fontWeight: '800',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px'
+                    }}
+                  >
+                    <Repeat size={14} />
+                    <span>{isSyncing ? 'Syncing...' : 'Refresh from Server'}</span>
+                  </button>
+                  <button
                     onClick={handleExportUsersCSV}
                     style={{
                       background: '#f1f5f9',
@@ -6607,22 +6665,55 @@ END:VCARD`;
 
                             {/* Status */}
                             <td style={{ padding: '14px 10px' }}>
-                              <span style={{
-                                background: user.status === 'Suspended' ? '#fee2e2' : '#d1fae5',
-                                color: user.status === 'Suspended' ? '#991b1b' : '#065f46',
-                                padding: '2px 8px',
-                                borderRadius: '8px',
-                                fontSize: '0.7rem',
-                                fontWeight: '700'
-                              }}>
-                                {user.status || 'Active'}
-                              </span>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
+                                <span style={{
+                                  background: user.approvalStatus === 'PENDING_APPROVAL'
+                                    ? '#fef3c7'
+                                    : user.status === 'Suspended'
+                                    ? '#fee2e2'
+                                    : '#d1fae5',
+                                  color: user.approvalStatus === 'PENDING_APPROVAL'
+                                    ? '#92400e'
+                                    : user.status === 'Suspended'
+                                    ? '#991b1b'
+                                    : '#065f46',
+                                  padding: '2px 8px',
+                                  borderRadius: '8px',
+                                  fontSize: '0.7rem',
+                                  fontWeight: '800'
+                                }}>
+                                  {user.approvalStatus === 'PENDING_APPROVAL' ? 'Pending Approval' : (user.status || 'Active')}
+                                </span>
+                              </div>
                             </td>
 
                             {/* Actions */}
                             <td style={{ padding: '14px 10px' }}>
                               {canModifyThisUser ? (
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                  {user.approvalStatus === 'PENDING_APPROVAL' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleApprovePendingMember(user.id)}
+                                      style={{
+                                        background: '#10b981',
+                                        color: '#ffffff',
+                                        border: 'none',
+                                        padding: '4px 9px',
+                                        borderRadius: '6px',
+                                        fontSize: '0.72rem',
+                                        fontWeight: '800',
+                                        cursor: 'pointer',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '3px'
+                                      }}
+                                      title="Approve Member & Publish Live"
+                                    >
+                                      <Check size={12} />
+                                      <span>Approve</span>
+                                    </button>
+                                  )}
                                   {/* Quick Portfolio Reassign Dropdown */}
                                   <select
                                     value={user.role}

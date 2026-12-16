@@ -322,6 +322,7 @@ const server = http.createServer(async (req, res) => {
         const idx = existingList.findIndex(
           (u) => u.id === incoming.id || (emailLower && u.email?.toLowerCase() === emailLower)
         );
+        const existingRec = idx >= 0 ? existingList[idx] : null;
         const nextUsers =
           idx >= 0
             ? existingList.map((u, i) => (i === idx ? { ...u, ...incoming } : u))
@@ -333,7 +334,33 @@ const server = http.createServer(async (req, res) => {
             (!emailLower || String(k).toLowerCase() !== emailLower)
         );
 
-        writeStore({ ...store, users: nextUsers, deletedUserKeys: nextDeleted });
+        let nextNotifications = store.notifications;
+        const isNewPendingSignup =
+          incoming.approvalStatus === 'PENDING_APPROVAL' &&
+          (!existingRec || existingRec.approvalStatus !== 'PENDING_APPROVAL');
+        if (isNewPendingSignup) {
+          const admins = getAdminRecipients(nextUsers, incoming.id);
+          let notifState = { ...store, notifications: nextNotifications };
+          admins.forEach((adm) => {
+            const resAppend = appendNotification(notifState, {
+              userId: adm.id,
+              eventType: 'MEMBER_PENDING_APPROVAL',
+              title: `New Member Signup: ${incoming.fullName || 'Applicant'}`,
+              desc: `${incoming.businessName || incoming.email || 'New applicant'} is awaiting Admin acceptance in Officers & Members.`,
+              targetTab: 'users'
+            });
+            notifState = { ...notifState, notifications: resAppend.nextNotifications };
+          });
+          nextNotifications = notifState.notifications;
+        }
+
+        writeStore({ ...store, users: nextUsers, deletedUserKeys: nextDeleted, notifications: nextNotifications });
+        broadcastLeadEvent('member_updated', {
+          action: 'upsert',
+          memberId: incoming.id,
+          fullName: incoming.fullName || '',
+          approvalStatus: incoming.approvalStatus || 'APPROVED'
+        });
         return sendJson(res, 200, { ok: true, users: nextUsers, deletedUserKeys: nextDeleted });
       }
 
@@ -350,6 +377,7 @@ const server = http.createServer(async (req, res) => {
         }
         const nextDeleted = Array.from(delSet);
         writeStore({ ...store, users: nextUsers, deletedUserKeys: nextDeleted });
+        broadcastLeadEvent('member_updated', { action: 'delete', memberId: targetId });
         return sendJson(res, 200, { ok: true, users: nextUsers, deletedUserKeys: nextDeleted });
       }
 
@@ -359,6 +387,7 @@ const server = http.createServer(async (req, res) => {
         ? payload.deletedUserKeys
         : store.deletedUserKeys || [];
       writeStore({ ...store, users: nextUsers, deletedUserKeys: nextDeleted });
+      broadcastLeadEvent('member_updated', { action: 'replace' });
       return sendJson(res, 200, { ok: true, users: nextUsers, deletedUserKeys: nextDeleted });
     } catch (err) {
       return sendJson(res, 400, { ok: false, error: err.message });

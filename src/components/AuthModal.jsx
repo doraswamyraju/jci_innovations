@@ -89,15 +89,20 @@ export default function AuthModal({ siteSettings, initialMode = 'login', onClose
           setErrorMsg('This chapter account has been suspended. Please contact the Chapter President.');
           return;
         }
+        const needsSync =
+          existingMatch.accountStatus !== 'ACTIVE' ||
+          (googleUser.avatar && existingMatch.avatar !== googleUser.avatar);
         const userToSave = {
           ...existingMatch,
           avatar: googleUser.avatar || existingMatch.avatar,
           accountStatus: 'ACTIVE',
           approvalStatus: existingMatch.approvalStatus || 'APPROVED'
         };
-        const updatedUsers = upsertStoredMember(userToSave);
+        const updatedUsers = upsertStoredMember(userToSave, { skipServerSync: !needsSync });
         saveStoredData('jci_auth_user', userToSave);
-        DatabaseService.saveUser(userToSave, updatedUsers);
+        if (needsSync) {
+          DatabaseService.saveUser(userToSave, updatedUsers);
+        }
         onLoginSuccess(userToSave);
         return;
       }
