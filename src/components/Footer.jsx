@@ -253,7 +253,7 @@ export default function Footer({
                 { label: 'Business Network', action: () => onNavigateHomeSection?.('business-network') },
                 { label: 'Activities & Conclaves', action: () => onNavigateHomeSection?.('activities') },
                 { label: 'B2B Connect Tracker (₹)', action: () => onNavigateHomeSection?.('connect-tracker') },
-                { label: 'JCI LEAD360 (Flagship Project)', externalUrl: 'https://lead.jcitirupatiinnovations.com' }
+                { label: 'Lead 360 (Flagship Project)', externalUrl: 'https://lead.jcitirupatiinnovations.com' }
               ].map((item, idx) => (
                 <a
                   key={idx}

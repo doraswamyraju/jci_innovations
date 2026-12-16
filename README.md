@@ -4,7 +4,7 @@ Official digital portal for **JCI Tirupati Innovations** (Zone XXVI (26) • JCI
 
 - **Production Domain:** `https://jcitirupatiinnovations.com` (`www.jcitirupatiinnovations.com`)
 - **Legacy Redirect:** `https://innovations.sriddha.com` (301 redirect)
-- **Companion Portal (JCI LEAD360):** `https://lead.jcitirupatiinnovations.com`
+- **Companion Portal (Lead 360):** `https://lead.jcitirupatiinnovations.com`
 - **VPS Server IP:** `147.93.107.21` (Nginx Reverse Proxy + PM2)
 
 ---

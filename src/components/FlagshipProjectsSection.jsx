@@ -1,74 +1,126 @@
 import React, { useState } from 'react';
 import {
   Rocket,
-  ShieldCheck,
   Sparkles,
   QrCode,
-  Layers,
   Smartphone,
   ArrowUpRight,
   Globe,
-  Building2,
   CheckCircle2,
   Download,
   UserPlus,
-  Lock
+  Lock,
+  ShoppingBag,
+  Calendar,
+  FileText,
+  ScanLine,
+  Award
 } from 'lucide-react';
 import JciLogo from './JciLogo';
 
 const SHOWCASE_MODES = [
   {
     id: 'command',
-    label: 'Web, Android & iOS Command Suite',
-    tag: 'Cross-Platform',
+    label: 'Command Suite (Web, Android & iOS)',
+    tag: '3 Roles',
     icon: Smartphone,
-    headline: 'One Command Center Across Every Screen',
+    headline: 'President, Admin & Vendor Workspaces',
     summary:
-      'Chapter Presidents and 2027 Officers run operations from Web (lead.jcitirupatiinnovations.com) plus native Android and iOS apps.',
-    highlights: ['Live Presidential & Officer Login', 'Offline-ready Mobile Storage', 'Instant Chapter Branding']
-  },
-  {
-    id: 'logo',
-    label: 'Official JCI Logo Studio',
-    tag: 'Brand Identity',
-    icon: Layers,
-    headline: 'Pixel-Accurate JCI Chapter Crests in Seconds',
-    summary:
-      'Generate corporate Blue, Monochrome, Light-on-Navy, and circular social badges preserving authentic JCI typography and proportions.',
-    highlights: ['7 Official Crest Variants', 'Circular Social Clipping', 'Custom LO Text Preserved']
+      'Unified mobile & web command suite running on lead.jcitirupatiinnovations.com for Presidents, LGB/PST Officers, and JCI Merchandise Vendors.',
+    highlights: ['President & PST Control', 'Super Admin & Staff DB', 'Native Android & iOS Apps']
   },
   {
     id: 'flyer',
-    label: 'Dynamic Flyer & Frame Studio',
-    tag: 'Auto-Design',
+    label: 'AI Flyer & Photo Frame Studio',
+    tag: 'Interactive Demo',
     icon: Sparkles,
-    headline: 'Ready-to-Share Event Posters & Greeting Frames',
+    headline: 'Customize 20+ Official JCI Posters Live',
     summary:
-      'Auto-compose installation invites, birthday milestones, and GB meeting flyers stamped with live chapter logos and officer portraits.',
-    highlights: ['1-Click Event Posters', 'Automated Officer Stamp', 'Zero Graphic Designer Wait']
+      'Pick a template, customize the event title or milestone wish, stamp chapter branding automatically, and export print-ready 300 DPI PNG flyers.',
+    highlights: ['20 Ready-to-Use Templates', 'Auto Chapter Logo Stamp', '1-Tap Export & Share']
   },
   {
     id: 'qr',
-    label: 'QR Digital Card & Contact Exchange',
-    tag: 'Reciprocal CRM',
+    label: 'QR Card & OCR Business Card Scanner',
+    tag: 'Interactive Demo',
     icon: QrCode,
-    headline: 'Scan, Save .vCard & Capture Visitor Details',
+    headline: 'Scan Paper Cards & Exchange Digital Cards',
     summary:
-      'Every JCI leader gets a public QR link that downloads their .vcf contact card and saves the visitor right back into their LEAD360 rolodex.',
-    highlights: ['Instant .vcf Phone Save', 'Reciprocal Lead Capture', 'Event-Tagged Scans']
+      'Camera OCR extracts phone numbers cleanly with deduplication while reciprocal QR links let visitors save your .vcf and share back their contact.',
+    highlights: ['Camera OCR Card Scanner', 'Instant .vcf Phone Save', 'Event-Tagged Leads']
+  },
+  {
+    id: 'store',
+    label: 'Official JCI Merch & Vendor Store',
+    tag: 'Live Catalog',
+    icon: ShoppingBag,
+    headline: 'Mementoes, Standees, Brochures & Apparel',
+    summary:
+      'Browse official JCI merchandise, customize chapter print specifications, and send instant RFQ orders with live delivery tracking.',
+    highlights: ['Crystal Mementoes & Shields', 'Event Standees & Apparel', 'Custom Chapter RFQs']
+  },
+  {
+    id: 'resources',
+    label: 'LO Portal Builder, Calendar & JCI Vault',
+    tag: 'Governance',
+    icon: FileText,
+    headline: 'Instant LO Website, Calendar & Policy Manuals',
+    summary:
+      'Publish a public Local Organization web link, manage National/Zone/LO schedules on a monthly grid, and access official JCI protocols.',
+    highlights: ['Public LO Micro-Site', 'Zone & National Calendar', 'Brand & Policy Handbooks']
   }
 ];
 
+const DEMO_VENDOR_ITEMS = [
+  { id: 'cat_01', name: 'JCI Crystal Memento', category: 'Mementoes', price: '₹ 1,250', unit: 'piece', eta: '3–4 Days' },
+  { id: 'cat_02', name: 'Roll-Up Standee (6×3 ft)', category: 'Banners', price: '₹ 1,450', unit: 'unit', eta: '24 Hours' },
+  { id: 'cat_03', name: 'Official JCI Dry-Fit Polo', category: 'Merchandise', price: '₹ 450', unit: 'piece', eta: '5 Days' },
+  { id: 'cat_04', name: '170 GSM Tri-Fold Brochures', category: 'Brochures', price: '₹ 8.50', unit: 'piece', eta: '2 Days' }
+];
+
+const FLYER_THEMES = {
+  ROYAL: {
+    label: 'Royal Blue Expo',
+    bg: 'linear-gradient(135deg, #0b1f44 0%, #005696 60%, #0284c7 100%)',
+    border: 'rgba(56, 189, 248, 0.75)',
+    pill: '#38bdf8',
+    pillText: '#06122c'
+  },
+  GOLD: {
+    label: 'Golden Installation',
+    bg: 'linear-gradient(135deg, #271502 0%, #78350f 55%, #b45309 100%)',
+    border: 'rgba(251, 191, 36, 0.8)',
+    pill: '#fbbf24',
+    pillText: '#1a0e00'
+  },
+  CRIMSON: {
+    label: 'Community Gala',
+    bg: 'linear-gradient(135deg, #1e1b4b 0%, #312e81 55%, #4f46e5 100%)',
+    border: 'rgba(165, 180, 252, 0.75)',
+    pill: '#c7d2fe',
+    pillText: '#1e1b4b'
+  }
+};
+
 export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessNetwork }) {
-  const [activeModeId, setActiveModeId] = useState('command');
-  const [logoStyle, setLogoStyle] = useState('BLUE'); // 'BLUE' | 'NAVY' | 'GOLD'
+  const [activeModeId, setActiveModeId] = useState('flyer');
+  const [flyerTheme, setFlyerTheme] = useState('ROYAL');
+  const [flyerTitle, setFlyerTitle] = useState('Leadership Conclave & Business Expo');
+  const [flyerDate, setFlyerDate] = useState('Sunday • 10:00 AM • Tirupati');
+  const [qrViewTab, setQrViewTab] = useState('EXCHANGE'); // 'EXCHANGE' | 'OCR'
+  const [storeCat, setStoreCat] = useState('All');
+  const [commandRole, setCommandRole] = useState('PRESIDENT'); // 'PRESIDENT' | 'ADMIN' | 'VENDOR'
 
   const activeMode = SHOWCASE_MODES.find((m) => m.id === activeModeId) || SHOWCASE_MODES[0];
+  const currentFlyerTheme = FLYER_THEMES[flyerTheme] || FLYER_THEMES.ROYAL;
 
-  const qrDemoUrl = 'https://lead.jcitirupatiinnovations.com';
   const qrImg = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(
-    qrDemoUrl
+    'https://lead.jcitirupatiinnovations.com'
   )}&color=005696&bgcolor=ffffff&qzone=1`;
+
+  const filteredMerch = DEMO_VENDOR_ITEMS.filter(
+    (item) => storeCat === 'All' || item.category === storeCat
+  );
 
   return (
     <section
@@ -81,15 +133,16 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
       }}
     >
       <div className="container" style={{ position: 'relative', zIndex: 2 }}>
-        {/* Editorial Section Header */}
-        <div className="section-header" style={{ marginBottom: '42px' }}>
+        {/* Editorial Section Header with Real Lead 360 Logo */}
+        <div className="section-header" style={{ marginBottom: '38px' }}>
           <div className="badge-tag">
             <Rocket size={14} />
-            <span>Digital Innovation Flagship • Incubated by JCI Tirupati Innovations</span>
+            <span>Chapter Digital Project • Powered by JCI Tirupati Innovations</span>
           </div>
-          <h2 className="section-title">Built In-House: JCI LEAD360 Platform</h2>
+          <h2 className="section-title">Featured Innovation: Lead 360</h2>
           <p className="section-subtitle">
-            Not just a website — our chapter engineered a full leadership software suite running live at{' '}
+            An all-in-one leadership &amp; branding suite built under{' '}
+            <strong style={{ color: '#0b1f44' }}>JCI Tirupati Innovations</strong> — live at{' '}
             <a
               href="https://lead.jcitirupatiinnovations.com"
               target="_blank"
@@ -98,24 +151,24 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
             >
               lead.jcitirupatiinnovations.com
             </a>{' '}
-            with native Android &amp; iOS companion apps.
+            with native Android &amp; iOS apps.
           </p>
         </div>
 
-        {/* Interactive Dual-Panel Stage */}
+        {/* Interactive Showcase Container */}
         <div
           style={{
-            background: 'radial-gradient(ellipse at top right, #0f3470 0%, #07193b 52%, #040d21 100%)',
+            background: 'radial-gradient(ellipse at top right, #0f3470 0%, #07193b 55%, #040d21 100%)',
             borderRadius: '30px',
             border: '1px solid rgba(56, 189, 248, 0.28)',
-            boxShadow: '0 28px 64px -16px rgba(6, 18, 44, 0.38)',
+            boxShadow: '0 28px 64px -16px rgba(6, 18, 44, 0.36)',
             padding: 'clamp(22px, 4vw, 40px)',
             color: '#ffffff',
             position: 'relative',
             overflow: 'hidden'
           }}
         >
-          {/* Background Subtle Architectural Grid */}
+          {/* Architectural Grid Backdrop */}
           <div
             aria-hidden="true"
             style={{
@@ -123,7 +176,7 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
               inset: 0,
               backgroundImage:
                 'linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px)',
-              backgroundSize: '36px 36px',
+              backgroundSize: '34px 34px',
               pointerEvents: 'none'
             }}
           />
@@ -132,54 +185,51 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
             className="responsive-split-wide"
             style={{ position: 'relative', zIndex: 2, alignItems: 'center', gap: '32px' }}
           >
-            {/* LEFT COLUMN: Interactive Feature Selector & Storytelling */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <span
+            {/* LEFT COLUMN: Real Brand Lockup + Interactive Capability Tabs */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                <div
                   style={{
-                    background: '#10b981',
-                    color: '#ffffff',
-                    fontSize: '0.68rem',
-                    fontWeight: '800',
-                    padding: '4px 10px',
-                    borderRadius: '999px',
+                    background: '#ffffff',
+                    borderRadius: '14px',
+                    padding: '8px 14px',
+                    boxShadow: '0 10px 24px rgba(0, 0, 0, 0.28)',
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '5px',
-                    letterSpacing: '0.04em'
+                    maxWidth: '215px'
                   }}
                 >
-                  <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#ffffff' }} />
-                  LIVE PRODUCTION SUITE
-                </span>
-                <span
-                  style={{
-                    background: 'rgba(245, 158, 11, 0.16)',
-                    border: '1px solid rgba(251, 191, 36, 0.4)',
-                    color: '#fde68a',
-                    fontSize: '0.7rem',
-                    fontWeight: '800',
-                    padding: '4px 10px',
-                    borderRadius: '999px'
-                  }}
-                >
-                  Web • Android • iOS
-                </span>
+                  <img
+                    src="/lead360-logo.png"
+                    alt="Lead 360"
+                    style={{ width: '100%', maxHeight: '44px', objectFit: 'contain', display: 'block' }}
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <span
+                    style={{
+                      background: '#10b981',
+                      color: '#ffffff',
+                      fontSize: '0.68rem',
+                      fontWeight: '800',
+                      padding: '3px 10px',
+                      borderRadius: '999px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      alignSelf: 'flex-start'
+                    }}
+                  >
+                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#ffffff' }} />
+                    LIVE • WEB, ANDROID &amp; iOS
+                  </span>
+                  <span style={{ fontSize: '0.78rem', color: '#bae6fd', fontWeight: '700' }}>
+                    Try the interactive preview on the right →
+                  </span>
+                </div>
               </div>
 
-              <div>
-                <h3 style={{ fontSize: 'clamp(1.6rem, 3vw, 2.25rem)', fontWeight: '900', color: '#ffffff', margin: '0 0 8px 0', lineHeight: '1.14' }}>
-                  JCI LEAD360
-                </h3>
-                <p style={{ fontSize: '0.92rem', color: '#bae6fd', fontWeight: '600', margin: '0 0 10px 0' }}>
-                  Official Command Suite for JCI 2027 Leaders
-                </p>
-                <p style={{ fontSize: '0.88rem', color: '#cbd5e1', lineHeight: '1.6', margin: 0 }}>
-                  Explore each live module below — click any tab to inspect the interactive preview on screen.
-                </p>
-              </div>
-
-              {/* Interactive Module Switcher Tabs */}
+              {/* Interactive Capability Switcher Tabs */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {SHOWCASE_MODES.map((mode) => {
                   const Icon = mode.icon;
@@ -193,26 +243,26 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
                         width: '100%',
                         textAlign: 'left',
                         background: isActive
-                          ? 'linear-gradient(135deg, rgba(2, 132, 199, 0.36) 0%, rgba(56, 189, 248, 0.16) 100%)'
+                          ? 'linear-gradient(135deg, rgba(2, 132, 199, 0.42) 0%, rgba(56, 189, 248, 0.16) 100%)'
                           : 'rgba(255, 255, 255, 0.04)',
                         border: isActive
-                          ? '1.5px solid rgba(56, 189, 248, 0.7)'
+                          ? '1.5px solid rgba(56, 189, 248, 0.78)'
                           : '1px solid rgba(255, 255, 255, 0.1)',
                         borderRadius: '14px',
-                        padding: '12px 14px',
+                        padding: '11px 14px',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        gap: '12px',
+                        gap: '10px',
                         cursor: 'pointer',
                         transition: 'all 0.2s ease'
                       }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '11px', minWidth: 0 }}>
                         <div
                           style={{
-                            width: '36px',
-                            height: '36px',
+                            width: '34px',
+                            height: '34px',
                             borderRadius: '10px',
                             background: isActive ? '#38bdf8' : 'rgba(255, 255, 255, 0.08)',
                             color: isActive ? '#06122c' : '#93c5fd',
@@ -222,14 +272,14 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
                             flexShrink: 0
                           }}
                         >
-                          <Icon size={18} />
+                          <Icon size={17} />
                         </div>
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: '0.88rem', fontWeight: '800', color: isActive ? '#ffffff' : '#e2e8f0' }}>
+                          <div style={{ fontSize: '0.86rem', fontWeight: '800', color: isActive ? '#ffffff' : '#e2e8f0' }}>
                             {mode.label}
                           </div>
                           {isActive && (
-                            <div style={{ fontSize: '0.75rem', color: '#bae6fd', marginTop: '2px', lineHeight: '1.4' }}>
+                            <div style={{ fontSize: '0.74rem', color: '#bae6fd', marginTop: '2px', lineHeight: '1.4' }}>
                               {mode.summary}
                             </div>
                           )}
@@ -237,10 +287,10 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
                       </div>
                       <span
                         style={{
-                          fontSize: '0.66rem',
+                          fontSize: '0.65rem',
                           fontWeight: '800',
                           color: isActive ? '#fde68a' : '#94a3b8',
-                          background: isActive ? 'rgba(245, 158, 11, 0.2)' : 'rgba(255, 255, 255, 0.06)',
+                          background: isActive ? 'rgba(245, 158, 11, 0.22)' : 'rgba(255, 255, 255, 0.06)',
                           padding: '3px 8px',
                           borderRadius: '999px',
                           flexShrink: 0
@@ -262,7 +312,7 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
                   className="btn btn-gold"
                   style={{ borderRadius: '999px', padding: '12px 24px', fontWeight: '800', textDecoration: 'none' }}
                 >
-                  <span>Open JCI LEAD360</span>
+                  <span>Open Lead 360 Portal</span>
                   <ArrowUpRight size={17} />
                 </a>
                 {onOpenBusinessNetwork && (
@@ -272,29 +322,27 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
                     className="btn btn-outline-white"
                     style={{ borderRadius: '999px', padding: '12px 20px' }}
                   >
-                    <Building2 size={15} />
-                    <span>Explore B2B Hub</span>
+                    <span>Explore Innovations Hub</span>
                   </button>
                 )}
               </div>
             </div>
 
-            {/* RIGHT COLUMN: Interactive Browser + Floating Mobile Visual Stage */}
-            <div style={{ position: 'relative', paddingBottom: '26px' }}>
-              {/* Desktop Browser Window Frame */}
+            {/* RIGHT COLUMN: Live Hands-On Interactive Simulator Frame */}
+            <div style={{ position: 'relative', paddingBottom: '22px' }}>
               <div
                 style={{
                   background: '#081838',
-                  border: '1px solid rgba(148, 163, 184, 0.28)',
-                  borderRadius: '20px',
-                  boxShadow: '0 24px 48px rgba(2, 6, 23, 0.65)',
+                  border: '1px solid rgba(148, 163, 184, 0.3)',
+                  borderRadius: '22px',
+                  boxShadow: '0 24px 52px rgba(2, 6, 23, 0.65)',
                   overflow: 'hidden'
                 }}
               >
-                {/* Browser Top Chrome */}
+                {/* Browser Top Bar */}
                 <div
                   style={{
-                    background: 'rgba(15, 23, 42, 0.92)',
+                    background: 'rgba(15, 23, 42, 0.94)',
                     borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
                     padding: '10px 14px',
                     display: 'flex',
@@ -329,45 +377,176 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
                       lead.jcitirupatiinnovations.com
                     </span>
                   </div>
-                  <span style={{ fontSize: '0.66rem', fontWeight: '800', color: '#34d399' }}>LIVE</span>
+                  <span style={{ fontSize: '0.66rem', fontWeight: '800', color: '#34d399' }}>INTERACTIVE</span>
                 </div>
 
-                {/* Live Interactive Stage Canvas Based on Active Tab */}
+                {/* Stage Area */}
                 <div
                   style={{
-                    minHeight: '340px',
+                    minHeight: '380px',
                     background: 'radial-gradient(circle at top center, #0d3a7a 0%, #071e46 58%, #041028 100%)',
-                    padding: '24px 20px',
+                    padding: '22px 20px',
                     display: 'flex',
                     flexDirection: 'column',
                     justifyContent: 'center',
                     alignItems: 'center',
-                    position: 'relative'
+                    gap: '14px'
                   }}
                 >
-                  {/* TAB 1 PREVIEW: Command Suite Portal (Mirrors user's real screenshot!) */}
-                  {activeModeId === 'command' && (
-                    <div style={{ width: '100%', maxWidth: '300px', textAlign: 'center' }}>
+                  {/* 1. LIVE INTERACTIVE AI FLYER STUDIO */}
+                  {activeModeId === 'flyer' && (
+                    <div style={{ width: '100%', maxWidth: '370px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                        {Object.entries(FLYER_THEMES).map(([key, th]) => (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setFlyerTheme(key)}
+                            style={{
+                              padding: '4px 10px',
+                              borderRadius: '999px',
+                              border: flyerTheme === key ? '1.5px solid #fbbf24' : '1px solid rgba(255,255,255,0.2)',
+                              background: flyerTheme === key ? 'rgba(251, 191, 36, 0.22)' : 'rgba(255,255,255,0.06)',
+                              color: '#ffffff',
+                              fontSize: '0.68rem',
+                              fontWeight: '700',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {th.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Rendered Live Poster Preview */}
                       <div
                         style={{
-                          width: '42px',
-                          height: '42px',
-                          margin: '0 auto 10px',
-                          borderRadius: '12px',
-                          background: 'linear-gradient(135deg, #38bdf8 0%, #0284c7 100%)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          boxShadow: '0 8px 20px rgba(56, 189, 248, 0.35)'
+                          background: currentFlyerTheme.bg,
+                          border: `2px solid ${currentFlyerTheme.border}`,
+                          borderRadius: '18px',
+                          padding: '18px',
+                          boxShadow: '0 18px 40px rgba(0, 0, 0, 0.45)',
+                          transition: 'all 0.25s ease'
                         }}
                       >
-                        <ShieldCheck size={22} color="#ffffff" />
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                          <div style={{ background: '#ffffff', padding: '4px 9px', borderRadius: '8px' }}>
+                            <JciLogo height={22} />
+                          </div>
+                          <span
+                            style={{
+                              background: currentFlyerTheme.pill,
+                              color: currentFlyerTheme.pillText,
+                              fontSize: '0.62rem',
+                              fontWeight: '900',
+                              padding: '3px 8px',
+                              borderRadius: '999px'
+                            }}
+                          >
+                            LEAD 360 STUDIO
+                          </span>
+                        </div>
+
+                        <div style={{ fontSize: '0.66rem', fontWeight: '800', color: '#fde68a', letterSpacing: '0.06em' }}>
+                          JCI TIRUPATI INNOVATIONS • ZONE XXVI
+                        </div>
+                        <div style={{ fontSize: '1.1rem', fontWeight: '900', color: '#ffffff', margin: '4px 0 6px', lineHeight: '1.2', wordBreak: 'break-word' }}>
+                          {flyerTitle || 'Chapter Official Event'}
+                        </div>
+                        <div style={{ fontSize: '0.74rem', color: '#e2e8f0', marginBottom: '12px' }}>
+                          {flyerDate || 'Tirupati • Zone XXVI'}
+                        </div>
+
+                        <div style={{ background: 'rgba(0, 0, 0, 0.25)', borderRadius: '10px', padding: '8px 10px', fontSize: '0.7rem', color: '#bae6fd', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <span>Auto Officer &amp; Crest Stamp</span>
+                          <span style={{ color: '#34d399', fontWeight: '800' }}>300 DPI Ready</span>
+                        </div>
                       </div>
-                      <div style={{ fontSize: '1.1rem', fontWeight: '900', letterSpacing: '0.04em', color: '#ffffff' }}>
-                        JCI LEAD360
+
+                      {/* Visitor Interactive Text Controls */}
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                        <input
+                          type="text"
+                          value={flyerTitle}
+                          onChange={(e) => setFlyerTitle(e.target.value)}
+                          placeholder="Type event title..."
+                          aria-label="Try editing flyer event title"
+                          style={{
+                            width: '100%',
+                            padding: '7px 10px',
+                            borderRadius: '8px',
+                            border: '1px solid rgba(56, 189, 248, 0.45)',
+                            background: 'rgba(255, 255, 255, 0.1)',
+                            color: '#ffffff',
+                            fontSize: '0.73rem',
+                            outline: 'none'
+                          }}
+                        />
+                        <input
+                          type="text"
+                          value={flyerDate}
+                          onChange={(e) => setFlyerDate(e.target.value)}
+                          placeholder="Date & venue..."
+                          aria-label="Try editing flyer date and venue"
+                          style={{
+                            width: '100%',
+                            padding: '7px 10px',
+                            borderRadius: '8px',
+                            border: '1px solid rgba(56, 189, 248, 0.45)',
+                            background: 'rgba(255, 255, 255, 0.1)',
+                            color: '#ffffff',
+                            fontSize: '0.73rem',
+                            outline: 'none'
+                          }}
+                        />
                       </div>
-                      <div style={{ fontSize: '0.68rem', color: '#93c5fd', marginBottom: '14px' }}>
-                        Official Command Suite for JCI 2027 Leaders
+                    </div>
+                  )}
+
+                  {/* 2. INTERACTIVE COMMAND SUITE & ROLE SWITCHER */}
+                  {activeModeId === 'command' && (
+                    <div style={{ width: '100%', maxWidth: '340px', textAlign: 'center' }}>
+                      <div style={{ display: 'flex', justifyContent: 'center', gap: '6px', marginBottom: '12px', flexWrap: 'wrap' }}>
+                        {[
+                          { id: 'PRESIDENT', label: 'President Portal' },
+                          { id: 'ADMIN', label: 'Super Admin' },
+                          { id: 'VENDOR', label: 'Vendor Portal' }
+                        ].map((r) => (
+                          <button
+                            key={r.id}
+                            type="button"
+                            onClick={() => setCommandRole(r.id)}
+                            style={{
+                              padding: '4px 10px',
+                              borderRadius: '999px',
+                              border: commandRole === r.id ? '1.5px solid #fbbf24' : '1px solid rgba(255,255,255,0.2)',
+                              background: commandRole === r.id ? 'rgba(251, 191, 36, 0.22)' : 'rgba(255,255,255,0.06)',
+                              color: '#ffffff',
+                              fontSize: '0.68rem',
+                              fontWeight: '700',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {r.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div
+                        style={{
+                          background: '#ffffff',
+                          borderRadius: '14px',
+                          padding: '8px 14px',
+                          display: 'inline-flex',
+                          marginBottom: '8px',
+                          boxShadow: '0 8px 20px rgba(0,0,0,0.3)'
+                        }}
+                      >
+                        <img
+                          src="/lead360-logo.png"
+                          alt="Lead 360"
+                          style={{ height: '32px', width: 'auto', objectFit: 'contain' }}
+                        />
                       </div>
 
                       <div
@@ -380,14 +559,16 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
                           boxShadow: '0 16px 36px rgba(0, 0, 0, 0.4)'
                         }}
                       >
-                        <div style={{ fontWeight: '800', fontSize: '0.86rem', marginBottom: '10px' }}>
-                          Sign In to Portal
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                          <span style={{ fontWeight: '800', fontSize: '0.86rem' }}>Sign In to Lead 360</span>
+                          <span style={{ fontSize: '0.66rem', fontWeight: '800', background: '#e0f2fe', color: '#0369a1', padding: '2px 7px', borderRadius: '999px' }}>
+                            {commandRole}
+                          </span>
                         </div>
-                        <div style={{ background: '#f0f9ff', border: '1px solid #38bdf8', borderRadius: '8px', padding: '7px 10px', fontSize: '0.72rem', color: '#64748b', marginBottom: '8px' }}>
-                          president@jcitirupati.com
-                        </div>
-                        <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '7px 10px', fontSize: '0.72rem', color: '#94a3b8', marginBottom: '10px' }}>
-                          ••••••••••••
+                        <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 10px', fontSize: '0.73rem', color: '#334155', marginBottom: '10px', lineHeight: '1.45' }}>
+                          {commandRole === 'PRESIDENT' && 'Modules: Projects, Members, OCR Scanner, AI Flyer Studio, Merch Store & LO Website'}
+                          {commandRole === 'ADMIN' && 'Modules: Vendors & Catalog Approval, Chapter Leaders DB, Flyer Template Publisher'}
+                          {commandRole === 'VENDOR' && 'Modules: Product Catalog, Chapter Orders, Custom Quote RFQs & Payout Ledger'}
                         </div>
                         <a
                           href="https://lead.jcitirupatiinnovations.com"
@@ -405,150 +586,167 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
                             textDecoration: 'none'
                           }}
                         >
-                          Sign In to Command Suite →
+                          Sign In at lead.jcitirupatiinnovations.com →
                         </a>
                       </div>
                     </div>
                   )}
 
-                  {/* TAB 2 PREVIEW: Official JCI Logo Studio */}
-                  {activeModeId === 'logo' && (
-                    <div style={{ width: '100%', maxWidth: '350px', textAlign: 'center' }}>
-                      <div style={{ fontSize: '0.7rem', fontWeight: '800', color: '#fbbf24', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '10px' }}>
-                        Interactive Crest Generator Preview
-                      </div>
-                      <div
-                        style={{
-                          background:
-                            logoStyle === 'NAVY'
-                              ? '#0b1f44'
-                              : logoStyle === 'GOLD'
-                              ? 'linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)'
-                              : '#ffffff',
-                          borderRadius: '18px',
-                          padding: '22px 18px',
-                          border: logoStyle === 'NAVY' ? '1px solid rgba(56,189,248,0.4)' : '1px solid #e2e8f0',
-                          marginBottom: '12px',
-                          boxShadow: '0 14px 32px rgba(0, 0, 0, 0.35)'
-                        }}
-                      >
-                        <div style={{ display: 'inline-flex', padding: '10px 18px', borderRadius: '14px', background: '#ffffff', boxShadow: '0 4px 12px rgba(0,0,0,0.08)' }}>
-                          <JciLogo height={48} />
-                        </div>
-                        <div style={{ marginTop: '10px', fontSize: '0.8rem', fontWeight: '800', color: logoStyle === 'NAVY' ? '#ffffff' : '#0b1f44' }}>
-                          JCI Tirupati Innovations • Zone XXVI
-                        </div>
-                        <div style={{ fontSize: '0.68rem', color: logoStyle === 'NAVY' ? '#bae6fd' : '#64748b' }}>
-                          Casing-Preserved Corporate Typography
-                        </div>
-                      </div>
+                  {/* 3. INTERACTIVE QR CARD & OCR SCANNER */}
+                  {activeModeId === 'qr' && (
+                    <div style={{ width: '100%', maxWidth: '350px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                       <div style={{ display: 'flex', justifyContent: 'center', gap: '8px' }}>
                         {[
-                          { id: 'BLUE', label: 'Corporate Blue' },
-                          { id: 'NAVY', label: 'Social Dark' },
-                          { id: 'GOLD', label: 'Chapter Gold' }
-                        ].map((preset) => (
+                          { id: 'EXCHANGE', label: 'Reciprocal QR Card' },
+                          { id: 'OCR', label: 'OCR Card Scanner' }
+                        ].map((t) => (
                           <button
-                            key={preset.id}
+                            key={t.id}
                             type="button"
-                            onClick={() => setLogoStyle(preset.id)}
+                            onClick={() => setQrViewTab(t.id)}
                             style={{
-                              padding: '5px 10px',
+                              padding: '5px 12px',
                               borderRadius: '999px',
-                              border: logoStyle === preset.id ? '1.5px solid #38bdf8' : '1px solid rgba(255,255,255,0.2)',
-                              background: logoStyle === preset.id ? 'rgba(56, 189, 248, 0.25)' : 'rgba(255,255,255,0.06)',
+                              border: qrViewTab === t.id ? '1.5px solid #38bdf8' : '1px solid rgba(255,255,255,0.2)',
+                              background: qrViewTab === t.id ? 'rgba(56, 189, 248, 0.22)' : 'rgba(255,255,255,0.06)',
                               color: '#ffffff',
                               fontSize: '0.7rem',
                               fontWeight: '700',
                               cursor: 'pointer'
                             }}
                           >
-                            {preset.label}
+                            {t.label}
                           </button>
+                        ))}
+                      </div>
+
+                      {qrViewTab === 'EXCHANGE' ? (
+                        <div style={{ background: '#ffffff', borderRadius: '18px', padding: '18px', color: '#0f172a', boxShadow: '0 18px 38px rgba(0, 0, 0, 0.45)' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '12px' }}>
+                            <img src={qrImg} alt="Lead 360 QR" style={{ width: '82px', height: '82px', borderRadius: '10px', border: '1px solid #cbd5e1', flexShrink: 0 }} />
+                            <div>
+                              <div style={{ fontSize: '0.68rem', fontWeight: '800', color: '#0284c7', textTransform: 'uppercase' }}>
+                                Lead 360 Contact Exchange
+                              </div>
+                              <div style={{ fontSize: '0.96rem', fontWeight: '900', color: '#0b1f44' }}>
+                                Scan → Save .vcf → Sync
+                              </div>
+                              <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '2px' }}>
+                                Visitor gets leader&apos;s phone card &amp; exchanges theirs into the event-tagged rolodex.
+                              </div>
+                            </div>
+                          </div>
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                            <div style={{ background: '#eff6ff', borderRadius: '8px', padding: '7px 10px', fontSize: '0.72rem', fontWeight: '700', color: '#005696', display: 'flex', alignItems: 'center', gap: '5px', justifyContent: 'center' }}>
+                              <Download size={13} /> Save .vcf
+                            </div>
+                            <div style={{ background: '#ecfdf5', borderRadius: '8px', padding: '7px 10px', fontSize: '0.72rem', fontWeight: '700', color: '#059669', display: 'flex', alignItems: 'center', gap: '5px', justifyContent: 'center' }}>
+                              <UserPlus size={13} /> Auto-Save Lead
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <div style={{ background: '#ffffff', borderRadius: '18px', padding: '18px', color: '#0f172a', boxShadow: '0 18px 38px rgba(0, 0, 0, 0.45)' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+                            <ScanLine size={18} color="#0284c7" />
+                            <span style={{ fontWeight: '800', fontSize: '0.88rem', color: '#0b1f44' }}>
+                              Auto-Extracted Business Card (OCR)
+                            </span>
+                          </div>
+                          <div style={{ background: '#f8fafc', border: '1px dashed #38bdf8', borderRadius: '12px', padding: '12px', fontSize: '0.76rem', lineHeight: '1.6', color: '#334155' }}>
+                            <div><strong>Name:</strong> Jc. Business Delegate</div>
+                            <div><strong>Company:</strong> Tirupati Infra &amp; Solar</div>
+                            <div><strong>Phone:</strong> +91 98490 XXXXX <span style={{ color: '#059669', fontWeight: '700' }}>✓ Deduplicated</span></div>
+                            <div><strong>Event Tag:</strong> Zone XXVI Business Expo</div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* 4. INTERACTIVE VENDOR MERCH STORE */}
+                  {activeModeId === 'store' && (
+                    <div style={{ width: '100%', maxWidth: '370px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                        {['All', 'Mementoes', 'Banners', 'Merchandise', 'Brochures'].map((cat) => (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() => setStoreCat(cat)}
+                            style={{
+                              padding: '4px 9px',
+                              borderRadius: '999px',
+                              border: storeCat === cat ? '1.5px solid #fbbf24' : '1px solid rgba(255,255,255,0.2)',
+                              background: storeCat === cat ? 'rgba(251, 191, 36, 0.22)' : 'rgba(255,255,255,0.06)',
+                              color: '#ffffff',
+                              fontSize: '0.68rem',
+                              fontWeight: '700',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {cat}
+                          </button>
+                        ))}
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                        {filteredMerch.map((item) => (
+                          <div
+                            key={item.id}
+                            style={{
+                              background: '#ffffff',
+                              color: '#0f172a',
+                              borderRadius: '12px',
+                              padding: '12px',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '4px'
+                            }}
+                          >
+                            <span style={{ fontSize: '0.62rem', fontWeight: '800', color: '#0284c7', textTransform: 'uppercase' }}>
+                              {item.category}
+                            </span>
+                            <div style={{ fontSize: '0.8rem', fontWeight: '800', color: '#0b1f44', lineHeight: '1.25' }}>
+                              {item.name}
+                            </div>
+                            <div style={{ fontSize: '0.84rem', fontWeight: '900', color: '#059669', marginTop: '4px' }}>
+                              {item.price} <span style={{ fontSize: '0.66rem', color: '#64748b', fontWeight: '600' }}>/ {item.unit}</span>
+                            </div>
+                            <div style={{ fontSize: '0.65rem', color: '#64748b' }}>Dispatch: {item.eta}</div>
+                          </div>
                         ))}
                       </div>
                     </div>
                   )}
 
-                  {/* TAB 3 PREVIEW: Dynamic Flyer & Frame Engine */}
-                  {activeModeId === 'flyer' && (
-                    <div style={{ width: '100%', maxWidth: '330px' }}>
-                      <div
-                        style={{
-                          background: 'linear-gradient(135deg, #1e1b4b 0%, #005696 60%, #0284c7 100%)',
-                          border: '2px solid rgba(251, 191, 36, 0.6)',
-                          borderRadius: '18px',
-                          padding: '18px',
-                          position: 'relative',
-                          boxShadow: '0 18px 40px rgba(0, 0, 0, 0.45)'
-                        }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                          <div style={{ background: '#ffffff', padding: '4px 8px', borderRadius: '8px' }}>
-                            <JciLogo height={24} />
-                          </div>
-                          <span style={{ background: '#f59e0b', color: '#06122c', fontSize: '0.64rem', fontWeight: '900', padding: '3px 8px', borderRadius: '999px' }}>
-                            AUTO-FRAME STUDIO
-                          </span>
+                  {/* 5. LO PORTAL, CALENDAR & JCI RESOURCES VAULT */}
+                  {activeModeId === 'resources' && (
+                    <div style={{ width: '100%', maxWidth: '360px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                      <div style={{ background: '#ffffff', borderRadius: '14px', padding: '14px', color: '#0f172a' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
+                          <Globe size={16} color="#005696" />
+                          <span style={{ fontSize: '0.82rem', fontWeight: '800' }}>Public LO Website Portal</span>
                         </div>
-                        <div style={{ fontSize: '0.68rem', fontWeight: '800', color: '#fde68a', letterSpacing: '0.06em' }}>
-                          JCI INDIA • ZONE XXVI (26)
-                        </div>
-                        <div style={{ fontSize: '1.15rem', fontWeight: '900', color: '#ffffff', margin: '4px 0 8px', lineHeight: '1.2' }}>
-                          Leadership Conclave &amp; Business Exchange 2027
-                        </div>
-                        <div style={{ background: 'rgba(255, 255, 255, 0.12)', borderRadius: '10px', padding: '9px 12px', fontSize: '0.72rem', color: '#e0f2fe', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <span>Dynamic Officer Badge</span>
-                          <span style={{ color: '#fbbf24', fontWeight: '800' }}>PNG Ready ↓</span>
+                        <div style={{ background: '#f0f9ff', padding: '6px 10px', borderRadius: '8px', fontSize: '0.72rem', fontWeight: '700', color: '#0369a1' }}>
+                          lead.jcitirupatiinnovations.com/lo/tirupati
                         </div>
                       </div>
-                    </div>
-                  )}
-
-                  {/* TAB 4 PREVIEW: QR Card & Contact Exchange */}
-                  {activeModeId === 'qr' && (
-                    <div
-                      style={{
-                        width: '100%',
-                        maxWidth: '340px',
-                        background: '#ffffff',
-                        borderRadius: '18px',
-                        padding: '18px',
-                        color: '#0f172a',
-                        boxShadow: '0 18px 38px rgba(0, 0, 0, 0.45)'
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '12px' }}>
-                        <img
-                          src={qrImg}
-                          alt="LEAD360 Exchange QR"
-                          style={{ width: '82px', height: '82px', borderRadius: '10px', border: '1px solid #cbd5e1', flexShrink: 0 }}
-                        />
-                        <div>
-                          <div style={{ fontSize: '0.68rem', fontWeight: '800', color: '#0284c7', textTransform: 'uppercase' }}>
-                            Digital Visiting Card
-                          </div>
-                          <div style={{ fontSize: '0.96rem', fontWeight: '900', color: '#0b1f44' }}>
-                            Instant Leader Exchange
-                          </div>
-                          <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '2px' }}>
-                            Visitor scans QR → saves .vcf → auto-adds lead to Rolodex
-                          </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                        <div style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', padding: '12px' }}>
+                          <Calendar size={16} color="#fbbf24" style={{ marginBottom: '6px' }} />
+                          <div style={{ fontSize: '0.78rem', fontWeight: '800' }}>Chapter Calendar</div>
+                          <div style={{ fontSize: '0.68rem', color: '#cbd5e1', marginTop: '2px' }}>National, Zone &amp; Local meets + 1-tap flyer</div>
                         </div>
-                      </div>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                        <div style={{ background: '#eff6ff', borderRadius: '8px', padding: '7px 10px', fontSize: '0.72rem', fontWeight: '700', color: '#005696', display: 'flex', alignItems: 'center', gap: '5px', justifyContent: 'center' }}>
-                          <Download size={13} /> Save Contact
-                        </div>
-                        <div style={{ background: '#ecfdf5', borderRadius: '8px', padding: '7px 10px', fontSize: '0.72rem', fontWeight: '700', color: '#059669', display: 'flex', alignItems: 'center', gap: '5px', justifyContent: 'center' }}>
-                          <UserPlus size={13} /> Share Back
+                        <div style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', padding: '12px' }}>
+                          <Award size={16} color="#34d399" style={{ marginBottom: '6px' }} />
+                          <div style={{ fontSize: '0.78rem', fontWeight: '800' }}>JCI Vault &amp; LGB</div>
+                          <div style={{ fontSize: '0.68rem', color: '#cbd5e1', marginTop: '2px' }}>Constitution, Brand Kit &amp; PST/LGB Roster</div>
                         </div>
                       </div>
                     </div>
                   )}
 
                   {/* Active Mode Check Highlights Bar */}
-                  <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px', marginTop: '18px' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px', marginTop: '4px' }}>
                     {activeMode.highlights.map((h) => (
                       <span
                         key={h}
@@ -573,14 +771,14 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
                 </div>
               </div>
 
-              {/* Floating Companion Mobile App Badge Card (Bottom-Right Corner) */}
+              {/* Floating Android & iOS Badge Card */}
               <div
                 style={{
                   position: 'relative',
-                  marginTop: '-22px',
+                  marginTop: '-20px',
                   marginLeft: 'auto',
                   marginRight: '14px',
-                  maxWidth: '280px',
+                  maxWidth: '285px',
                   background: '#ffffff',
                   color: '#0b1f44',
                   borderRadius: '16px',
@@ -610,17 +808,17 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
                 </div>
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ fontSize: '0.76rem', fontWeight: '800', color: '#0b1f44' }}>
-                    Android &amp; iOS Companion
+                    Lead 360 Mobile Apps
                   </div>
                   <div style={{ fontSize: '0.68rem', color: '#64748b' }}>
-                    Synced with lead.jcitirupatiinnovations.com
+                    Android &amp; iOS synced with Tirupati
                   </div>
                 </div>
                 <a
                   href="https://lead.jcitirupatiinnovations.com"
                   target="_blank"
                   rel="noreferrer"
-                  title="Launch JCI LEAD360"
+                  title="Launch Lead 360"
                   style={{
                     width: '30px',
                     height: '30px',
@@ -641,7 +839,7 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
           </div>
         </div>
 
-        {/* Bottom Slim Bar Linking Both Ecosystems */}
+        {/* Bottom Slim Ecosystem Link Bar */}
         <div
           style={{
             marginTop: '22px',
@@ -660,9 +858,9 @@ export default function FlagshipProjectsSection({ onOpenMembers, onOpenBusinessN
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <Globe size={20} color="#005696" />
             <span style={{ fontSize: '0.86rem', color: '#334155', fontWeight: '600' }}>
-              <strong style={{ color: '#0b1f44' }}>One Chapter Ecosystem:</strong> Leader Operations on{' '}
-              <span style={{ color: '#005696', fontWeight: '800' }}>lead.jcitirupatiinnovations.com</span> + Member Storefronts &amp; B2B Hub on{' '}
-              <span style={{ color: '#005696', fontWeight: '800' }}>jcitirupatiinnovations.com</span>
+              <strong style={{ color: '#0b1f44' }}>One Innovations Ecosystem:</strong>{' '}
+              <span style={{ color: '#005696', fontWeight: '800' }}>Lead 360</span> (lead.jcitirupatiinnovations.com) +{' '}
+              <span style={{ color: '#005696', fontWeight: '800' }}>Member Storefronts &amp; B2B Hub</span> (jcitirupatiinnovations.com)
             </span>
           </div>
           {onOpenMembers && (
