@@ -1326,22 +1326,65 @@ export default function JayceeDashboard({
     showToast('Product removed from your catalog & public profile.');
   };
 
-  // Edit User Handler
+  // Edit User Handler (Admin full member editor: photos, logos, JCI & business details)
+  const handleEditingUserImageUpload = async (e, targetField, maxDim = 600) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await readAndCompressImageFile(file, maxDim, targetField === 'businessLogo');
+      setEditingUser((prev) => (prev ? { ...prev, [targetField]: dataUrl } : prev));
+      showToast('✓ Image ready — click "Save Member Changes" to publish.');
+    } catch (err) {
+      showToast(err.message || 'Could not process image file.');
+    }
+  };
+
   const handleEditUserSubmit = (e) => {
     e.preventDefault();
     if (!editingUser) return;
+
+    const cleanPhone = String(editingUser.phone || '').trim();
+    const { _awardsText, ...restEditingUser } = editingUser;
+    const parsedAwards =
+      typeof _awardsText === 'string'
+        ? _awardsText.split(',').map((s) => s.trim()).filter(Boolean)
+        : Array.isArray(editingUser.jciJourney?.awards)
+        ? editingUser.jciJourney.awards
+        : [];
+
+    const finalizedUser = {
+      ...restEditingUser,
+      fullName: String(restEditingUser.fullName || '').trim(),
+      email: String(restEditingUser.email || '').trim(),
+      membershipId: String(restEditingUser.membershipId || '').trim(),
+      phone: cleanPhone,
+      whatsapp: String(restEditingUser.whatsapp || cleanPhone).replace(/[^0-9]/g, ''),
+      chapter:
+        restEditingUser.affiliationType === 'OTHER_LO'
+          ? (restEditingUser.homeChapter || restEditingUser.chapter || 'Partner JCI LO')
+          : 'JCI Tirupati Innovations',
+      socialLinks: normalizeSocialLinks(restEditingUser.socialLinks),
+      jciJourney: {
+        ...(restEditingUser.jciJourney || {}),
+        memberSince: restEditingUser.jciJourney?.memberSince || '2026',
+        bio: String(restEditingUser.jciJourney?.bio || '').trim(),
+        awards: parsedAwards
+      }
+    };
+
     setUsersList(prev => {
-      const updated = prev.map(u => u.id === editingUser.id ? editingUser : u);
+      const updated = prev.map(u => u.id === finalizedUser.id ? finalizedUser : u);
       saveStoredData('jci_users', updated);
-      DatabaseService.updateUser(editingUser, prev);
+      DatabaseService.updateUser(finalizedUser, prev);
       return updated;
     });
-    if (currentUser.id === editingUser.id || (currentUser.email && editingUser.email && currentUser.email.toLowerCase() === editingUser.email.toLowerCase())) {
-      setCurrentUser(editingUser);
-      saveStoredData('jci_auth_user', editingUser);
+    if (currentUser.id === finalizedUser.id || (currentUser.email && finalizedUser.email && currentUser.email.toLowerCase() === finalizedUser.email.toLowerCase())) {
+      setCurrentUser(finalizedUser);
+      setProfileForm(buildProfileDraft(finalizedUser));
+      saveStoredData('jci_auth_user', finalizedUser);
     }
     setShowEditUserModal(false);
-    showToast(`✓ Updated profile & chapter portfolio for ${editingUser.fullName}`);
+    showToast(`✓ Updated photos, logo & full profile for ${finalizedUser.fullName}`);
   };
 
   const handleDeleteUser = (userId) => {
@@ -8251,186 +8294,493 @@ END:VCARD`;
         }}>
           <div style={{
             background: '#ffffff',
-            borderRadius: '16px',
+            borderRadius: '18px',
             width: '100%',
-            maxWidth: '520px',
+            maxWidth: '760px',
             padding: '24px',
             maxHeight: '90vh',
             overflowY: 'auto',
-            boxShadow: '0 20px 40px rgba(0,0,0,0.1)'
+            boxShadow: '0 24px 48px rgba(15, 23, 42, 0.22)'
           }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <div>
-                <h3 style={{ fontSize: '1.15rem', fontWeight: '800', color: '#0f172a', margin: 0 }}>
-                  Edit Member Profile & Business
-                </h3>
-                <span style={{ fontSize: '0.74rem', color: '#64748b' }}>
-                  {editingUser.membershipId} • {editingUser.roleTitle}
-                </span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', paddingBottom: '12px', borderBottom: '1px solid #e2e8f0' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                {editingUser.avatar ? (
+                  <img
+                    src={editingUser.avatar}
+                    alt={editingUser.fullName}
+                    style={{ width: '46px', height: '46px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #005696' }}
+                  />
+                ) : (
+                  <div style={{ width: '46px', height: '46px', borderRadius: '50%', background: '#e0f2fe', color: '#005696', fontWeight: '800', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    {String(editingUser.fullName || 'M').replace(/^Jc\.\s*/i, '')[0]}
+                  </div>
+                )}
+                <div>
+                  <h3 style={{ fontSize: '1.15rem', fontWeight: '800', color: '#0f172a', margin: 0 }}>
+                    Edit Member Photos, Logo &amp; Full Profile
+                  </h3>
+                  <span style={{ fontSize: '0.74rem', color: '#64748b' }}>
+                    {editingUser.membershipId || 'Pending ID'} • {editingUser.roleTitle || 'Jaycee Member'}
+                  </span>
+                </div>
               </div>
-              <button onClick={() => setShowEditUserModal(false)} style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer' }}>
+              <button onClick={() => setShowEditUserModal(false)} style={{ background: '#f1f5f9', border: 'none', borderRadius: '8px', padding: '7px', color: '#475569', cursor: 'pointer' }}>
                 <X size={18} />
               </button>
             </div>
 
-            <form onSubmit={handleEditUserSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <div>
-                <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Full Name</label>
-                <input
-                  type="text"
-                  required
-                  value={editingUser.fullName}
-                  onChange={(e) => setEditingUser({ ...editingUser, fullName: e.target.value })}
-                  style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
-                />
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                <div>
-                  <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Phone / WhatsApp</label>
-                  <input
-                    type="text"
-                    value={editingUser.phone}
-                    onChange={(e) => setEditingUser({ ...editingUser, phone: e.target.value })}
-                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
-                  />
+            <form onSubmit={handleEditUserSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              {/* 1. PHOTOS, BUSINESS LOGO & COVER BANNER */}
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '14px 16px' }}>
+                <div style={{ fontSize: '0.74rem', fontWeight: '800', color: '#005696', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '12px' }}>
+                  1. Profile Photo, Business Logo &amp; Cover Banner
                 </div>
-                <div>
-                  <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Blood Group</label>
-                  <select
-                    value={editingUser.bloodGroup || 'B+ve'}
-                    onChange={(e) => setEditingUser({ ...editingUser, bloodGroup: e.target.value })}
-                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
-                  >
-                    {['A+ve', 'A-ve', 'B+ve', 'B-ve', 'O+ve', 'O-ve', 'AB+ve', 'AB-ve'].map(bg => (
-                      <option key={bg} value={bg}>{bg}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                <div>
-                  <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Member Type</label>
-                  <select
-                    value={editingUser.memberTypeId || (editingUser.role === 'president' ? 'type-pst' : editingUser.role === 'officer' ? 'type-vp' : 'type-member')}
-                    onChange={(e) => {
-                      const selectedType = memberTypes.find(t => t.id === e.target.value);
-                      if (selectedType) {
-                        const rTitle =
-                          selectedType.baseRole === 'president'
-                            ? 'Admin - Current Year President'
-                            : selectedType.baseRole === 'officer'
-                            ? selectedType.name
-                            : 'Member - Entrepreneur';
-                        setEditingUser({
-                          ...editingUser,
-                          memberTypeId: selectedType.id,
-                          memberTypeName: selectedType.name,
-                          memberTypeSection: selectedType.section,
-                          role: selectedType.baseRole,
-                          roleTitle: rTitle,
-                          designation: selectedType.portfolios[0] || editingUser.designation
-                        });
-                      }
-                    }}
-                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
-                  >
-                    {memberTypes.map((mt) => (
-                      <option key={mt.id} value={mt.id}>{mt.name}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Inner Portfolio / Designation</label>
-                  <input
-                    type="text"
-                    list="cabinet-positions-list"
-                    value={editingUser.designation}
-                    onChange={(e) => setEditingUser({ ...editingUser, designation: e.target.value })}
-                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
-                    placeholder="e.g. VP - Business"
-                  />
-                  <datalist id="cabinet-positions-list">
-                    {memberTypes.flatMap(mt => mt.portfolios || []).map((pf) => (
-                      <option key={pf} value={pf} />
-                    ))}
-                  </datalist>
-                </div>
-              </div>
-
-              {(() => {
-                const activeType = memberTypes.find(t => t.id === (editingUser.memberTypeId || (editingUser.role === 'president' ? 'type-pst' : editingUser.role === 'officer' ? 'type-vp' : 'type-member')));
-                if (!activeType || !activeType.portfolios?.length) return null;
-                return (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                    {activeType.portfolios.map((pf) => (
-                      <button
-                        key={pf}
-                        type="button"
-                        onClick={() => setEditingUser({ ...editingUser, designation: pf })}
-                        style={{
-                          padding: '4px 10px',
-                          borderRadius: '999px',
-                          fontSize: '0.72rem',
-                          fontWeight: '700',
-                          cursor: 'pointer',
-                          border: editingUser.designation === pf ? '1.5px solid #005696' : '1px solid #cbd5e1',
-                          background: editingUser.designation === pf ? '#e0f2fe' : '#f8fafc',
-                          color: editingUser.designation === pf ? '#005696' : '#475569'
-                        }}
-                      >
-                        {pf}
-                      </button>
-                    ))}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px' }}>
+                  {/* Member Profile Pic */}
+                  <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '12px' }}>
+                    <div style={{ fontSize: '0.73rem', fontWeight: '700', color: '#334155', marginBottom: '8px' }}>Profile Picture</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                      {editingUser.avatar && (
+                        <img src={editingUser.avatar} alt="Avatar" style={{ width: '50px', height: '50px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #cbd5e1' }} />
+                      )}
+                      <label style={{ background: '#f0f9ff', border: '1.5px dashed #38bdf8', color: '#0369a1', padding: '6px 10px', borderRadius: '8px', fontSize: '0.74rem', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                        <Upload size={13} />
+                        <span>{editingUser.avatar ? 'Change Pic' : 'Upload Pic'}</span>
+                        <input type="file" accept="image/*" onChange={(e) => handleEditingUserImageUpload(e, 'avatar', 520)} style={{ display: 'none' }} />
+                      </label>
+                      {editingUser.avatar && (
+                        <button type="button" onClick={() => setEditingUser({ ...editingUser, avatar: '' })} style={{ background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: '6px', padding: '5px 8px', fontSize: '0.7rem', fontWeight: '700', cursor: 'pointer' }}>
+                          Remove
+                        </button>
+                      )}
+                    </div>
                   </div>
-                );
-              })()}
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '10px' }}>
+                  {/* Business Logo (Adaptive Uncropped) */}
+                  <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '12px' }}>
+                    <div style={{ fontSize: '0.73rem', fontWeight: '700', color: '#334155', marginBottom: '8px' }}>Business Logo (Any Shape)</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                      {editingUser.businessLogo && (
+                        <div style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '4px 8px', height: '50px', minWidth: '54px', maxWidth: '130px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <img src={editingUser.businessLogo} alt="Business Logo" style={{ width: 'auto', height: 'auto', maxWidth: '112px', maxHeight: '40px', objectFit: 'contain' }} />
+                        </div>
+                      )}
+                      <label style={{ background: '#f0f9ff', border: '1.5px dashed #38bdf8', color: '#0369a1', padding: '6px 10px', borderRadius: '8px', fontSize: '0.74rem', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                        <Upload size={13} />
+                        <span>{editingUser.businessLogo ? 'Change Logo' : 'Upload Logo'}</span>
+                        <input type="file" accept="image/*" onChange={(e) => handleEditingUserImageUpload(e, 'businessLogo', 480)} style={{ display: 'none' }} />
+                      </label>
+                      {editingUser.businessLogo && (
+                        <button type="button" onClick={() => setEditingUser({ ...editingUser, businessLogo: '' })} style={{ background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: '6px', padding: '5px 8px', fontSize: '0.7rem', fontWeight: '700', cursor: 'pointer' }}>
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Business Cover Banner */}
+                  <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '12px' }}>
+                    <div style={{ fontSize: '0.73rem', fontWeight: '700', color: '#334155', marginBottom: '8px' }}>Business Cover Banner</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                      {editingUser.businessBanner && (
+                        <img src={editingUser.businessBanner} alt="Banner" style={{ width: '88px', height: '50px', borderRadius: '8px', objectFit: 'cover', border: '1px solid #cbd5e1' }} />
+                      )}
+                      <label style={{ background: '#f0f9ff', border: '1.5px dashed #38bdf8', color: '#0369a1', padding: '6px 10px', borderRadius: '8px', fontSize: '0.74rem', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                        <Upload size={13} />
+                        <span>{editingUser.businessBanner ? 'Change Banner' : 'Upload Banner'}</span>
+                        <input type="file" accept="image/*" onChange={(e) => handleEditingUserImageUpload(e, 'businessBanner', 1100)} style={{ display: 'none' }} />
+                      </label>
+                      {editingUser.businessBanner && (
+                        <button type="button" onClick={() => setEditingUser({ ...editingUser, businessBanner: '' })} style={{ background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: '6px', padding: '5px 8px', fontSize: '0.7rem', fontWeight: '700', cursor: 'pointer' }}>
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 2. PERSONAL & JCI MEMBERSHIP DETAILS */}
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div style={{ fontSize: '0.74rem', fontWeight: '800', color: '#005696', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  2. Personal &amp; JCI Membership Details
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px' }}>
+                  <div>
+                    <label style={{ fontSize: '0.73rem', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Full Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editingUser.fullName || ''}
+                      onChange={(e) => setEditingUser({ ...editingUser, fullName: e.target.value })}
+                      style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 11px', fontSize: '0.84rem', background: '#ffffff' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.73rem', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: '700' }}>JCI Membership ID</label>
+                    <input
+                      type="text"
+                      value={editingUser.membershipId || ''}
+                      onChange={(e) => setEditingUser({ ...editingUser, membershipId: e.target.value })}
+                      style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 11px', fontSize: '0.84rem', background: '#ffffff' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.73rem', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Email Address</label>
+                    <input
+                      type="email"
+                      value={editingUser.email || ''}
+                      onChange={(e) => setEditingUser({ ...editingUser, email: e.target.value })}
+                      style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 11px', fontSize: '0.84rem', background: '#ffffff' }}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px' }}>
+                  <div>
+                    <label style={{ fontSize: '0.73rem', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Phone</label>
+                    <input
+                      type="text"
+                      value={editingUser.phone || ''}
+                      onChange={(e) => setEditingUser({ ...editingUser, phone: e.target.value })}
+                      style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 11px', fontSize: '0.84rem', background: '#ffffff' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.73rem', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: '700' }}>WhatsApp Number</label>
+                    <input
+                      type="text"
+                      value={editingUser.whatsapp || ''}
+                      onChange={(e) => setEditingUser({ ...editingUser, whatsapp: e.target.value })}
+                      placeholder="9198490..."
+                      style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 11px', fontSize: '0.84rem', background: '#ffffff' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.73rem', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Blood Group</label>
+                    <select
+                      value={editingUser.bloodGroup || 'B+ve'}
+                      onChange={(e) => setEditingUser({ ...editingUser, bloodGroup: e.target.value })}
+                      style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 11px', fontSize: '0.84rem', background: '#ffffff' }}
+                    >
+                      {['A+ve', 'A-ve', 'B+ve', 'B-ve', 'O+ve', 'O-ve', 'AB+ve', 'AB-ve'].map(bg => (
+                        <option key={bg} value={bg}>{bg}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.73rem', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Date of Birth</label>
+                    <input
+                      type="date"
+                      value={editingUser.birthday || ''}
+                      onChange={(e) => setEditingUser({ ...editingUser, birthday: e.target.value })}
+                      style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 11px', fontSize: '0.84rem', background: '#ffffff' }}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px', alignItems: 'end' }}>
+                  <div>
+                    <label style={{ fontSize: '0.73rem', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Marital Status</label>
+                    <select
+                      value={editingUser.maritalStatus || 'SINGLE'}
+                      onChange={(e) => setEditingUser({ ...editingUser, maritalStatus: e.target.value })}
+                      style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 11px', fontSize: '0.84rem', background: '#ffffff' }}
+                    >
+                      <option value="SINGLE">Unmarried / Single</option>
+                      <option value="MARRIED">Married</option>
+                    </select>
+                  </div>
+                  {editingUser.maritalStatus === 'MARRIED' && (
+                    <>
+                      <div>
+                        <label style={{ fontSize: '0.73rem', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Wedding Anniversary</label>
+                        <input
+                          type="date"
+                          value={editingUser.anniversary || ''}
+                          onChange={(e) => setEditingUser({ ...editingUser, anniversary: e.target.value })}
+                          style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 11px', fontSize: '0.84rem', background: '#ffffff' }}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ fontSize: '0.73rem', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Spouse Name</label>
+                        <input
+                          type="text"
+                          value={editingUser.spouseName || ''}
+                          onChange={(e) => setEditingUser({ ...editingUser, spouseName: e.target.value })}
+                          style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 11px', fontSize: '0.84rem', background: '#ffffff' }}
+                        />
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        {editingUser.spouseAvatar && (
+                          <img src={editingUser.spouseAvatar} alt="Spouse" style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover', border: '1.5px solid #e11d48' }} />
+                        )}
+                        <label style={{ background: '#fff1f2', border: '1px dashed #fb7185', color: '#be123c', padding: '7px 10px', borderRadius: '8px', fontSize: '0.72rem', fontWeight: '700', cursor: 'pointer' }}>
+                          {editingUser.spouseAvatar ? 'Change Spouse Pic' : 'Upload Spouse Pic'}
+                          <input type="file" accept="image/*" onChange={(e) => handleEditingUserImageUpload(e, 'spouseAvatar', 500)} style={{ display: 'none' }} />
+                        </label>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px' }}>
+                  <div>
+                    <label style={{ fontSize: '0.73rem', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Member Type</label>
+                    <select
+                      value={editingUser.memberTypeId || (editingUser.role === 'president' ? 'type-pst' : editingUser.role === 'officer' ? 'type-vp' : 'type-member')}
+                      onChange={(e) => {
+                        const selectedType = memberTypes.find(t => t.id === e.target.value);
+                        if (selectedType) {
+                          const rTitle =
+                            selectedType.baseRole === 'president'
+                              ? 'Admin - Current Year President'
+                              : selectedType.baseRole === 'officer'
+                              ? selectedType.name
+                              : 'Member - Entrepreneur';
+                          setEditingUser({
+                            ...editingUser,
+                            memberTypeId: selectedType.id,
+                            memberTypeName: selectedType.name,
+                            memberTypeSection: selectedType.section,
+                            role: selectedType.baseRole,
+                            roleTitle: rTitle,
+                            designation: selectedType.portfolios[0] || editingUser.designation
+                          });
+                        }
+                      }}
+                      style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 11px', fontSize: '0.84rem', background: '#ffffff' }}
+                    >
+                      {memberTypes.map((mt) => (
+                        <option key={mt.id} value={mt.id}>{mt.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.73rem', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Inner Portfolio / Designation</label>
+                    <input
+                      type="text"
+                      list="cabinet-positions-list"
+                      value={editingUser.designation || ''}
+                      onChange={(e) => setEditingUser({ ...editingUser, designation: e.target.value })}
+                      style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 11px', fontSize: '0.84rem', background: '#ffffff' }}
+                      placeholder="e.g. VP - Business"
+                    />
+                    <datalist id="cabinet-positions-list">
+                      {memberTypes.flatMap(mt => mt.portfolios || []).map((pf) => (
+                        <option key={pf} value={pf} />
+                      ))}
+                    </datalist>
+                  </div>
+                </div>
+
+                {(() => {
+                  const activeType = memberTypes.find(t => t.id === (editingUser.memberTypeId || (editingUser.role === 'president' ? 'type-pst' : editingUser.role === 'officer' ? 'type-vp' : 'type-member')));
+                  if (!activeType || !activeType.portfolios?.length) return null;
+                  return (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                      {activeType.portfolios.map((pf) => (
+                        <button
+                          key={pf}
+                          type="button"
+                          onClick={() => setEditingUser({ ...editingUser, designation: pf })}
+                          style={{
+                            padding: '4px 10px',
+                            borderRadius: '999px',
+                            fontSize: '0.72rem',
+                            fontWeight: '700',
+                            cursor: 'pointer',
+                            border: editingUser.designation === pf ? '1.5px solid #005696' : '1px solid #cbd5e1',
+                            background: editingUser.designation === pf ? '#e0f2fe' : '#ffffff',
+                            color: editingUser.designation === pf ? '#005696' : '#475569'
+                          }}
+                        >
+                          {pf}
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })()}
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px' }}>
+                  <div>
+                    <label style={{ fontSize: '0.73rem', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: '700' }}>LO Affiliation</label>
+                    <select
+                      value={editingUser.affiliationType || 'HOST_LO'}
+                      onChange={(e) => setEditingUser({ ...editingUser, affiliationType: e.target.value })}
+                      style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 11px', fontSize: '0.84rem', background: '#ffffff' }}
+                    >
+                      <option value="HOST_LO">Host LO (JCI Tirupati Innovations)</option>
+                      <option value="OTHER_LO">Partner / Other JCI LO</option>
+                    </select>
+                  </div>
+                  {editingUser.affiliationType === 'OTHER_LO' && (
+                    <div>
+                      <label style={{ fontSize: '0.73rem', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Home JCI Chapter</label>
+                      <input
+                        type="text"
+                        value={editingUser.homeChapter || editingUser.chapter || ''}
+                        onChange={(e) => setEditingUser({ ...editingUser, homeChapter: e.target.value, chapter: e.target.value })}
+                        style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 11px', fontSize: '0.84rem', background: '#ffffff' }}
+                      />
+                    </div>
+                  )}
+                  <div>
+                    <label style={{ fontSize: '0.73rem', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Member Since (Year)</label>
+                    <input
+                      type="text"
+                      value={editingUser.jciJourney?.memberSince || ''}
+                      onChange={(e) => setEditingUser({ ...editingUser, jciJourney: { ...(editingUser.jciJourney || {}), memberSince: e.target.value } })}
+                      placeholder="2026"
+                      style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 11px', fontSize: '0.84rem', background: '#ffffff' }}
+                    />
+                  </div>
+                </div>
+
                 <div>
-                  <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Business Enterprise Name</label>
-                  <input
-                    type="text"
-                    value={editingUser.businessName || ''}
-                    onChange={(e) => setEditingUser({ ...editingUser, businessName: e.target.value })}
-                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
+                  <label style={{ fontSize: '0.73rem', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: '700' }}>JCI Bio / Introduction</label>
+                  <textarea
+                    rows={2}
+                    value={editingUser.jciJourney?.bio || ''}
+                    onChange={(e) => setEditingUser({ ...editingUser, jciJourney: { ...(editingUser.jciJourney || {}), bio: e.target.value } })}
+                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 11px', fontSize: '0.84rem', background: '#ffffff' }}
                   />
                 </div>
+
                 <div>
-                  <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Industry Category</label>
+                  <label style={{ fontSize: '0.73rem', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Awards &amp; Recognitions (comma-separated)</label>
                   <input
                     type="text"
-                    value={editingUser.businessCategory || ''}
-                    onChange={(e) => setEditingUser({ ...editingUser, businessCategory: e.target.value })}
-                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
+                    value={
+                      typeof editingUser._awardsText === 'string'
+                        ? editingUser._awardsText
+                        : Array.isArray(editingUser.jciJourney?.awards)
+                        ? editingUser.jciJourney.awards.join(', ')
+                        : ''
+                    }
+                    onChange={(e) => setEditingUser({ ...editingUser, _awardsText: e.target.value })}
+                    placeholder="e.g. Charter Member, Best B2B Contributor"
+                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 11px', fontSize: '0.84rem', background: '#ffffff' }}
                   />
                 </div>
               </div>
 
-              <div>
-                <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Business Address / Location</label>
-                <input
-                  type="text"
-                  value={editingUser.businessAddress || ''}
-                  onChange={(e) => setEditingUser({ ...editingUser, businessAddress: e.target.value })}
-                  style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
-                />
+              {/* 3. BUSINESS DETAILS & SOCIAL MEDIA */}
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div style={{ fontSize: '0.74rem', fontWeight: '800', color: '#005696', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  3. Business / Enterprise &amp; Social Media Handles
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+                  <div>
+                    <label style={{ fontSize: '0.73rem', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Business Enterprise Name</label>
+                    <input
+                      type="text"
+                      value={editingUser.businessName || ''}
+                      onChange={(e) => setEditingUser({ ...editingUser, businessName: e.target.value })}
+                      style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 11px', fontSize: '0.84rem', background: '#ffffff' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.73rem', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Industry Category</label>
+                    <select
+                      value={editingUser.businessCategory || 'Technology & Software'}
+                      onChange={(e) => setEditingUser({ ...editingUser, businessCategory: e.target.value })}
+                      style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 11px', fontSize: '0.84rem', background: '#ffffff' }}
+                    >
+                      {BUSINESS_CATEGORIES.filter(c => c !== 'All').map((cat) => (
+                        <option key={cat} value={cat}>{cat}</option>
+                      ))}
+                      {editingUser.businessCategory && !BUSINESS_CATEGORIES.includes(editingUser.businessCategory) && (
+                        <option value={editingUser.businessCategory}>{editingUser.businessCategory}</option>
+                      )}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '0.73rem', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Business Tagline</label>
+                  <input
+                    type="text"
+                    value={editingUser.businessTagline || ''}
+                    onChange={(e) => setEditingUser({ ...editingUser, businessTagline: e.target.value })}
+                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 11px', fontSize: '0.84rem', background: '#ffffff' }}
+                  />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+                  <div>
+                    <label style={{ fontSize: '0.73rem', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Business Address / Location</label>
+                    <input
+                      type="text"
+                      value={editingUser.businessAddress || ''}
+                      onChange={(e) => setEditingUser({ ...editingUser, businessAddress: e.target.value })}
+                      style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 11px', fontSize: '0.84rem', background: '#ffffff' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.73rem', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Website URL</label>
+                    <input
+                      type="text"
+                      value={editingUser.website || ''}
+                      onChange={(e) => setEditingUser({ ...editingUser, website: e.target.value })}
+                      placeholder="https://..."
+                      style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 11px', fontSize: '0.84rem', background: '#ffffff' }}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '0.73rem', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Exclusive Jaycee Member Offer / Discount</label>
+                  <input
+                    type="text"
+                    value={editingUser.memberDiscount || ''}
+                    onChange={(e) => setEditingUser({ ...editingUser, memberDiscount: e.target.value })}
+                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 11px', fontSize: '0.84rem', background: '#ffffff' }}
+                  />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '10px', marginTop: '4px' }}>
+                  {MEMBER_SOCIAL_PLATFORMS.map((platform) => (
+                    <div key={platform.id}>
+                      <label style={{ fontSize: '0.72rem', fontWeight: '700', color: '#475569', display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '4px' }}>
+                        <span style={{ color: platform.lightColor, display: 'inline-flex' }}>{platform.icon(13)}</span>
+                        <span>{platform.label}</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={editingUser.socialLinks?.[platform.id] || ''}
+                        onChange={(e) =>
+                          setEditingUser((prev) => ({
+                            ...prev,
+                            socialLinks: {
+                              ...(prev.socialLinks || {}),
+                              [platform.id]: e.target.value
+                            }
+                          }))
+                        }
+                        placeholder={platform.placeholder}
+                        style={{ width: '100%', padding: '8px 10px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.82rem', background: '#ffffff' }}
+                      />
+                    </div>
+                  ))}
+                </div>
               </div>
 
-              <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
+              <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
                 <button
                   type="button"
                   onClick={() => setShowEditUserModal(false)}
-                  style={{ flex: 1, background: '#f1f5f9', border: 'none', color: '#475569', padding: '9px', borderRadius: '8px', fontSize: '0.82rem', cursor: 'pointer' }}
+                  style={{ flex: 1, background: '#f1f5f9', border: 'none', color: '#475569', padding: '10px', borderRadius: '8px', fontSize: '0.84rem', fontWeight: '700', cursor: 'pointer' }}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  style={{ flex: 1, background: '#005696', border: 'none', color: '#ffffff', padding: '9px', borderRadius: '8px', fontSize: '0.82rem', fontWeight: '700', cursor: 'pointer' }}
+                  style={{ flex: 1, background: '#005696', border: 'none', color: '#ffffff', padding: '10px', borderRadius: '8px', fontSize: '0.84rem', fontWeight: '800', cursor: 'pointer' }}
                 >
-                  Save Profile Changes
+                  Save Member Changes
                 </button>
               </div>
             </form>
