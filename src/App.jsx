@@ -36,7 +36,8 @@ import {
   findMemberProduct,
   slugifyProductName,
   fetchMembersFromServer,
-  resolveLiveBusinessSpotlight
+  resolveLiveBusinessSpotlight,
+  getIstDateKey
 } from './utils/memberData';
 import {
   getSiteSettings,
@@ -347,8 +348,10 @@ export default function App() {
   };
 
   const handleSetLiveSpotlight = (biz) => {
-    setCustomBizOfTheDay(biz);
-    saveStoredData('jci_active_spotlight', biz);
+    const pinnedBiz = biz ? { ...biz, pinnedDate: getIstDateKey(0) } : null;
+    setCustomBizOfTheDay(pinnedBiz);
+    saveStoredData('jci_active_spotlight', pinnedBiz);
+    handleUpdateSiteSettings({ dailySpotlightOverride: pinnedBiz });
   };
 
   const handleSetLiveFlyer = (flyer) => {

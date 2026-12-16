@@ -65,7 +65,10 @@ import {
   syncMemberUpsertToServer,
   DEMO_USER_IDS,
   normalizeSocialLinks,
-  getPublicChapterMembers
+  getPublicChapterMembers,
+  resolveLiveBusinessSpotlight,
+  getAutoSpotlightForOffset,
+  getIstDateKey
 } from '../utils/memberData';
 import { MEMBER_SOCIAL_PLATFORMS, MemberSocialLinks } from './SocialLinksRow';
 import {
@@ -392,16 +395,61 @@ export default function JayceeDashboard({
     };
 
     window.addEventListener('focus', handleWindowFocus);
-    let intervalId = null;
-    if (['super_admin', 'president'].includes(currentUser?.role)) {
-      intervalId = setInterval(syncLatestMembers, 25000);
+    const intervalId = setInterval(() => {
+      syncLatestLeadsAndNotifs();
+      if (['super_admin', 'president'].includes(currentUser?.role)) {
+        syncLatestMembers();
+      }
+    }, 15000);
+
+    let eventSource = null;
+    if (typeof window !== 'undefined' && typeof window.EventSource !== 'undefined') {
+      try {
+        eventSource = new window.EventSource('/api/leads/stream');
+        eventSource.addEventListener('lead_created', (ev) => {
+          syncLatestLeadsAndNotifs();
+          try {
+            const parsed = JSON.parse(ev.data || '{}');
+            const newLead = parsed?.lead;
+            if (
+              newLead &&
+              (['super_admin', 'president'].includes(currentUser?.role) || newLead.assignedToId === currentUser?.id)
+            ) {
+              showToast(`🔔 New Lead: ${newLead.title} (${newLead.clientName})`);
+            }
+          } catch {
+            // ignore parse error
+          }
+        });
+        eventSource.addEventListener('lead_updated', (ev) => {
+          syncLatestLeadsAndNotifs();
+          try {
+            const parsed = JSON.parse(ev.data || '{}');
+            const updatedLead = parsed?.lead;
+            if (Array.isArray(parsed?.connectFeed) && onConnectFeedSync) {
+              onConnectFeedSync(parsed.connectFeed);
+            }
+            if (updatedLead && ['super_admin', 'president'].includes(currentUser?.role)) {
+              showToast(`🔄 Live Lead Update: ${updatedLead.title} → ${String(updatedLead.stage || '').replace(/_/g, ' ')}`);
+            }
+          } catch {
+            // ignore parse error
+          }
+        });
+        eventSource.addEventListener('lead_deleted', () => {
+          syncLatestLeadsAndNotifs();
+        });
+      } catch {
+        // Fallback 15s polling remains active
+      }
     }
 
     return () => {
       window.removeEventListener('focus', handleWindowFocus);
-      if (intervalId) clearInterval(intervalId);
+      clearInterval(intervalId);
+      if (eventSource) eventSource.close();
     };
-  }, [activeTab, currentUser?.role]);
+  }, [activeTab, currentUser?.role, currentUser?.id]);
 
   // Close topbar dropdowns when clicking outside
   useEffect(() => {
@@ -525,6 +573,7 @@ export default function JayceeDashboard({
   // Forms modals
   const [showAddLeadModal, setShowAddLeadModal] = useState(false);
   const [leadFilter, setLeadFilter] = useState('ALL');
+  const [leadMemberFilter, setLeadMemberFilter] = useState('ALL');
   const [leadViewMode, setLeadViewMode] = useState('pipeline');
   const [closingLeadModal, setClosingLeadModal] = useState(null);
   const [editFollowUpModal, setEditFollowUpModal] = useState(null);
@@ -1704,13 +1753,29 @@ export default function JayceeDashboard({
   };
 
   const handleSetBizOfTheDay = (biz) => {
-    const entry = { date: 'Today', businessId: biz.id, businessName: biz.name, chapter: biz.chapter, status: 'ACTIVE_TODAY' };
-    const updated = scheduleList.length > 0
-      ? scheduleList.map((item, idx) => (idx === 0 ? entry : item))
-      : [entry];
-    setScheduleList(updated);
-    if (onSetBusinessOfTheDay) onSetBusinessOfTheDay(biz);
-    showToast(`🌟 "${biz.name}" is now featured on the Homepage!`);
+    const pinnedBiz = { ...biz, pinnedDate: getIstDateKey(0) };
+    const entry = { date: getIstDateKey(0), businessId: biz.id, businessName: biz.name, chapter: biz.chapter, status: 'ACTIVE_TODAY' };
+    setScheduleList([entry]);
+    const updatedSettings = saveSiteSettings({
+      ...localSiteSettings,
+      dailySpotlightOverride: pinnedBiz
+    });
+    setLocalSiteSettings(updatedSettings);
+    if (onUpdateSiteSettings) onUpdateSiteSettings({ dailySpotlightOverride: pinnedBiz });
+    if (onSetBusinessOfTheDay) onSetBusinessOfTheDay(pinnedBiz);
+    showToast(`🌟 "${biz.name}" is pinned as Business of the Day for the next 24 hours!`);
+  };
+
+  const handleResetAutoSpotlight = () => {
+    setScheduleList([]);
+    const updatedSettings = saveSiteSettings({
+      ...localSiteSettings,
+      dailySpotlightOverride: null
+    });
+    setLocalSiteSettings(updatedSettings);
+    if (onUpdateSiteSettings) onUpdateSiteSettings({ dailySpotlightOverride: null });
+    if (onSetBusinessOfTheDay) onSetBusinessOfTheDay(null);
+    showToast('🔄 Resumed automatic 24-hour Business of the Day rotation!');
   };
 
   // vCard (.vcf) download
@@ -2894,11 +2959,19 @@ END:VCARD`;
                 boxShadow: '0 1px 3px rgba(0,0,0,0.03)'
               }}>
                 <div>
-                  <h2 style={{ fontSize: '1.25rem', fontWeight: '800', color: '#0f172a', margin: '0 0 4px 0' }}>
-                    Leads Pipeline & Conversion Tracker
-                  </h2>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '4px' }}>
+                    <h2 style={{ fontSize: '1.25rem', fontWeight: '800', color: '#0f172a', margin: 0 }}>
+                      Leads Pipeline &amp; Conversion Tracker
+                    </h2>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#059669', fontSize: '0.7rem', fontWeight: '800', padding: '3px 9px', borderRadius: '999px' }}>
+                      <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#10b981' }} />
+                      Real-Time Sync Active
+                    </span>
+                  </div>
                   <p style={{ fontSize: '0.82rem', color: '#64748b', margin: 0 }}>
-                    Inbound opportunities from website, social media, and mutual Jaycee P2P referrals.
+                    {canManageChapter
+                      ? 'Chapter-wide live feed of all member storefront contact enquiries, product requests & P2P referrals.'
+                      : 'Inbound opportunities from your storefront contact form, products, social media & Jaycee referrals.'}
                   </p>
                 </div>
 
@@ -3020,7 +3093,33 @@ END:VCARD`;
                   ))}
                 </div>
 
-                <div style={{ display: 'inline-flex', background: '#f1f5f9', padding: '4px', borderRadius: '10px', gap: '4px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  {canManageChapter && leadViewMode === 'pipeline' && (
+                    <select
+                      value={leadMemberFilter}
+                      onChange={(e) => setLeadMemberFilter(e.target.value)}
+                      style={{
+                        background: '#f8fafc',
+                        border: '1px solid #cbd5e1',
+                        borderRadius: '10px',
+                        padding: '6px 10px',
+                        fontSize: '0.76rem',
+                        fontWeight: '700',
+                        color: '#0f172a'
+                      }}
+                    >
+                      <option value="ALL">All Chapter Members ({visibleLeads.length})</option>
+                      {chapterMembersList
+                        .filter((m) => m.approvalStatus === 'APPROVED')
+                        .map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.fullName}{m.businessName ? ` — ${m.businessName}` : ''}
+                          </option>
+                        ))}
+                    </select>
+                  )}
+
+                  <div style={{ display: 'inline-flex', background: '#f1f5f9', padding: '4px', borderRadius: '10px', gap: '4px' }}>
                   <button
                     type="button"
                     onClick={() => setLeadViewMode('pipeline')}
@@ -3055,6 +3154,7 @@ END:VCARD`;
                   >
                     Givers &amp; Closers Leaderboard
                   </button>
+                </div>
                 </div>
               </div>
 
@@ -3179,6 +3279,9 @@ END:VCARD`;
                 );
               })() : (() => {
                 const filteredLeads = visibleLeads.filter((l) => {
+                  if (canManageChapter && leadMemberFilter !== 'ALL' && l.assignedToId !== leadMemberFilter) {
+                    return false;
+                  }
                   if (leadFilter === 'ALL') return true;
                   if (leadFilter === 'NEW') return l.stage === 'NEW';
                   if (leadFilter === 'DUE_OR_OVERDUE') return isLeadOverdueSLA(l) || isLeadFollowUpDue(l);
@@ -3241,6 +3344,7 @@ END:VCARD`;
                       <thead>
                         <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                           <th style={{ padding: '12px 14px' }}>Lead / Requirement</th>
+                          {canManageChapter && <th style={{ padding: '12px 12px' }}>Assigned Member / Business</th>}
                           <th style={{ padding: '12px 12px' }}>Client &amp; Source</th>
                           <th style={{ padding: '12px 12px' }}>Value (₹)</th>
                           <th style={{ padding: '12px 12px' }}>Follow-Up</th>
@@ -3327,6 +3431,18 @@ END:VCARD`;
                                   )}
                                 </div>
                               </td>
+
+                              {/* Col 1B (Admin Only): Assigned Member / Business */}
+                              {canManageChapter && (
+                                <td style={{ padding: '14px 12px', verticalAlign: 'top', maxWidth: '200px' }}>
+                                  <div style={{ fontWeight: '700', color: '#0b1f44', fontSize: '0.8rem' }}>
+                                    {lead.assignedToName || 'Unassigned Member'}
+                                  </div>
+                                  <div style={{ fontSize: '0.7rem', color: '#64748b', marginTop: '2px' }}>
+                                    {lead.source || 'Storefront Enquiry'}
+                                  </div>
+                                </td>
+                              )}
 
                               {/* Col 2: Client & Source / Referrer */}
                               <td style={{ padding: '14px 12px', verticalAlign: 'top' }}>
@@ -5645,16 +5761,73 @@ END:VCARD`;
                 whatsapp: m.whatsapp || ''
               }));
 
+            const activeSpotlight = resolveLiveBusinessSpotlight(localSiteSettings?.dailySpotlightOverride);
+            const rotationDaysCount = Math.min(7, Math.max(liveMemberBusinesses.length, 1));
+            const upcomingQueue = Array.from({ length: rotationDaysCount }, (_, idx) => {
+              const slot = getAutoSpotlightForOffset(idx);
+              return slot ? { offset: idx, ...slot } : null;
+            }).filter(Boolean);
+
             return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-              <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '20px' }}>
-                <h2 style={{ fontSize: '1.25rem', fontWeight: '800', color: '#0f172a', margin: '0 0 4px 0' }}>
-                  Business of the Day Spotlight Scheduler
-                </h2>
-                <p style={{ fontSize: '0.82rem', color: '#64748b', margin: 0 }}>
-                  Select which verified member business will be pinned on the public homepage hero banner for the day.
-                </p>
+              <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+                <div>
+                  <h2 style={{ fontSize: '1.25rem', fontWeight: '800', color: '#0f172a', margin: '0 0 4px 0' }}>
+                    Business of the Day — Automatic 24-Hour Rotation
+                  </h2>
+                  <p style={{ fontSize: '0.82rem', color: '#64748b', margin: 0 }}>
+                    Every 24 hours (at 12:00 AM IST), the portal automatically rotates through every approved member enterprise one by one.
+                  </p>
+                </div>
+                {activeSpotlight?.isManualOverride && (
+                  <button
+                    type="button"
+                    onClick={handleResetAutoSpotlight}
+                    style={{
+                      background: '#fffbeb',
+                      border: '1px solid #f59e0b',
+                      color: '#b45309',
+                      padding: '8px 14px',
+                      borderRadius: '10px',
+                      fontSize: '0.78rem',
+                      fontWeight: '800',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Resume Auto 24h Rotation
+                  </button>
+                )}
               </div>
+
+              {/* Upcoming 24-Hour Sequential Rotation Queue */}
+              {upcomingQueue.length > 0 && (
+                <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '18px 20px' }}>
+                  <div style={{ fontSize: '0.76rem', fontWeight: '800', color: '#005696', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '12px' }}>
+                    Scheduled 24-Hour Sequential Queue ({upcomingQueue.length} Day Preview)
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '10px' }}>
+                    {upcomingQueue.map((item) => (
+                      <div
+                        key={`${item.dateKey}-${item.id}`}
+                        style={{
+                          background: item.offset === 0 && !activeSpotlight?.isManualOverride ? '#fffbeb' : '#f8fafc',
+                          border: item.offset === 0 && !activeSpotlight?.isManualOverride ? '1.5px solid #f59e0b' : '1px solid #e2e8f0',
+                          borderRadius: '12px',
+                          padding: '10px 12px'
+                        }}
+                      >
+                        <div style={{ fontSize: '0.68rem', fontWeight: '800', color: item.offset === 0 ? '#b45309' : '#64748b' }}>
+                          {item.offset === 0 ? `TODAY (${item.dateKey})` : item.offset === 1 ? `TOMORROW (${item.dateKey})` : item.dateKey}
+                        </div>
+                        <div style={{ fontSize: '0.86rem', fontWeight: '800', color: '#0f172a', marginTop: '3px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {item.name}
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: '#64748b' }}>{item.ownerName}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {liveMemberBusinesses.length === 0 ? (
                 <div style={{ background: '#ffffff', border: '1px dashed #cbd5e1', borderRadius: '16px', padding: '36px 24px', textAlign: 'center', color: '#64748b' }}>
@@ -5663,7 +5836,7 @@ END:VCARD`;
               ) : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
                 {liveMemberBusinesses.map(biz => {
-                  const isLive = scheduleList[0]?.businessId === biz.id || scheduleList[0]?.businessName === biz.name;
+                  const isLive = activeSpotlight?.id === biz.id || activeSpotlight?.name === biz.name;
                   return (
                     <div
                       key={biz.id}
@@ -5687,7 +5860,11 @@ END:VCARD`;
                         borderRadius: '8px',
                         alignSelf: 'flex-start'
                       }}>
-                        {isLive ? '★ CURRENTLY LIVE SPOTLIGHT' : biz.category}
+                        {isLive
+                          ? activeSpotlight?.isManualOverride
+                            ? '★ PINNED FOR TODAY (24H)'
+                            : '★ AUTO-ROTATION LIVE TODAY'
+                          : biz.category}
                       </span>
 
                       <h4 style={{ fontSize: '1rem', fontWeight: '700', color: '#0f172a', margin: 0 }}>
@@ -5713,7 +5890,7 @@ END:VCARD`;
                           cursor: isLive ? 'default' : 'pointer'
                         }}
                       >
-                        {isLive ? 'Featured Today' : 'Feature as Business of the Day'}
+                        {isLive ? 'Featured Today (24h)' : 'Pin for Today (24h Override)'}
                       </button>
                     </div>
                   );

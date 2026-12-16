@@ -23,6 +23,30 @@ const SMTP_FROM =
   process.env.SMTP_FROM ||
   `"JCI Tirupati Innovations" <${SMTP_USER || 'connect@jcitirupatiinnovations.org'}>`;
 
+const sseClients = new Set();
+
+function broadcastLeadEvent(eventType, payload) {
+  const frame = `event: ${eventType}\ndata: ${JSON.stringify(payload || {})}\n\n`;
+  for (const clientRes of sseClients) {
+    try {
+      clientRes.write(frame);
+    } catch {
+      sseClients.delete(clientRes);
+    }
+  }
+}
+
+function getAdminRecipients(usersList = [], excludeUserId = '') {
+  return (Array.isArray(usersList) ? usersList : []).filter(
+    (u) =>
+      u &&
+      u.id &&
+      u.id !== excludeUserId &&
+      ['president', 'super_admin', 'admin'].includes(u.role) &&
+      u.accountStatus !== 'SUSPENDED'
+  );
+}
+
 const DEFAULT_STORE = {
   siteSettings: null,
   users: null,
@@ -381,6 +405,31 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  // Real-Time Server-Sent Events Stream for Leads & Admin Live Status
+  if (req.method === 'GET' && reqPath === '/api/leads/stream') {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no'
+    });
+    res.write('event: connected\ndata: {"ok":true}\n\n');
+    sseClients.add(res);
+    const heartbeat = setInterval(() => {
+      try {
+        res.write(': ping\n\n');
+      } catch {
+        clearInterval(heartbeat);
+        sseClients.delete(res);
+      }
+    }, 25000);
+    req.on('close', () => {
+      clearInterval(heartbeat);
+      sseClients.delete(res);
+    });
+    return;
+  }
+
   // Shared Leads & Referral CRM Pipeline (Web + Android + iOS)
   if (req.method === 'GET' && reqPath === '/api/leads') {
     const store = readStore();
@@ -423,19 +472,47 @@ const server = http.createServer(async (req, res) => {
           nextStore.notifications = nextNotifications;
         }
 
-        writeStore(nextStore);
-
-        // Fire-and-forget Email alert to recipient member if email is resolvable
+        // Notify Chapter Admins / President in real time for every incoming chapter lead
         const usersList = Array.isArray(store.users) ? store.users : [];
+        const admins = getAdminRecipients(usersList, incoming.assignedToId);
+        admins.forEach((adm) => {
+          const { nextNotifications } = appendNotification(nextStore, {
+            userId: adm.id,
+            eventType: 'ADMIN_NEW_LEAD',
+            title: `Chapter Lead (${incoming.assignedToName || 'Member'}): ${incoming.title}`,
+            desc: `Client: ${incoming.clientName}${incoming.clientPhone ? ` (${incoming.clientPhone})` : ''} • Stage: NEW`,
+            targetTab: 'leads',
+            leadId: incoming.id
+          });
+          nextStore.notifications = nextNotifications;
+        });
+
+        writeStore(nextStore);
+        broadcastLeadEvent('lead_created', { lead: incoming });
+
+        // Fire-and-forget Email alerts to assigned member + chapter admins
         const recipient = usersList.find((u) => u.id === incoming.assignedToId);
         const toEmail = payload.recipientEmail || recipient?.email;
+        const sentEmails = new Set();
         if (toEmail) {
+          sentEmails.add(String(toEmail).trim().toLowerCase());
           sendLeadAlertEmail({
             toEmail,
             recipientName: recipient?.fullName || incoming.assignedToName,
             lead: incoming
           });
         }
+        admins.forEach((adm) => {
+          const admEmail = String(adm.email || '').trim().toLowerCase();
+          if (admEmail && !sentEmails.has(admEmail)) {
+            sentEmails.add(admEmail);
+            sendLeadAlertEmail({
+              toEmail: adm.email,
+              recipientName: `${adm.fullName} (Chapter Admin Alert for ${incoming.assignedToName || 'Member'})`,
+              lead: incoming
+            });
+          }
+        });
 
         return sendJson(res, 200, { ok: true, lead: incoming, leads: nextLeads });
       }
@@ -487,7 +564,28 @@ const server = http.createServer(async (req, res) => {
           nextStore.notifications = nextNotifications;
         }
 
+        // Notify chapter admins on real-time lead stage updates
+        if (updatedLead && patch.stage) {
+          const usersList = Array.isArray(store.users) ? store.users : [];
+          const admins = getAdminRecipients(usersList, updatedLead.assignedToId);
+          admins.forEach((adm) => {
+            const { nextNotifications } = appendNotification(nextStore, {
+              userId: adm.id,
+              eventType: 'ADMIN_LEAD_UPDATE',
+              title: `Lead Status -> ${String(updatedLead.stage).replace(/_/g, ' ')}`,
+              desc: `${updatedLead.title} (${updatedLead.assignedToName || 'Member'}) • Client: ${updatedLead.clientName}`,
+              targetTab: 'leads',
+              leadId: updatedLead.id
+            });
+            nextStore.notifications = nextNotifications;
+          });
+        }
+
         writeStore(nextStore);
+        broadcastLeadEvent('lead_updated', {
+          lead: updatedLead,
+          connectFeed: nextStore.connectFeed
+        });
         return sendJson(res, 200, {
           ok: true,
           lead: updatedLead,
@@ -526,6 +624,7 @@ const server = http.createServer(async (req, res) => {
         }
 
         writeStore(nextStore);
+        broadcastLeadEvent('lead_updated', { lead: updatedLead });
         return sendJson(res, 200, { ok: true, lead: updatedLead, leads: nextLeads });
       }
 
@@ -533,6 +632,7 @@ const server = http.createServer(async (req, res) => {
         const nextLeads = existingLeads.filter((l) => l.id !== payload.leadId);
         nextStore.leads = nextLeads;
         writeStore(nextStore);
+        broadcastLeadEvent('lead_deleted', { leadId: payload.leadId });
         return sendJson(res, 200, { ok: true, leads: nextLeads });
       }
 

@@ -438,26 +438,24 @@ export function normalizeSocialLinks(rawLinks = {}) {
 
 export const MOCK_BUSINESS_IDS = new Set(['biz-1', 'biz-2', 'biz-3', 'biz-4', 'biz-5', 'biz-6']);
 
-export function resolveLiveBusinessSpotlight(customSpotlight = null) {
-  if (customSpotlight && customSpotlight.name && !MOCK_BUSINESS_IDS.has(customSpotlight.id)) {
-    const matched = getPublicChapterMembers().find(
-      (m) => m.id === customSpotlight.id || (m.businessName && m.businessName === customSpotlight.name)
-    );
-    const hasCustomBusinessLogo = Boolean(matched?.businessLogo || customSpotlight.businessLogo);
-    return {
-      ...customSpotlight,
-      ownerAvatar: customSpotlight.ownerAvatar || matched?.avatar || customSpotlight.logo,
-      logo: matched?.businessLogo || customSpotlight.businessLogo || customSpotlight.logo || matched?.avatar || '',
-      hasCustomBusinessLogo,
-      banner: matched?.businessBanner || customSpotlight.businessBanner || customSpotlight.banner || '',
-      socialLinks: matched?.socialLinks || customSpotlight.socialLinks || {}
-    };
-  }
-  const approvedWithBiz = getPublicChapterMembers().filter(
-    (m) => m.businessName && String(m.businessName).trim().length > 0
-  );
-  if (approvedWithBiz.length === 0) return null;
-  const member = approvedWithBiz[0];
+export function getIstDateKey(offsetDays = 0) {
+  const istMs = Date.now() + offsetDays * 86400000 + 330 * 60 * 1000;
+  return new Date(istMs).toISOString().slice(0, 10);
+}
+
+export function getOrderedSpotlightBusinesses() {
+  return getPublicChapterMembers()
+    .filter((m) => m.businessName && String(m.businessName).trim().length > 0)
+    .sort((a, b) => {
+      const aTs = Date.parse(a.createdAt || a.updatedAt || '') || 0;
+      const bTs = Date.parse(b.createdAt || b.updatedAt || '') || 0;
+      if (aTs !== bTs) return aTs - bTs;
+      return String(a.id || '').localeCompare(String(b.id || ''));
+    });
+}
+
+function formatMemberAsSpotlight(member) {
+  if (!member) return null;
   return {
     id: member.id,
     name: member.businessName,
@@ -481,6 +479,48 @@ export function resolveLiveBusinessSpotlight(customSpotlight = null) {
     phone: member.phone || '',
     socialLinks: member.socialLinks || {}
   };
+}
+
+export function getAutoSpotlightForOffset(offsetDays = 0) {
+  const ordered = getOrderedSpotlightBusinesses();
+  if (ordered.length === 0) return null;
+  const dayNumber = Math.floor((Date.now() + offsetDays * 86400000 + 330 * 60 * 1000) / 86400000);
+  const index = ((dayNumber % ordered.length) + ordered.length) % ordered.length;
+  const formatted = formatMemberAsSpotlight(ordered[index]);
+  return {
+    ...formatted,
+    rotationIndex: index + 1,
+    totalCount: ordered.length,
+    dateKey: getIstDateKey(offsetDays)
+  };
+}
+
+export function resolveLiveBusinessSpotlight(customSpotlight = null) {
+  const todayKey = getIstDateKey(0);
+  const storedSiteSettings = loadStoredData('jci_site_settings', null);
+  const cloudOverride = storedSiteSettings?.dailySpotlightOverride || null;
+  const activePin =
+    (customSpotlight && customSpotlight.pinnedDate === todayKey ? customSpotlight : null) ||
+    (cloudOverride && cloudOverride.pinnedDate === todayKey ? cloudOverride : null);
+
+  if (activePin && activePin.name && !MOCK_BUSINESS_IDS.has(activePin.id)) {
+    const matched = getPublicChapterMembers().find(
+      (m) => m.id === activePin.id || (m.businessName && m.businessName === activePin.name)
+    );
+    const hasCustomBusinessLogo = Boolean(matched?.businessLogo || activePin.businessLogo);
+    return {
+      ...activePin,
+      isManualOverride: true,
+      ownerAvatar: activePin.ownerAvatar || matched?.avatar || activePin.logo,
+      logo: matched?.businessLogo || activePin.businessLogo || activePin.logo || matched?.avatar || '',
+      hasCustomBusinessLogo,
+      banner: matched?.businessBanner || activePin.businessBanner || activePin.banner || '',
+      socialLinks: matched?.socialLinks || activePin.socialLinks || {}
+    };
+  }
+
+  // Automatic 24-hour sequential rotation across all approved member businesses
+  return getAutoSpotlightForOffset(0);
 }
 
 function matchesMonthDay(dateStr, targetMmDd) {
