@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ShieldCheck,
   Lock,
@@ -12,11 +12,27 @@ import {
   Phone,
   ArrowLeft
 } from 'lucide-react';
-import { findMemberByEmail, upsertStoredMember } from '../utils/memberData';
+import { findMemberByEmail, upsertStoredMember, fetchMembersFromServer, isMemberSuspended } from '../utils/memberData';
 import { DatabaseService } from '../services/databaseService';
 
 export default function AccountSetupPage({ email, token, onSetupComplete, onBackHome }) {
-  const invitedUser = findMemberByEmail(email);
+  const [invitedUser, setInvitedUser] = useState(() => findMemberByEmail(email));
+
+  useEffect(() => {
+    fetchMembersFromServer().then(() => {
+      const fresh = findMemberByEmail(email);
+      if (fresh) {
+        setInvitedUser(fresh);
+        setForm((prev) => ({
+          ...prev,
+          fullName: prev.fullName || fresh.fullName || '',
+          phone: prev.phone || fresh.phone || '',
+          businessName: prev.businessName || fresh.businessName || '',
+          businessCategory: prev.businessCategory || fresh.businessCategory || 'Technology & Software'
+        }));
+      }
+    });
+  }, [email]);
 
   const [form, setForm] = useState({
     fullName: invitedUser?.fullName || '',
@@ -29,13 +45,20 @@ export default function AccountSetupPage({ email, token, onSetupComplete, onBack
   const [showPass, setShowPass] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  const isSuspended = isMemberSuspended(invitedUser);
   const tokenMatches =
     invitedUser &&
+    !isSuspended &&
     (!invitedUser.inviteToken || !token || invitedUser.inviteToken === token);
 
   const handleSubmit = (e) => {
     e.preventDefault();
     setErrorMsg('');
+
+    if (isMemberSuspended(invitedUser)) {
+      setErrorMsg('This chapter account has been suspended. Please contact the Chapter President.');
+      return;
+    }
 
     if (!form.password || form.password.length < 6) {
       setErrorMsg('Please set a password with at least 6 characters.');
@@ -104,7 +127,20 @@ export default function AccountSetupPage({ email, token, onSetupComplete, onBack
               border: '1px solid #e2e8f0'
             }}
           >
-            {!invitedUser || !tokenMatches ? (
+            {isSuspended ? (
+              <div style={{ textAlign: 'center', padding: '16px 0' }}>
+                <AlertCircle size={40} color="#dc2626" style={{ marginBottom: '12px' }} />
+                <h2 style={{ fontSize: '1.35rem', fontWeight: '800', color: '#0b1f44', marginBottom: '8px' }}>
+                  Account Suspended
+                </h2>
+                <p style={{ fontSize: '0.9rem', color: '#64748b', lineHeight: '1.6', marginBottom: '20px' }}>
+                  This chapter account (<strong>{email || invitedUser?.email}</strong>) has been suspended by Chapter Administration. Please contact the Chapter President for assistance.
+                </p>
+                <button onClick={onBackHome} className="btn btn-primary">
+                  Return to Homepage
+                </button>
+              </div>
+            ) : !invitedUser || !tokenMatches ? (
               <div style={{ textAlign: 'center', padding: '16px 0' }}>
                 <AlertCircle size={40} color="#dc2626" style={{ marginBottom: '12px' }} />
                 <h2 style={{ fontSize: '1.35rem', fontWeight: '800', color: '#0b1f44', marginBottom: '8px' }}>

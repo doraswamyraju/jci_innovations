@@ -43,7 +43,8 @@ function getAdminRecipients(usersList = [], excludeUserId = '') {
       u.id &&
       u.id !== excludeUserId &&
       ['president', 'super_admin', 'admin'].includes(u.role) &&
-      u.accountStatus !== 'SUSPENDED'
+      String(u.status || '').trim().toLowerCase() !== 'suspended' &&
+      String(u.accountStatus || '').trim().toUpperCase() !== 'SUSPENDED'
   );
 }
 
@@ -323,10 +324,28 @@ const server = http.createServer(async (req, res) => {
           (u) => u.id === incoming.id || (emailLower && u.email?.toLowerCase() === emailLower)
         );
         const existingRec = idx >= 0 ? existingList[idx] : null;
+        const mergedRecord = existingRec ? { ...existingRec, ...incoming } : { ...incoming };
+        const hasExplicitStatus = Object.prototype.hasOwnProperty.call(incoming, 'status');
+        const hasExplicitAccountStatus = Object.prototype.hasOwnProperty.call(incoming, 'accountStatus');
+        if (hasExplicitStatus && !hasExplicitAccountStatus) {
+          if (String(incoming.status || '').trim().toLowerCase() === 'suspended') {
+            mergedRecord.status = 'Suspended';
+            mergedRecord.accountStatus = 'SUSPENDED';
+          } else if (String(mergedRecord.accountStatus || '').trim().toUpperCase() === 'SUSPENDED') {
+            mergedRecord.accountStatus = 'ACTIVE';
+          }
+        } else if (hasExplicitAccountStatus && !hasExplicitStatus) {
+          if (String(incoming.accountStatus || '').trim().toUpperCase() === 'SUSPENDED') {
+            mergedRecord.status = 'Suspended';
+            mergedRecord.accountStatus = 'SUSPENDED';
+          } else if (String(mergedRecord.status || '').trim().toLowerCase() === 'suspended') {
+            mergedRecord.status = 'Active';
+          }
+        }
         const nextUsers =
           idx >= 0
-            ? existingList.map((u, i) => (i === idx ? { ...u, ...incoming } : u))
-            : [incoming, ...existingList];
+            ? existingList.map((u, i) => (i === idx ? mergedRecord : u))
+            : [mergedRecord, ...existingList];
 
         const nextDeleted = (store.deletedUserKeys || []).filter(
           (k) =>
@@ -357,9 +376,10 @@ const server = http.createServer(async (req, res) => {
         writeStore({ ...store, users: nextUsers, deletedUserKeys: nextDeleted, notifications: nextNotifications });
         broadcastLeadEvent('member_updated', {
           action: 'upsert',
-          memberId: incoming.id,
-          fullName: incoming.fullName || '',
-          approvalStatus: incoming.approvalStatus || 'APPROVED'
+          memberId: mergedRecord.id,
+          fullName: mergedRecord.fullName || '',
+          approvalStatus: mergedRecord.approvalStatus || 'APPROVED',
+          status: mergedRecord.status || 'Active'
         });
         return sendJson(res, 200, { ok: true, users: nextUsers, deletedUserKeys: nextDeleted });
       }

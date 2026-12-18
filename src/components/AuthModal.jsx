@@ -20,7 +20,7 @@ import MemberOnboardingModal from './MemberOnboardingModal';
 import { signInWithGoogle } from '../config/firebase';
 import { saveStoredData } from '../utils/storage';
 import { DatabaseService } from '../services/databaseService';
-import { findMemberByEmail, getAllMembersRaw, upsertStoredMember, fetchMembersFromServer } from '../utils/memberData';
+import { findMemberByEmail, getAllMembersRaw, upsertStoredMember, fetchMembersFromServer, isMemberSuspended } from '../utils/memberData';
 
 export default function AuthModal({ siteSettings, initialMode = 'login', onClose, onLoginSuccess }) {
   const [authMode, setAuthMode] = useState(initialMode === 'signup' ? 'signup' : 'login'); // 'login' | 'signup'
@@ -62,7 +62,7 @@ export default function AuthModal({ siteSettings, initialMode = 'login', onClose
     );
 
     if (foundUser) {
-      if (foundUser.status === 'Suspended') {
+      if (isMemberSuspended(foundUser)) {
         setErrorMsg('This chapter account has been suspended. Please contact the Chapter President.');
         return;
       }
@@ -85,7 +85,7 @@ export default function AuthModal({ siteSettings, initialMode = 'login', onClose
       const existingMatch = findMemberByEmail(googleUser.email);
 
       if (existingMatch) {
-        if (existingMatch.status === 'Suspended') {
+        if (isMemberSuspended(existingMatch)) {
           setErrorMsg('This chapter account has been suspended. Please contact the Chapter President.');
           return;
         }

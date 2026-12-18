@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Building2, 
   TrendingUp, 
@@ -64,6 +64,8 @@ import {
   syncMembersReplaceToServer,
   syncMemberUpsertToServer,
   persistUsersSafeCache,
+  normalizeMembersList,
+  isMemberSuspended,
   DEMO_USER_IDS,
   normalizeSocialLinks,
   getPublicChapterMembers,
@@ -154,6 +156,7 @@ export default function JayceeDashboard({
   const [inspectionApplicant, setInspectionApplicant] = useState(null);
   const [activeTab, setActiveTab] = useState(() => initialTab || 'leads');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const suspensionLogoutHandledRef = useRef(false);
 
   useEffect(() => {
     if (initialTab && initialTab !== activeTab) {
@@ -244,7 +247,9 @@ export default function JayceeDashboard({
         role: existing?.role || sessionUser.role || 'member',
         roleTitle: existing?.roleTitle || sessionUser.roleTitle || 'Member - Entrepreneur',
         designation: existing?.designation || sessionUser.designation || 'Active Member / Entrepreneur',
-        approvalStatus: existing?.approvalStatus || sessionUser.approvalStatus || 'APPROVED'
+        approvalStatus: existing?.approvalStatus || sessionUser.approvalStatus || 'APPROVED',
+        status: existing?.status || sessionUser.status || 'Active',
+        accountStatus: existing?.accountStatus || sessionUser.accountStatus || 'ACTIVE'
       };
 
       const idx = list.findIndex(u => (u.email && u.email.toLowerCase() === emailLower) || u.id === sessionUser.id);
@@ -287,7 +292,9 @@ export default function JayceeDashboard({
         role: existingInList?.role || authenticatedUser.role || 'member',
         roleTitle: existingInList?.roleTitle || authenticatedUser.roleTitle || 'Member - Entrepreneur',
         designation: existingInList?.designation || authenticatedUser.designation || 'Active Member / Entrepreneur',
-        approvalStatus: existingInList?.approvalStatus || authenticatedUser.approvalStatus || 'APPROVED'
+        approvalStatus: existingInList?.approvalStatus || authenticatedUser.approvalStatus || 'APPROVED',
+        status: existingInList?.status || authenticatedUser.status || 'Active',
+        accountStatus: existingInList?.accountStatus || authenticatedUser.accountStatus || 'ACTIVE'
       };
 
       if ((resolvedUser.id?.startsWith('google-') || resolvedUser.email?.includes('rajugariventures')) && resolvedUser.role === 'super_admin') {
@@ -324,6 +331,19 @@ export default function JayceeDashboard({
     }
   }, [authenticatedUser]);
 
+  const handleEnforceSelfSuspension = (freshSelf) => {
+    if (!isMemberSuspended(freshSelf)) return false;
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('jci_auth_user');
+      if (!suspensionLogoutHandledRef.current) {
+        suspensionLogoutHandledRef.current = true;
+        window.alert('Your chapter account has been suspended. Please contact the Chapter President.');
+      }
+    }
+    if (onLogout) onLogout();
+    return true;
+  };
+
   const applyServerMembersToState = (serverMembers) => {
     if (!Array.isArray(serverMembers)) return;
     setUsersList(serverMembers);
@@ -332,6 +352,7 @@ export default function JayceeDashboard({
       (u) => u.id === currentUser?.id || (activeEmail && u.email?.toLowerCase() === activeEmail)
     );
     if (freshSelf) {
+      if (handleEnforceSelfSuspension(freshSelf)) return;
       setCurrentUser(freshSelf);
       setUserProducts(freshSelf.products || []);
       saveStoredData('jci_auth_user', freshSelf);
@@ -403,9 +424,7 @@ export default function JayceeDashboard({
 
     const handleWindowFocus = () => {
       syncLatestLeadsAndNotifs();
-      if (['super_admin', 'president'].includes(currentUser?.role) || activeTab === 'users' || activeTab === 'documents') {
-        syncLatestMembers();
-      }
+      syncLatestMembers();
     };
 
     window.addEventListener('focus', handleWindowFocus);
@@ -510,6 +529,7 @@ export default function JayceeDashboard({
         ? users.find((u) => u.id === currentUser?.id || (activeEmail && u.email?.toLowerCase() === activeEmail))
         : null;
       if (freshSelf) {
+        if (handleEnforceSelfSuspension(freshSelf)) return;
         setCurrentUser(freshSelf);
         setUserProducts(freshSelf.products || []);
         saveStoredData('jci_auth_user', freshSelf);
@@ -998,7 +1018,16 @@ export default function JayceeDashboard({
     const setupUrl = buildAccountSetupUrl(user.email, inviteToken);
 
     const updatedUsers = usersList.map((u) =>
-      u.id === user.id ? { ...u, inviteToken, accountStatus: u.accountStatus === 'ACTIVE' ? 'ACTIVE' : 'INVITED' } : u
+      u.id === user.id
+        ? {
+            ...u,
+            inviteToken,
+            accountStatus:
+              u.accountStatus === 'ACTIVE' || isMemberSuspended(u)
+                ? u.accountStatus
+                : 'INVITED'
+          }
+        : u
     );
     setUsersList(updatedUsers);
     saveStoredData('jci_users', updatedUsers);
@@ -1030,6 +1059,7 @@ export default function JayceeDashboard({
       ...target,
       approvalStatus: 'APPROVED',
       status: 'Active',
+      accountStatus: target.accountStatus === 'SUSPENDED' ? 'ACTIVE' : (target.accountStatus || 'ACTIVE'),
       membershipId: target.membershipId?.includes('PEND')
         ? `JCI-TI-2026-M${Math.floor(100 + Math.random() * 899)}`
         : target.membershipId
@@ -1103,15 +1133,53 @@ export default function JayceeDashboard({
     showToast('✓ Role & portfolio updated successfully!');
   };
 
-  const handleToggleUserStatus = (userId) => {
-    setUsersList(prev => prev.map(u => {
-      if (u.id === userId) {
-        const nextStatus = u.status === 'Suspended' ? 'Active' : 'Suspended';
-        return { ...u, status: nextStatus };
+  const handleToggleUserStatus = async (userId) => {
+    const target = usersList.find(u => u.id === userId);
+    if (!target) return;
+
+    const isSelf =
+      target.id === currentUser.id ||
+      (currentUser.email && target.email && currentUser.email.toLowerCase() === target.email.toLowerCase());
+    if (isSelf || target.role === 'super_admin') {
+      showToast('Cannot suspend the currently logged-in account or Super Admin.');
+      return;
+    }
+
+    const currentlySuspended = isMemberSuspended(target);
+    const nextStatus = currentlySuspended ? 'Active' : 'Suspended';
+    const nextAccountStatus = currentlySuspended ? 'ACTIVE' : 'SUSPENDED';
+    const updatedUser = {
+      ...target,
+      status: nextStatus,
+      accountStatus: nextAccountStatus,
+      suspendedAt: nextStatus === 'Suspended' ? new Date().toISOString() : null
+    };
+
+    const previousUsers = usersList;
+    const nextUsers = usersList.map(u => (u.id === userId ? updatedUser : u));
+    setUsersList(nextUsers);
+    persistUsersSafeCache(nextUsers);
+
+    const res = await syncMemberUpsertToServer(updatedUser);
+    if (res?.ok) {
+      if (Array.isArray(res.data?.users)) {
+        const normalized = normalizeMembersList(
+          res.data.users,
+          res.data.deletedUserKeys || getDeletedUserKeys()
+        );
+        setUsersList(normalized);
+        persistUsersSafeCache(normalized);
       }
-      return u;
-    }));
-    showToast('User account status updated.');
+      showToast(
+        nextStatus === 'Suspended'
+          ? `⛔ ${target.fullName} has been suspended.`
+          : `✓ ${target.fullName} has been reactivated.`
+      );
+    } else {
+      setUsersList(previousUsers);
+      persistUsersSafeCache(previousUsers);
+      showToast(`Could not update ${target.fullName} on server (${res?.error || 'network error'}). Please try again.`);
+    }
   };
 
   const handleSwitchUser = (user) => {
@@ -6479,9 +6547,13 @@ END:VCARD`;
                 <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '16px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
                   <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: '700' }}>ACTIVE GOOD STANDING</div>
                   <div style={{ fontSize: '1.4rem', fontWeight: '800', color: '#059669', margin: '4px 0' }}>
-                    {chapterMembersList.filter(u => u.status !== 'Suspended').length} Active
+                    {chapterMembersList.filter(u => !isMemberSuspended(u)).length} Active
                   </div>
-                  <div style={{ fontSize: '0.72rem', color: '#059669', fontWeight: '600' }}>100% Operational Status</div>
+                  <div style={{ fontSize: '0.72rem', color: chapterMembersList.some(u => isMemberSuspended(u)) ? '#dc2626' : '#059669', fontWeight: '600' }}>
+                    {chapterMembersList.some(u => isMemberSuspended(u))
+                      ? `${chapterMembersList.filter(u => isMemberSuspended(u)).length} Suspended`
+                      : '100% Operational Status'}
+                  </div>
                 </div>
                 <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '16px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
                   <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: '700' }}>LIVE CLOUD REPOSITORY</div>
@@ -6584,6 +6656,10 @@ END:VCARD`;
                         const isSuperAdminRow = user.role === 'super_admin';
                         const isPresidentRow = user.role === 'president';
                         const isOfficerRow = user.role === 'officer';
+                        const isSelfRow =
+                          user.id === currentUser.id ||
+                          (currentUser.email && user.email && user.email.toLowerCase() === currentUser.email.toLowerCase());
+                        const isSuspendedRow = isMemberSuspended(user);
                         const canModifyThisUser = isSuperAdmin || (isPresident && !isSuperAdminRow);
 
                         return (
@@ -6669,12 +6745,12 @@ END:VCARD`;
                                 <span style={{
                                   background: user.approvalStatus === 'PENDING_APPROVAL'
                                     ? '#fef3c7'
-                                    : user.status === 'Suspended'
+                                    : isSuspendedRow
                                     ? '#fee2e2'
                                     : '#d1fae5',
                                   color: user.approvalStatus === 'PENDING_APPROVAL'
                                     ? '#92400e'
-                                    : user.status === 'Suspended'
+                                    : isSuspendedRow
                                     ? '#991b1b'
                                     : '#065f46',
                                   padding: '2px 8px',
@@ -6682,7 +6758,7 @@ END:VCARD`;
                                   fontSize: '0.7rem',
                                   fontWeight: '800'
                                 }}>
-                                  {user.approvalStatus === 'PENDING_APPROVAL' ? 'Pending Approval' : (user.status || 'Active')}
+                                  {user.approvalStatus === 'PENDING_APPROVAL' ? 'Pending Approval' : isSuspendedRow ? 'Suspended' : 'Active'}
                                 </span>
                               </div>
                             </td>
@@ -6807,21 +6883,24 @@ END:VCARD`;
                                     <span>Edit</span>
                                   </button>
 
-                                  <button
-                                    onClick={() => handleToggleUserStatus(user.id)}
-                                    style={{
-                                      background: user.status === 'Suspended' ? '#dcfce7' : '#f1f5f9',
-                                      color: user.status === 'Suspended' ? '#15803d' : '#64748b',
-                                      border: '1px solid #cbd5e1',
-                                      padding: '4px 8px',
-                                      borderRadius: '6px',
-                                      fontSize: '0.72rem',
-                                      fontWeight: '600',
-                                      cursor: 'pointer'
-                                    }}
-                                  >
-                                    {user.status === 'Suspended' ? 'Activate' : 'Suspend'}
-                                  </button>
+                                  {!isSelfRow && !isSuperAdminRow && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleToggleUserStatus(user.id)}
+                                      style={{
+                                        background: isSuspendedRow ? '#dcfce7' : '#f1f5f9',
+                                        color: isSuspendedRow ? '#15803d' : '#64748b',
+                                        border: '1px solid #cbd5e1',
+                                        padding: '4px 8px',
+                                        borderRadius: '6px',
+                                        fontSize: '0.72rem',
+                                        fontWeight: '600',
+                                        cursor: 'pointer'
+                                      }}
+                                    >
+                                      {isSuspendedRow ? 'Activate' : 'Suspend'}
+                                    </button>
+                                  )}
 
                                   {!isSuperAdminRow && (
                                     <button

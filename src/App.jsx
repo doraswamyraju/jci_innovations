@@ -38,7 +38,8 @@ import {
   slugifyProductName,
   fetchMembersFromServer,
   resolveLiveBusinessSpotlight,
-  getIstDateKey
+  getIstDateKey,
+  isMemberSuspended
 } from './utils/memberData';
 import {
   getSiteSettings,
@@ -120,11 +121,19 @@ export default function App() {
   const [isAdminQueueOpen, setIsAdminQueueOpen] = useState(false);
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(false);
   const [authenticatedUser, setAuthenticatedUser] = useState(() => {
-    return loadStoredData('jci_auth_user', null);
+    const cached = loadStoredData('jci_auth_user', null);
+    if (cached && isMemberSuspended(cached)) {
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('jci_auth_user');
+      }
+      return null;
+    }
+    return cached;
   });
   const [isJayceePortalOpen, setIsJayceePortalOpen] = useState(() => {
     const initialRoute = parseHashRoute();
-    return initialRoute.view === 'portal' && Boolean(loadStoredData('jci_auth_user', null));
+    const cached = loadStoredData('jci_auth_user', null);
+    return initialRoute.view === 'portal' && Boolean(cached) && !isMemberSuspended(cached);
   });
   const [isLogConnectOpen, setIsLogConnectOpen] = useState(false);
   const [logConnectTargetBiz, setLogConnectTargetBiz] = useState(null);
@@ -174,8 +183,16 @@ export default function App() {
             (u) => u.id === cachedAuth.id || (authEmail && u.email?.toLowerCase() === authEmail)
           );
           if (freshAuth) {
-            setAuthenticatedUser(freshAuth);
-            saveStoredData('jci_auth_user', freshAuth);
+            if (isMemberSuspended(freshAuth)) {
+              setAuthenticatedUser(null);
+              if (typeof window !== 'undefined') {
+                localStorage.removeItem('jci_auth_user');
+              }
+              setIsJayceePortalOpen(false);
+            } else {
+              setAuthenticatedUser(freshAuth);
+              saveStoredData('jci_auth_user', freshAuth);
+            }
           }
         }
       }
@@ -202,9 +219,14 @@ export default function App() {
       const next = parseHashRoute();
       setRouteState(next);
       if (next.view === 'portal') {
-        if (loadStoredData('jci_auth_user', null)) {
+        const cached = loadStoredData('jci_auth_user', null);
+        if (cached && !isMemberSuspended(cached)) {
           setIsJayceePortalOpen(true);
         } else {
+          if (cached && isMemberSuspended(cached) && typeof window !== 'undefined') {
+            localStorage.removeItem('jci_auth_user');
+            setAuthenticatedUser(null);
+          }
           setIsJayceePortalOpen(false);
           setIsAuthOpen(true);
         }
@@ -346,6 +368,14 @@ export default function App() {
   };
 
   const handleLoginSuccess = (user) => {
+    if (isMemberSuspended(user)) {
+      setAuthenticatedUser(null);
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('jci_auth_user');
+      }
+      setIsJayceePortalOpen(false);
+      return;
+    }
     setAuthenticatedUser(user);
     saveStoredData('jci_auth_user', user);
     setIsAuthOpen(false);

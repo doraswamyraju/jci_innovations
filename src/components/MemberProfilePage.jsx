@@ -45,17 +45,24 @@ export default function MemberProfilePage({
 
   if (!member) {
     const isPending = profileStatus === 'pending_hidden';
+    const isSuspended = profileStatus === 'suspended';
     return (
       <div style={{ minHeight: '75vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '160px 20px 60px', background: '#f8fafc' }}>
         <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '22px', padding: '40px 28px', textAlign: 'center', maxWidth: '480px', boxShadow: '0 10px 30px rgba(15, 23, 42, 0.06)' }}>
-          <div style={{ width: '56px', height: '56px', margin: '0 auto 14px', borderRadius: '50%', background: isPending ? '#fef3c7' : '#e0f2fe', color: isPending ? '#b45309' : '#005696', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ width: '56px', height: '56px', margin: '0 auto 14px', borderRadius: '50%', background: isSuspended ? '#fee2e2' : isPending ? '#fef3c7' : '#e0f2fe', color: isSuspended ? '#dc2626' : isPending ? '#b45309' : '#005696', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <ShieldCheck size={28} />
           </div>
           <h2 style={{ fontSize: '1.4rem', fontWeight: '800', color: '#0b1f44', marginBottom: '10px' }}>
-            {isPending ? 'Profile Awaiting Chapter Admin Approval' : 'Member Profile Not Found'}
+            {isSuspended
+              ? 'Member Account Suspended'
+              : isPending
+              ? 'Profile Awaiting Chapter Admin Approval'
+              : 'Member Profile Not Found'}
           </h2>
           <p style={{ color: '#64748b', fontSize: '0.92rem', marginBottom: '24px', lineHeight: '1.6' }}>
-            {isPending
+            {isSuspended
+              ? 'This chapter member profile has been suspended by Chapter Administration and is currently unavailable.'
+              : isPending
               ? 'This Jaycee member has signed up and is preparing their dedicated website. It will go live at this URL once approved by the Chapter Admin / President.'
               : 'The member website link may have expired or belongs to another chapter roster.'}
           </p>

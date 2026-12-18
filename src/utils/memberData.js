@@ -76,6 +76,14 @@ export function persistUsersSafeCache(usersList) {
   }
 }
 
+export function isMemberSuspended(user) {
+  if (!user) return false;
+  return (
+    String(user.status || '').trim().toLowerCase() === 'suspended' ||
+    String(user.accountStatus || '').trim().toUpperCase() === 'SUSPENDED'
+  );
+}
+
 export function normalizeMembersList(rawUsers, deletedKeys = getDeletedUserKeys()) {
   if (!Array.isArray(rawUsers)) return [];
   const deletedSet = new Set(deletedKeys.map((v) => String(v).toLowerCase()));
@@ -93,12 +101,16 @@ export function normalizeMembersList(rawUsers, deletedKeys = getDeletedUserKeys(
         d.id === user.id ||
         (d.email && user.email && d.email.toLowerCase() === user.email.toLowerCase())
     );
+    const suspended = isMemberSuspended(user);
 
     mergedMap.set(user.id, {
       ...(demoFallback || {}),
       ...user,
+      status: suspended ? 'Suspended' : (user.status || demoFallback?.status || 'Active'),
       approvalStatus: user.approvalStatus || demoFallback?.approvalStatus || 'APPROVED',
-      accountStatus: user.accountStatus || demoFallback?.accountStatus || 'ACTIVE',
+      accountStatus: suspended
+        ? 'SUSPENDED'
+        : (user.accountStatus || demoFallback?.accountStatus || 'ACTIVE'),
       jciJourney: user.jciJourney || demoFallback?.jciJourney || buildDefaultJourney(user),
       products: Array.isArray(user.products) ? user.products : demoFallback?.products || []
     });
@@ -275,7 +287,7 @@ export function getPublicChapterMembers() {
   return getAllMembersRaw().filter(
     (u) =>
       u.role !== 'super_admin' &&
-      u.status !== 'Suspended' &&
+      !isMemberSuspended(u) &&
       u.approvalStatus === 'APPROVED'
   );
 }
@@ -342,7 +354,7 @@ export function resolveProfileForViewer(memberId, viewerUser) {
     return { member: null, status: 'not_found' };
   }
 
-  if (target.status === 'Suspended') {
+  if (isMemberSuspended(target)) {
     return { member: null, status: 'suspended' };
   }
 
