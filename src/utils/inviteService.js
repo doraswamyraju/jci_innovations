@@ -51,11 +51,14 @@ export async function sendMemberSetupInviteEmail({
       };
     }
 
+    const errData = await response.json().catch(() => ({}));
     return {
       delivered: false,
       channel: 'fallback',
       setupUrl,
-      message: `SMTP endpoint returned ${response.status}. Use the generated Setup Link / WhatsApp button below.`
+      message: errData.error
+        ? `Email failed (${response.status}): ${errData.error}`
+        : `SMTP endpoint returned ${response.status}. Use the generated Setup Link / WhatsApp button below.`
     };
   } catch (err) {
     return {

@@ -92,6 +92,11 @@ import {
   removePortfolioFromMemberType
 } from '../utils/memberHierarchy';
 import { generateInviteToken, buildAccountSetupUrl, sendMemberSetupInviteEmail } from '../utils/inviteService';
+import AdminProductsCatalogPanel from './AdminProductsCatalogPanel';
+import MonthlyCalendarView from './MonthlyCalendarView';
+import ProjectsPromotionsTab from './ProjectsPromotionsTab';
+import ProgramEventModal from './ProgramEventModal';
+import SmtpSettingsCard from './SmtpSettingsCard';
 
 import { 
   DEMO_USERS, 
@@ -233,6 +238,13 @@ export default function JayceeDashboard({
     const raw = loadStoredData('jci_showcase', []);
     return Array.isArray(raw) ? raw.filter(s => s && !LEGACY_DUMMY_BUSINESS_IDS.has(s.businessId)) : [];
   });
+  const [projectsList, setProjectsList] = useState(() => {
+    const raw = loadStoredData('jci_projects', []);
+    return Array.isArray(raw) ? raw : [];
+  });
+  const [catalogViewMode, setCatalogViewMode] = useState('mine'); // 'mine' | 'all'
+  const [productTargetMemberId, setProductTargetMemberId] = useState(null);
+  const [programModalState, setProgramModalState] = useState(null); // { mode: 'create'|'edit'|'notify', event, prefillDate }
   const [userProducts, setUserProducts] = useState(currentUser.products || []);
   const [usersList, setUsersList] = useState(() => {
     let list = getAllMembersRaw();
@@ -388,6 +400,16 @@ export default function JayceeDashboard({
         setLeadsList(serverLeads);
       }
     });
+    DatabaseService.getCalendar().then((serverEvents) => {
+      if (Array.isArray(serverEvents)) {
+        setCalendarList(serverEvents);
+      }
+    });
+    DatabaseService.getProjects().then((serverProjects) => {
+      if (Array.isArray(serverProjects)) {
+        setProjectsList(serverProjects);
+      }
+    });
     if (currentUser?.id) {
       DatabaseService.getNotifications(currentUser.id).then((notifs) => {
         if (Array.isArray(notifs)) setServerNotifications(notifs);
@@ -487,6 +509,39 @@ export default function JayceeDashboard({
             // ignore parse error
           }
         });
+        eventSource.addEventListener('calendar_event', (ev) => {
+          DatabaseService.getCalendar().then((serverEvents) => {
+            if (Array.isArray(serverEvents)) setCalendarList(serverEvents);
+          });
+          syncLatestLeadsAndNotifs();
+          try {
+            const parsed = JSON.parse(ev.data || '{}');
+            const calEv = parsed?.event;
+            const targeted =
+              Array.isArray(parsed?.recipientUserIds) &&
+              currentUser?.id &&
+              parsed.recipientUserIds.includes(currentUser.id);
+            if (calEv && parsed?.sendPush && targeted) {
+              const title = `📅 ${calEv.title}`;
+              const body = `${calEv.date || ''}${calEv.time ? ` • ${calEv.time}` : ''}${calEv.venue ? ` • ${calEv.venue}` : ''}`;
+              showToast(`${title} (${calEv.chapter || 'JCI Tirupati Innovations'})`);
+              if (typeof window !== 'undefined' && 'Notification' in window && window.Notification.permission === 'granted') {
+                new window.Notification(title, { body });
+              }
+            }
+          } catch {
+            // ignore parse error
+          }
+        });
+        eventSource.addEventListener('project_updated', () => {
+          DatabaseService.getProjects().then((serverProjects) => {
+            if (Array.isArray(serverProjects)) setProjectsList(serverProjects);
+          });
+          DatabaseService.getCalendar().then((serverEvents) => {
+            if (Array.isArray(serverEvents)) setCalendarList(serverEvents);
+          });
+          syncLatestLeadsAndNotifs();
+        });
       } catch {
         // Fallback 15s polling remains active
       }
@@ -515,13 +570,14 @@ export default function JayceeDashboard({
   const handleSyncDatabase = async () => {
     setIsSyncing(true);
     try {
-      const [users, leads, assets, accounts, cal, sched] = await Promise.all([
+      const [users, leads, assets, accounts, cal, sched, projs] = await Promise.all([
         DatabaseService.getUsers(),
         DatabaseService.getLeads(),
         DatabaseService.getAssets(),
         DatabaseService.getAccounts(),
         DatabaseService.getCalendar(),
-        DatabaseService.getSchedule()
+        DatabaseService.getSchedule(),
+        DatabaseService.getProjects()
       ]);
       setUsersList(users);
       const activeEmail = currentUser?.email?.toLowerCase();
@@ -539,6 +595,7 @@ export default function JayceeDashboard({
       setAccountsList(Array.isArray(accounts) ? accounts.filter(a => a && !LEGACY_DUMMY_ACCOUNT_IDS.has(a.id)) : []);
       setCalendarList(Array.isArray(cal) ? cal.filter(c => c && !LEGACY_DUMMY_CALENDAR_IDS.has(c.id)) : []);
       setScheduleList(Array.isArray(sched) ? sched.filter(s => s && !LEGACY_DUMMY_BUSINESS_IDS.has(s.businessId)) : []);
+      if (Array.isArray(projs)) setProjectsList(projs);
       setDbStatus(DatabaseService.getStatus());
       showToast('🟢 Live Database: Data synchronized from cloud successfully!');
     } catch (err) {
@@ -561,6 +618,9 @@ export default function JayceeDashboard({
     memberTypeName: 'General Members',
     memberTypeSection: 'MEMBERS',
     designation: 'Active Member / Entrepreneur',
+    affiliationType: 'HOST_LO',
+    homeChapter: 'JCI Tirupati Innovations',
+    customChapter: '',
     password: 'Password@2027',
     businessName: '',
     businessCategory: 'Technology & Software',
@@ -935,23 +995,33 @@ export default function JayceeDashboard({
     const setupUrl = buildAccountSetupUrl(newUserForm.email, inviteToken);
 
     const selectedType = memberTypes.find(t => t.id === newUserForm.memberTypeId);
+    const isPartnerRole = newUserForm.role === 'partner_leader' || newUserForm.affiliationType === 'OTHER_LO';
+    const resolvedChapter = isPartnerRole
+      ? (newUserForm.homeChapter === 'Other' ? (newUserForm.customChapter || 'Partner JCI LO, Tirupati').trim() : (newUserForm.homeChapter || 'JCI Tirupati'))
+      : 'JCI Tirupati Innovations';
     const createdUser = {
       id: `user-${Date.now()}`,
       role: newUserForm.role,
+      affiliationType: isPartnerRole ? 'OTHER_LO' : 'HOST_LO',
+      homeChapter: resolvedChapter,
       memberTypeId: selectedType?.id || newUserForm.memberTypeId || '',
       memberTypeName: selectedType?.name || newUserForm.memberTypeName || '',
-      memberTypeSection: selectedType?.section || newUserForm.memberTypeSection || '',
+      memberTypeSection: isPartnerRole ? 'PARTNER_LO' : (selectedType?.section || newUserForm.memberTypeSection || ''),
       roleTitle: newUserForm.role === 'president' 
         ? 'Admin - Current Year President' 
+        : newUserForm.role === 'partner_leader'
+        ? `Partner LO Leader • ${resolvedChapter}`
         : newUserForm.role === 'officer' 
         ? (selectedType?.name || 'Chapter Officer')
         : newUserForm.role === 'super_admin' 
         ? 'Super Admin' 
         : 'Member - Entrepreneur',
       fullName: newUserForm.fullName.startsWith('Jc. ') ? newUserForm.fullName : `Jc. ${newUserForm.fullName}`,
-      membershipId: `JCI-TI-${Math.floor(1000 + Math.random() * 9000)}`,
-      designation: newUserForm.designation || 'Active Member / Entrepreneur',
-      chapter: 'JCI Tirupati Innovations',
+      membershipId: isPartnerRole
+        ? `JCI-TPT-${Math.floor(1000 + Math.random() * 9000)}`
+        : `JCI-TI-${Math.floor(1000 + Math.random() * 9000)}`,
+      designation: newUserForm.designation || (isPartnerRole ? 'LO President' : 'Active Member / Entrepreneur'),
+      chapter: resolvedChapter,
       phone: newUserForm.phone || '+91 98490 00000',
       email: newUserForm.email,
       password: newUserForm.password || 'Innovations@2027',
@@ -976,7 +1046,7 @@ export default function JayceeDashboard({
 
     const nextUsers = [createdUser, ...usersList];
     setUsersList(nextUsers);
-    saveStoredData('jci_users', nextUsers);
+    persistUsersSafeCache(nextUsers);
     DatabaseService.saveUser(createdUser, usersList);
 
     setShowCreateUserModal(false);
@@ -989,6 +1059,9 @@ export default function JayceeDashboard({
       memberTypeName: 'General Members',
       memberTypeSection: 'MEMBERS',
       designation: 'Active Member / Entrepreneur',
+      affiliationType: 'HOST_LO',
+      homeChapter: 'JCI Tirupati Innovations',
+      customChapter: '',
       password: 'Password@2027',
       businessName: '',
       businessCategory: 'Technology & Software'
@@ -1113,6 +1186,8 @@ export default function JayceeDashboard({
             designation: newDesignation || u.designation,
             roleTitle: newRole === 'president' 
               ? 'Admin - Current Year President' 
+              : newRole === 'partner_leader'
+              ? `Partner LO Leader • ${u.homeChapter || u.chapter || 'Tirupati LO'}`
               : newRole === 'officer' 
               ? 'Chapter Officer' 
               : 'Member - Entrepreneur'
@@ -1194,9 +1269,21 @@ export default function JayceeDashboard({
   const isSuperAdmin = currentUser.role === 'super_admin';
   const isPresident = currentUser.role === 'president';
   const isOfficer = currentUser.role === 'officer';
+  const isSecretary = isOfficer && /secretary/i.test(`${currentUser.designation || ''} ${currentUser.roleTitle || ''}`);
+  const isPartnerLeader =
+    currentUser.role === 'partner_leader' ||
+    (currentUser.affiliationType === 'OTHER_LO' &&
+      /president|secretary/i.test(`${currentUser.designation || ''} ${currentUser.roleTitle || ''}`));
   const canManageChapter = isSuperAdmin || isPresident;
+  const canManagePrograms = isSuperAdmin || isPresident || isSecretary;
+  const canCreateCalendarEvent = canManagePrograms || isPartnerLeader;
+  const canCreateProject = canManagePrograms || isPartnerLeader;
   const canManageAccounts = isSuperAdmin || isPresident || (isOfficer && currentUser.designation?.includes('Treasurer'));
   const canManageAssets = isSuperAdmin || isPresident || (isOfficer && (currentUser.designation?.includes('Secretary') || currentUser.designation?.includes('Treasurer')));
+  const totalChapterProductsCount = chapterMembersList.reduce(
+    (sum, m) => sum + (Array.isArray(m.products) ? m.products.length : 0),
+    0
+  );
 
   // Scoped Leads for current user (Admins see all chapter leads; Members see only their own real leads)
   const visibleLeads = (isSuperAdmin || isPresident)
@@ -1395,38 +1482,68 @@ export default function JayceeDashboard({
     showToast('✓ New lead added to your CRM pipeline!');
   };
 
-  // Persist current member's product/service catalog changes across usersList, session, and DatabaseService
-  const syncProductsToDirectory = (nextProducts) => {
-    setUserProducts(nextProducts);
-    const updatedCurrent = { ...currentUser, products: nextProducts };
-    setCurrentUser(updatedCurrent);
-    saveStoredData('jci_auth_user', updatedCurrent);
-    setUsersList(prev => {
-      const updated = prev.map(u =>
-        (u.id === currentUser.id || (currentUser.email && u.email?.toLowerCase() === currentUser.email.toLowerCase()))
-          ? { ...u, products: nextProducts }
-          : u
+  // Persist any member's product/service catalog changes across usersList, session, and VPS backend
+  const syncProductsForMember = async (memberId, nextProducts) => {
+    const targetMember =
+      usersList.find(
+        (u) =>
+          u.id === memberId ||
+          (memberId === currentUser.id && currentUser.email && u.email?.toLowerCase() === currentUser.email.toLowerCase())
+      ) || (memberId === currentUser.id ? currentUser : null);
+    if (!targetMember) return false;
+
+    const updatedMember = { ...targetMember, products: nextProducts };
+    const isSelf =
+      updatedMember.id === currentUser.id ||
+      (currentUser.email && updatedMember.email?.toLowerCase() === currentUser.email.toLowerCase());
+
+    if (isSelf) {
+      setUserProducts(nextProducts);
+      setCurrentUser(updatedMember);
+      saveStoredData('jci_auth_user', updatedMember);
+    }
+
+    const nextUsers = usersList.map((u) => (u.id === updatedMember.id ? updatedMember : u));
+    setUsersList(nextUsers);
+    persistUsersSafeCache(nextUsers);
+
+    const res = await syncMemberUpsertToServer(updatedMember);
+    if (res?.ok && Array.isArray(res.data?.users)) {
+      const normalized = normalizeMembersList(
+        res.data.users,
+        res.data.deletedUserKeys || getDeletedUserKeys()
       );
-      saveStoredData('jci_users', updated);
-      DatabaseService.updateUser(updatedCurrent, prev);
-      return updated;
-    });
+      setUsersList(normalized);
+      persistUsersSafeCache(normalized);
+      return true;
+    }
+    return Boolean(res?.ok);
   };
 
-  const openAddProductModal = () => {
+  const syncProductsToDirectory = (nextProducts) => {
+    return syncProductsForMember(currentUser.id, nextProducts);
+  };
+
+  const openAddProductModal = (ownerMemberId = null) => {
+    const targetId = ownerMemberId || currentUser.id;
+    const owner = usersList.find((u) => u.id === targetId) || currentUser;
+    setProductTargetMemberId(targetId);
     setEditingProductIndex(null);
     setNewProductForm({
       ...EMPTY_PRODUCT_FORM,
-      category: currentUser.businessCategory || ''
+      category: owner.businessCategory || ''
     });
     setShowAddProductModal(true);
   };
 
-  const openEditProductModal = (prod, idx) => {
+  const openEditProductModal = (prod, idx, ownerMemberId = null) => {
+    const targetId = ownerMemberId || currentUser.id;
+    const owner = usersList.find((u) => u.id === targetId) || currentUser;
+    setProductTargetMemberId(targetId);
     setEditingProductIndex(idx);
     setNewProductForm({
       name: prod.name || '',
-      category: prod.category || currentUser.businessCategory || '',
+      category: prod.category || owner.businessCategory || '',
       displayMode: prod.displayMode || (prod.price ? 'PRICE' : 'ENQUIRY'),
       price: prod.price || '',
       featured: prod.featured !== false,
@@ -1437,11 +1554,26 @@ export default function JayceeDashboard({
     setShowAddProductModal(true);
   };
 
-  const handleAddProduct = (e) => {
+  const handleProductImageUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await readAndCompressImageFile(file, 720, false);
+      setNewProductForm((prev) => ({ ...prev, image: dataUrl }));
+      showToast('✓ Product image uploaded!');
+    } catch (err) {
+      showToast(err.message || 'Unable to process image file.');
+    }
+  };
+
+  const handleAddProduct = async (e) => {
     e.preventDefault();
     if (!newProductForm.name?.trim()) return;
-    const targetIdx = editingProductIndex !== null ? editingProductIndex : userProducts.length;
-    const existingItem = editingProductIndex !== null ? userProducts[editingProductIndex] : null;
+    const targetId = productTargetMemberId || currentUser.id;
+    const owner = usersList.find((u) => u.id === targetId) || currentUser;
+    const ownerProducts = Array.isArray(owner.products) ? owner.products : (targetId === currentUser.id ? userProducts : []);
+    const targetIdx = editingProductIndex !== null ? editingProductIndex : ownerProducts.length;
+    const existingItem = editingProductIndex !== null ? ownerProducts[editingProductIndex] : null;
     const highlights = (newProductForm.highlightsText || '')
       .split('\n')
       .map((line) => line.trim())
@@ -1450,35 +1582,53 @@ export default function JayceeDashboard({
     const savedOffering = {
       name: newProductForm.name.trim(),
       slug: existingItem?.slug || slugifyProductName(newProductForm.name, targetIdx),
-      category: newProductForm.category?.trim() || currentUser.businessCategory || 'Offerings',
+      category: newProductForm.category?.trim() || owner.businessCategory || 'Offerings',
       displayMode: newProductForm.displayMode === 'ENQUIRY' ? 'ENQUIRY' : 'PRICE',
       price: newProductForm.displayMode === 'ENQUIRY' ? '' : (newProductForm.price || '').trim(),
       featured: newProductForm.featured !== false,
       image: (newProductForm.image || '').trim(),
       desc: (newProductForm.desc || '').trim(),
-      highlights
+      highlights,
+      updatedAt: new Date().toISOString()
     };
 
     const nextProducts =
       editingProductIndex !== null
-        ? userProducts.map((item, i) => (i === editingProductIndex ? savedOffering : item))
-        : [...userProducts, savedOffering];
+        ? ownerProducts.map((item, i) => (i === editingProductIndex ? savedOffering : item))
+        : [...ownerProducts, savedOffering];
 
-    syncProductsToDirectory(nextProducts);
+    const synced = await syncProductsForMember(targetId, nextProducts);
     setShowAddProductModal(false);
     setEditingProductIndex(null);
+    setProductTargetMemberId(null);
     setNewProductForm(EMPTY_PRODUCT_FORM);
     showToast(
       editingProductIndex !== null
-        ? '✓ Offering updated & synced to your storefront & detail pages!'
-        : '✓ Product / Service added & synced to your storefront & catalog!'
+        ? `✓ Offering updated${synced ? ' & synced to server' : ''}!`
+        : `✓ Product / Service added for ${owner.fullName}${synced ? ' & visible to Admin!' : '!'}`
     );
   };
 
-  const handleDeleteProduct = (index) => {
-    const nextProducts = userProducts.filter((_, i) => i !== index);
-    syncProductsToDirectory(nextProducts);
-    showToast('Product removed from your catalog & public profile.');
+  const handleDeleteProduct = async (index, ownerMemberId = null, prodName = '') => {
+    const targetId = ownerMemberId || currentUser.id;
+    const owner = usersList.find((u) => u.id === targetId) || currentUser;
+    if (ownerMemberId && !window.confirm(`Remove "${prodName || 'this offering'}" from ${owner.fullName}'s catalog?`)) {
+      return;
+    }
+    const ownerProducts = Array.isArray(owner.products) ? owner.products : (targetId === currentUser.id ? userProducts : []);
+    const nextProducts = ownerProducts.filter((_, i) => i !== index);
+    await syncProductsForMember(targetId, nextProducts);
+    showToast('Product removed from catalog & public profile.');
+  };
+
+  const handleToggleFeaturedMemberProduct = async (memberId, productIndex) => {
+    const owner = usersList.find((u) => u.id === memberId);
+    if (!owner || !Array.isArray(owner.products)) return;
+    const nextProducts = owner.products.map((p, i) =>
+      i === productIndex ? { ...p, featured: p.featured === false } : p
+    );
+    await syncProductsForMember(memberId, nextProducts);
+    showToast('✓ Featured status updated.');
   };
 
   // Edit User Handler (Admin full member editor: photos, logos, JCI & business details)
@@ -1671,61 +1821,109 @@ export default function JayceeDashboard({
     }
   };
 
-  // Calendar Event Handlers
+  // Calendar Event & Program Handlers (VPS Sync + Push & Email Dispatch)
+  const formatAlertSummaryToast = (prefix, pushCount = 0, emailSummary = null) => {
+    const parts = [prefix];
+    if (pushCount > 0) parts.push(`🔔 Push: ${pushCount}`);
+    if (emailSummary && emailSummary.attempted > 0) {
+      if (emailSummary.sent > 0) {
+        parts.push(`✉ Email: ${emailSummary.sent}/${emailSummary.attempted}`);
+      } else {
+        parts.push(`⚠ Email not sent (${emailSummary.error || 'Check SMTP setup'})`);
+      }
+    }
+    return parts.join(' • ');
+  };
+
+  const handleProgramModalSubmit = async ({ mode, event, sendPush, sendEmail, notifyUserIds }) => {
+    if (mode === 'notify') {
+      const res = await DatabaseService.notifyCalendarEvent(event.id, {
+        notifyUserIds,
+        sendPush,
+        sendEmail
+      });
+      if (res?.ok && Array.isArray(res.data?.events)) {
+        setCalendarList(res.data.events);
+      }
+      setProgramModalState(null);
+      showToast(
+        formatAlertSummaryToast(
+          `✓ Alerts dispatched for "${event.title}"`,
+          res?.data?.pushCount || 0,
+          res?.data?.emailSummary || null
+        )
+      );
+      return;
+    }
+
+    const res = await DatabaseService.saveCalendarEvent(event, calendarList, {
+      notifyUserIds,
+      sendPush,
+      sendEmail
+    });
+    setCalendarList(res.events);
+    const nextPublicEvents = (res.events || []).filter((ev) => ev && ev.publishToPublic !== false);
+    const updatedSettings = onUpdateSiteSettings
+      ? onUpdateSiteSettings({ publicEvents: nextPublicEvents })
+      : saveSiteSettings({ ...localSiteSettings, publicEvents: nextPublicEvents });
+    setLocalSiteSettings(updatedSettings);
+    setProgramModalState(null);
+
+    showToast(
+      formatAlertSummaryToast(
+        mode === 'edit' ? `✓ Updated "${event.title}"` : `✓ Published "${event.title}"`,
+        res.pushCount || 0,
+        res.emailSummary || null
+      )
+    );
+  };
+
   const handleAddCalendarSubmit = (e) => {
     e.preventDefault();
-    if (!newCalendarForm.title || !newCalendarForm.date) return;
-    const newEvent = {
-      id: `cal-${Date.now()}`,
-      title: newCalendarForm.title,
-      category: newCalendarForm.category,
-      date: newCalendarForm.date,
-      time: newCalendarForm.time || '06:30 PM - 08:30 PM',
-      venue: newCalendarForm.venue || 'Hotel Bliss, Tirupati',
-      description: newCalendarForm.description || 'Chapter official event',
-      dressCode: newCalendarForm.dressCode || 'Jaycee Formal (with Lapel Pin)',
-      rsvpStatus: 'RSVP OPEN',
-      confirmedCount: 12
-    };
-    const nextCalendar = [newEvent, ...calendarList];
-    setCalendarList(nextCalendar);
+  };
 
-    if (canManageChapter) {
-      const nextPublicEvents = [newEvent, ...(localSiteSettings.publicEvents || [])];
+  const handleDeleteCalendarEvent = async (eventId) => {
+    if (window.confirm('Remove this program/event from the Chapter Calendar?')) {
+      const nextEvents = await DatabaseService.deleteCalendarEvent(eventId, calendarList);
+      setCalendarList(nextEvents);
+      const nextPublicEvents = nextEvents.filter((ev) => ev && ev.publishToPublic !== false);
       const updated = onUpdateSiteSettings
         ? onUpdateSiteSettings({ publicEvents: nextPublicEvents })
         : saveSiteSettings({ ...localSiteSettings, publicEvents: nextPublicEvents });
       setLocalSiteSettings(updated);
-      syncSiteSettingsToCloud(updated);
+      showToast('Event removed from calendar & synced.');
     }
-
-    setShowAddCalendarModal(false);
-    setNewCalendarForm({
-      title: '',
-      category: 'GBM',
-      date: '2026-10-25',
-      time: '06:30 PM - 08:30 PM',
-      venue: 'Hotel Bliss / Minerva Grand, Tirupati',
-      description: '',
-      dressCode: 'Jaycee Formal (with Lapel Pin)',
-      rsvpStatus: 'RSVP OPEN'
-    });
-    showToast(`✓ Event "${newEvent.title}" added to Chapter Calendar & synced!`);
   };
 
-  const handleDeleteCalendarEvent = (eventId) => {
-    if (window.confirm('Remove this event from chapter calendar?')) {
-      setCalendarList(prev => prev.filter(c => c.id !== eventId));
-      if (canManageChapter && Array.isArray(localSiteSettings.publicEvents)) {
-        const nextPublicEvents = localSiteSettings.publicEvents.filter(e => e.id !== eventId);
-        const updated = onUpdateSiteSettings
-          ? onUpdateSiteSettings({ publicEvents: nextPublicEvents })
-          : saveSiteSettings({ ...localSiteSettings, publicEvents: nextPublicEvents });
-        setLocalSiteSettings(updated);
-        syncSiteSettingsToCloud(updated);
-      }
-      showToast('Event removed.');
+  // Tirupati Chapter Projects & Partner LO Promotions Handlers
+  const handleSaveProject = async (projectRecord, options = {}) => {
+    const res = await DatabaseService.saveProject(projectRecord, projectsList, options);
+    setProjectsList(res.projects);
+    if (Array.isArray(res.events)) {
+      setCalendarList(res.events);
+      const nextPublicEvents = res.events.filter((ev) => ev && ev.publishToPublic !== false);
+      const updated = onUpdateSiteSettings
+        ? onUpdateSiteSettings({ publicEvents: nextPublicEvents })
+        : saveSiteSettings({ ...localSiteSettings, publicEvents: nextPublicEvents });
+      setLocalSiteSettings(updated);
     }
+    showToast(
+      formatAlertSummaryToast(
+        `✓ Project "${projectRecord.title}" published for ${projectRecord.chapter}`,
+        res.pushCount || 0,
+        res.emailSummary || null
+      )
+    );
+  };
+
+  const handleDeleteProject = async (projectId) => {
+    if (!window.confirm('Remove this project & promotion?')) return;
+    const res = await DatabaseService.deleteProject(projectId, projectsList);
+    setProjectsList(res.projects);
+    if (Array.isArray(res.events)) {
+      setCalendarList(res.events);
+    }
+    showToast('Project removed.');
   };
 
   const handleCopyBroadcastText = (event) => {
@@ -2093,10 +2291,16 @@ END:VCARD`;
           {[
             { id: 'leads', label: 'Leads & Referrals CRM', icon: TrendingUp, badge: visibleLeads.length },
             { id: 'profile', label: 'My Profile & Business', icon: UserCheck },
-            { id: 'catalog', label: 'Products & Services', icon: Package, badge: userProducts.length },
+            {
+              id: 'catalog',
+              label: 'Products & Services',
+              icon: Package,
+              badge: canManageChapter ? totalChapterProductsCount : userProducts.length
+            },
             { id: 'vcard', label: 'Digital Card & QR Hub', icon: QrCode },
             { id: 'flyers', label: 'Flyer Studio', icon: Cake },
-            { id: 'calendar', label: 'Chapter Calendar', icon: Calendar }
+            { id: 'projects', label: 'Projects & Promotions', icon: Sparkles, badge: projectsList.length },
+            { id: 'calendar', label: 'Chapter Calendar', icon: Calendar, badge: calendarList.length }
           ].map(item => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
@@ -2478,6 +2682,7 @@ END:VCARD`;
                 {activeTab === 'catalog' && 'My Business & Products Catalog'}
                 {activeTab === 'vcard' && 'Digital Visiting Card & Dynamic QR'}
                 {activeTab === 'flyers' && 'Automated Celebration Flyer Studio'}
+                {activeTab === 'projects' && 'Tirupati Projects & Partner LO Promotions'}
                 {activeTab === 'calendar' && 'Chapter Calendar & Scheduled Alerts'}
                 {activeTab === 'assets' && 'Chapter Assets & Inventory Register'}
                 {activeTab === 'accounts' && 'Treasury Ledger & Dual-Signoff Accounts'}
@@ -4278,10 +4483,78 @@ END:VCARD`;
           )}
 
           {/* ===================================================================
-              VIEW 2: PRODUCTS & SERVICES CATALOG
+              VIEW 2: PRODUCTS & SERVICES CATALOG (MY CATALOG + ADMIN ALL-MEMBERS VIEW)
              =================================================================== */}
           {activeTab === 'catalog' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              {canManageChapter && (
+                <div
+                  style={{
+                    background: '#ffffff',
+                    borderRadius: '14px',
+                    border: '1px solid #e2e8f0',
+                    padding: '10px 14px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '10px'
+                  }}
+                >
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => setCatalogViewMode('mine')}
+                      style={{
+                        background: catalogViewMode === 'mine' ? '#005696' : '#f1f5f9',
+                        color: catalogViewMode === 'mine' ? '#ffffff' : '#334155',
+                        border: 'none',
+                        padding: '8px 14px',
+                        borderRadius: '9px',
+                        fontSize: '0.8rem',
+                        fontWeight: '700',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      My Products &amp; Services ({userProducts.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCatalogViewMode('all')}
+                      style={{
+                        background: catalogViewMode === 'all' ? '#005696' : '#f1f5f9',
+                        color: catalogViewMode === 'all' ? '#ffffff' : '#334155',
+                        border: 'none',
+                        padding: '8px 14px',
+                        borderRadius: '9px',
+                        fontSize: '0.8rem',
+                        fontWeight: '700',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      All Chapter Products &amp; Services ({totalChapterProductsCount})
+                    </button>
+                  </div>
+                  <span style={{ fontSize: '0.74rem', color: '#64748b', fontWeight: '600' }}>
+                    Admin Oversight: Every member’s created products &amp; services appear live in All Chapter Products.
+                  </span>
+                </div>
+              )}
+
+              {canManageChapter && catalogViewMode === 'all' ? (
+                <AdminProductsCatalogPanel
+                  members={chapterMembersList}
+                  onOpenAddForMember={(memberId) => openAddProductModal(memberId)}
+                  onEditMemberProduct={(memberId, prod, idx) => openEditProductModal(prod, idx, memberId)}
+                  onDeleteMemberProduct={(memberId, idx, prodName) => handleDeleteProduct(idx, memberId, prodName)}
+                  onToggleFeaturedMemberProduct={handleToggleFeaturedMemberProduct}
+                  onVisitUrl={(hashUrl) => {
+                    window.location.hash = hashUrl;
+                    if (onExitToWebsite) onExitToWebsite();
+                  }}
+                />
+              ) : (
+                <>
               <div style={{
                 background: '#ffffff',
                 borderRadius: '16px',
@@ -4303,16 +4576,16 @@ END:VCARD`;
                     padding: '3px 10px',
                     borderRadius: '12px'
                   }}>
-                    {currentUser.businessCategory}
+                    {currentUser.businessCategory || 'Member Business'}
                   </span>
                   <h2 style={{ fontSize: '1.4rem', fontWeight: '800', color: '#0f172a', margin: '8px 0 4px 0' }}>
-                    {currentUser.businessName}
+                    {currentUser.businessName || currentUser.fullName}
                   </h2>
                   <p style={{ fontSize: '0.84rem', color: '#64748b', margin: '0 0 8px 0' }}>
-                    {currentUser.businessTagline}
+                    {currentUser.businessTagline || 'Add your products and services below — they appear on your public member page and the Admin directory.'}
                   </p>
                   <div style={{ fontSize: '0.8rem', color: '#005696' }}>
-                    📍 {currentUser.businessAddress}
+                    📍 {currentUser.businessAddress || 'Tirupati, AP'}
                   </div>
                 </div>
 
@@ -4362,7 +4635,7 @@ END:VCARD`;
                     <span>All Products Page</span>
                   </button>
                   <button
-                    onClick={openAddProductModal}
+                    onClick={() => openAddProductModal(currentUser.id)}
                     style={{
                       background: '#005696',
                       color: '#ffffff',
@@ -4398,7 +4671,7 @@ END:VCARD`;
                     SPECIAL JAYCEE PRIVILEGE OFFER
                   </div>
                   <div style={{ fontSize: '0.96rem', fontWeight: '700', color: '#005696' }}>
-                    {currentUser.memberDiscount}
+                    {currentUser.memberDiscount || 'Set your Jaycee member offer in My Profile & Business'}
                   </div>
                 </div>
                 <span style={{
@@ -4424,6 +4697,21 @@ END:VCARD`;
                   Catalog Items ({userProducts.length})
                 </h3>
 
+                {userProducts.length === 0 ? (
+                  <div style={{ border: '1px dashed #cbd5e1', borderRadius: '14px', padding: '32px 20px', textAlign: 'center', color: '#64748b' }}>
+                    <Package size={32} color="#94a3b8" style={{ margin: '0 auto 10px' }} />
+                    <div style={{ fontWeight: '700', color: '#0f172a', marginBottom: '4px' }}>No Products or Services Added Yet</div>
+                    <div style={{ fontSize: '0.82rem', marginBottom: '14px' }}>Add your offerings so fellow Jaycees, public visitors, and Chapter Admins can discover and refer your business.</div>
+                    <button
+                      type="button"
+                      onClick={() => openAddProductModal(currentUser.id)}
+                      style={{ background: '#005696', color: '#ffffff', border: 'none', padding: '8px 16px', borderRadius: '8px', fontSize: '0.82rem', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                    >
+                      <PlusCircle size={15} />
+                      <span>Create Your First Product / Service</span>
+                    </button>
+                  </div>
+                ) : (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
                   {userProducts.map((rawProd, idx) => {
                     const slug = rawProd.slug || slugifyProductName(rawProd.name, idx);
@@ -4442,6 +4730,13 @@ END:VCARD`;
                           gap: '10px'
                         }}
                       >
+                        {rawProd.image && (
+                          <img
+                            src={rawProd.image}
+                            alt={rawProd.name}
+                            style={{ width: '100%', height: '130px', objectFit: 'cover', borderRadius: '10px', border: '1px solid #e2e8f0' }}
+                          />
+                        )}
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
                           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                             <span style={{
@@ -4467,7 +4762,7 @@ END:VCARD`;
                           </div>
                           <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
                             <button
-                              onClick={() => openEditProductModal(rawProd, idx)}
+                              onClick={() => openEditProductModal(rawProd, idx, currentUser.id)}
                               title="Edit product"
                               style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '4px 7px', color: '#005696', cursor: 'pointer' }}
                             >
@@ -4524,7 +4819,10 @@ END:VCARD`;
                     );
                   })}
                 </div>
+                )}
               </div>
+                </>
+              )}
             </div>
           )}
 
@@ -5128,222 +5426,43 @@ END:VCARD`;
           )}
 
           {/* ===================================================================
-              VIEW: CHAPTER CALENDAR & SCHEDULED ALERTS
+              VIEW: TIRUPATI PROJECTS & PARTNER LO PROMOTIONS
+             =================================================================== */}
+          {activeTab === 'projects' && (
+            <ProjectsPromotionsTab
+              projects={projectsList}
+              currentUser={currentUser}
+              members={chapterMembersList}
+              canCreateProject={canCreateProject}
+              canManageAllProjects={canManagePrograms}
+              onSaveProject={handleSaveProject}
+              onDeleteProject={handleDeleteProject}
+              onToast={showToast}
+            />
+          )}
+
+          {/* ===================================================================
+              VIEW: CHAPTER CALENDAR & SCHEDULED ALERTS (MONTHLY GRID + MONTH EVENTS)
              =================================================================== */}
           {activeTab === 'calendar' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-              <div style={{
-                background: '#ffffff',
-                borderRadius: '16px',
-                border: '1px solid #e2e8f0',
-                padding: '20px',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: '14px',
-                boxShadow: '0 1px 3px rgba(0,0,0,0.03)'
-              }}>
-                <div>
-                  <h2 style={{ fontSize: '1.25rem', fontWeight: '800', color: '#0f172a', margin: '0 0 4px 0' }}>
-                    Chapter Calendar & Scheduled Alerts
-                  </h2>
-                  <p style={{ fontSize: '0.82rem', color: '#64748b', margin: 0 }}>
-                    Official schedule of General Body Meetings (GBM), Board Meets, Business Conclaves, and Fellowships.
-                  </p>
-                </div>
-
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                  <button
-                    onClick={handleExportCalendarCSV}
-                    style={{
-                      background: '#f1f5f9',
-                      color: '#0f172a',
-                      border: '1px solid #cbd5e1',
-                      padding: '9px 14px',
-                      borderRadius: '8px',
-                      fontSize: '0.82rem',
-                      fontWeight: '600',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px'
-                    }}
-                  >
-                    <Download size={15} />
-                    <span>Export CSV</span>
-                  </button>
-                  {canManageChapter && (
-                    <button
-                      onClick={() => setShowAddCalendarModal(true)}
-                      style={{
-                        background: '#005696',
-                        color: '#ffffff',
-                        border: 'none',
-                        padding: '9px 16px',
-                        borderRadius: '8px',
-                        fontSize: '0.82rem',
-                        fontWeight: '700',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        boxShadow: '0 2px 6px rgba(0, 86, 150, 0.25)'
-                      }}
-                    >
-                      <PlusCircle size={16} />
-                      <span>Schedule Chapter Event</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Event Filter Pills */}
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                {['ALL', 'GBM', 'BOARD_MEETING', 'TRAINING', 'FELLOWSHIP', 'COMMUNITY'].map(cat => (
-                  <button
-                    key={cat}
-                    onClick={() => setCalendarFilter(cat)}
-                    style={{
-                      background: calendarFilter === cat ? '#005696' : '#ffffff',
-                      color: calendarFilter === cat ? '#ffffff' : '#475569',
-                      border: '1px solid ' + (calendarFilter === cat ? '#005696' : '#cbd5e1'),
-                      padding: '6px 14px',
-                      borderRadius: '8px',
-                      fontSize: '0.78rem',
-                      fontWeight: '700',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    {(cat || '').replace(/_/g, ' ')}
-                  </button>
-                ))}
-              </div>
-
-              {/* Event Cards Grid */}
-              {calendarList.filter(ev => calendarFilter === 'ALL' || (ev.category || ev.type || '') === calendarFilter).length === 0 ? (
-                <div style={{ background: '#ffffff', border: '1px dashed #cbd5e1', borderRadius: '16px', padding: '36px 24px', textAlign: 'center', color: '#64748b' }}>
-                  <Calendar size={32} color="#94a3b8" style={{ margin: '0 auto 10px' }} />
-                  <div style={{ fontWeight: '700', color: '#0f172a', marginBottom: '4px' }}>No Chapter Events Scheduled Yet</div>
-                  <div style={{ fontSize: '0.82rem' }}>Add official BOD meetings, GB meetings, or chapter conclaves from the Add Event form.</div>
-                </div>
-              ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
-                {calendarList
-                  .filter(ev => calendarFilter === 'ALL' || (ev.category || ev.type || '') === calendarFilter)
-                  .map(event => (
-                    <div
-                      key={event.id}
-                      style={{
-                        background: '#ffffff',
-                        border: '1px solid #e2e8f0',
-                        borderRadius: '16px',
-                        padding: '20px',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '12px',
-                        boxShadow: '0 2px 8px rgba(0,0,0,0.03)'
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                        <span style={{
-                          background: '#e0f2fe',
-                          color: '#0369a1',
-                          fontSize: '0.72rem',
-                          fontWeight: '800',
-                          padding: '3px 10px',
-                          borderRadius: '8px',
-                          textTransform: 'uppercase'
-                        }}>
-                          {String(event.category || event.type || 'GBM').replace(/_/g, ' ')}
-                        </span>
-                        <span style={{
-                          background: '#dcfce7',
-                          color: '#15803d',
-                          fontSize: '0.7rem',
-                          fontWeight: '700',
-                          padding: '3px 8px',
-                          borderRadius: '8px'
-                        }}>
-                          {event.rsvpStatus || 'RSVP OPEN'}
-                        </span>
-                      </div>
-
-                      <h4 style={{ fontSize: '1.05rem', fontWeight: '800', color: '#0f172a', margin: 0 }}>
-                        {event.title}
-                      </h4>
-
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.8rem', color: '#475569' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
-                          <Calendar size={15} color="#005696" />
-                          <strong>{event.date}</strong> • {event.time}
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
-                          <MapPin size={15} color="#d97706" />
-                          <span>{event.venue}</span>
-                        </div>
-                        {event.dressCode && (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '0.74rem', color: '#64748b' }}>
-                            <span>👔 Dress Code: <strong>{event.dressCode}</strong></span>
-                          </div>
-                        )}
-                      </div>
-
-                      <p style={{ fontSize: '0.78rem', color: '#64748b', margin: 0, lineHeight: '1.4' }}>
-                        {event.description}
-                      </p>
-
-                      <div style={{
-                        marginTop: 'auto',
-                        paddingTop: '12px',
-                        borderTop: '1px solid #f1f5f9',
-                        display: 'flex',
-                        gap: '8px'
-                      }}>
-                        <button
-                          onClick={() => handleCopyBroadcastText(event)}
-                          style={{
-                            flex: 1,
-                            background: '#22c55e',
-                            color: '#ffffff',
-                            border: 'none',
-                            padding: '8px 10px',
-                            borderRadius: '8px',
-                            fontSize: '0.76rem',
-                            fontWeight: '700',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '5px'
-                          }}
-                        >
-                          <MessageCircle size={14} />
-                          <span>WhatsApp Broadcast</span>
-                        </button>
-                        {canManageChapter && (
-                          <button
-                            onClick={() => handleDeleteCalendarEvent(event.id)}
-                            style={{
-                              background: '#f1f5f9',
-                              color: '#dc2626',
-                              border: '1px solid #e2e8f0',
-                              padding: '8px',
-                              borderRadius: '8px',
-                              fontSize: '0.76rem',
-                              cursor: 'pointer'
-                            }}
-                            title="Delete Event"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-              </div>
-              )}
-            </div>
+            <MonthlyCalendarView
+              events={calendarList}
+              canCreate={canCreateCalendarEvent}
+              canManageEvent={(ev) => canManagePrograms || (isPartnerLeader && ev.createdById === currentUser.id)}
+              currentUserId={currentUser.id}
+              onCreateEvent={(prefillDate) =>
+                setProgramModalState({ mode: 'create', event: null, prefillDate })
+              }
+              onEditEvent={(ev) =>
+                setProgramModalState({ mode: 'edit', event: ev, prefillDate: ev.date || '' })
+              }
+              onNotifyEvent={(ev) =>
+                setProgramModalState({ mode: 'notify', event: ev, prefillDate: ev.date || '' })
+              }
+              onDeleteEvent={handleDeleteCalendarEvent}
+              onCopyBroadcast={handleCopyBroadcastText}
+              onExportCSV={handleExportCalendarCSV}
+            />
           )}
 
           {/* ===================================================================
@@ -6369,6 +6488,11 @@ END:VCARD`;
                 </form>
               )}
 
+              {/* Admin Email / SMTP Configuration & Live Test Mail */}
+              {canManageChapter && (
+                <SmtpSettingsCard defaultTestEmail={currentUser.email} onToast={showToast} />
+              )}
+
               {/* Invite / Setup Email Status Banner */}
               {inviteBanner && (
                 <div style={{
@@ -6599,6 +6723,7 @@ END:VCARD`;
                     { id: 'ALL', label: 'All Members' },
                     { id: 'president', label: 'President (Admin)' },
                     { id: 'officer', label: 'Officers' },
+                    { id: 'partner_leader', label: 'Tirupati Partner Leaders' },
                     { id: 'member', label: 'Members' }
                   ].map(tab => (
                     <button
@@ -6709,6 +6834,8 @@ END:VCARD`;
                                   ? '#f3e8ff' 
                                   : isPresidentRow 
                                   ? '#fef3c7' 
+                                  : user.role === 'partner_leader'
+                                  ? '#e0e7ff'
                                   : isOfficerRow 
                                   ? '#e0f2fe' 
                                   : '#d1fae5',
@@ -6716,6 +6843,8 @@ END:VCARD`;
                                   ? '#7e22ce' 
                                   : isPresidentRow 
                                   ? '#92400e' 
+                                  : user.role === 'partner_leader'
+                                  ? '#3730a3'
                                   : isOfficerRow 
                                   ? '#0369a1' 
                                   : '#065f46',
@@ -6725,7 +6854,15 @@ END:VCARD`;
                                 fontWeight: '800',
                                 textTransform: 'uppercase'
                               }}>
-                                {user.role === 'super_admin' ? 'Super Admin' : user.role === 'president' ? 'President' : user.role === 'officer' ? 'Officer' : 'Member'}
+                                {user.role === 'super_admin'
+                                  ? 'Super Admin'
+                                  : user.role === 'president'
+                                  ? 'President'
+                                  : user.role === 'partner_leader'
+                                  ? 'Partner LO Leader'
+                                  : user.role === 'officer'
+                                  ? 'Officer'
+                                  : 'Member'}
                               </span>
                             </td>
 
@@ -6797,6 +6934,7 @@ END:VCARD`;
                                       const nextRole = e.target.value;
                                       let nextDesig = user.designation;
                                       if (nextRole === 'officer' && user.role !== 'officer') nextDesig = 'Director (Portfolio)';
+                                      if (nextRole === 'partner_leader' && user.role !== 'partner_leader') nextDesig = 'LO President / Secretary';
                                       if (nextRole === 'member') nextDesig = 'Active Member / Entrepreneur';
                                       if (nextRole === 'president') nextDesig = 'Chapter President (2026)';
                                       handleUpdateUserRole(user.id, nextRole, nextDesig);
@@ -6814,6 +6952,7 @@ END:VCARD`;
                                   >
                                     <option value="member">General Member</option>
                                     <option value="officer">Chapter Officer</option>
+                                    <option value="partner_leader">Partner LO Leader (Projects)</option>
                                     <option value="president">President (Admin)</option>
                                   </select>
 
@@ -8029,6 +8168,71 @@ END:VCARD`;
                 </div>
               </div>
 
+              {/* Chapter Affiliation (Host LO vs Tirupati Partner LO President/Secretary) */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '10px' }}>
+                <div>
+                  <label style={{ fontSize: '0.72rem', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: '700' }}>
+                    Chapter Affiliation
+                  </label>
+                  <select
+                    value={newUserForm.affiliationType || 'HOST_LO'}
+                    onChange={(e) => {
+                      const nextAff = e.target.value;
+                      setNewUserForm({
+                        ...newUserForm,
+                        affiliationType: nextAff,
+                        role: nextAff === 'OTHER_LO' ? 'partner_leader' : (newUserForm.role === 'partner_leader' ? 'member' : newUserForm.role),
+                        homeChapter: nextAff === 'OTHER_LO' ? 'JCI Tirupati' : 'JCI Tirupati Innovations',
+                        designation: nextAff === 'OTHER_LO' ? 'LO President' : newUserForm.designation
+                      });
+                    }}
+                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '7px 10px', fontSize: '0.8rem', background: '#ffffff' }}
+                  >
+                    <option value="HOST_LO">JCI Tirupati Innovations (Host LO)</option>
+                    <option value="OTHER_LO">Other Tirupati JCI LO (President / Secretary)</option>
+                  </select>
+                </div>
+
+                {newUserForm.affiliationType === 'OTHER_LO' ? (
+                  <div>
+                    <label style={{ fontSize: '0.72rem', color: '#4338ca', display: 'block', marginBottom: '4px', fontWeight: '700' }}>
+                      Tirupati Partner Chapter (LO)
+                    </label>
+                    <select
+                      value={newUserForm.homeChapter || 'JCI Tirupati'}
+                      onChange={(e) => setNewUserForm({ ...newUserForm, homeChapter: e.target.value })}
+                      style={{ width: '100%', border: '1px solid #818cf8', borderRadius: '8px', padding: '7px 10px', fontSize: '0.8rem', background: '#eef2ff', color: '#312e81', fontWeight: '700' }}
+                    >
+                      <option value="JCI Tirupati">JCI Tirupati</option>
+                      <option value="JCI Tirupati Odyssey">JCI Tirupati Odyssey</option>
+                      <option value="JCI Tirupati Power">JCI Tirupati Power</option>
+                      <option value="JCI Tirupati Smart City">JCI Tirupati Smart City</option>
+                      <option value="Other">Other Tirupati / Zone XXVI LO</option>
+                    </select>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', alignItems: 'center', fontSize: '0.72rem', color: '#64748b', lineHeight: 1.4 }}>
+                    Select "Other Tirupati JCI LO" to create a login for another Tirupati LO President or Secretary to create &amp; promote projects.
+                  </div>
+                )}
+              </div>
+
+              {newUserForm.affiliationType === 'OTHER_LO' && newUserForm.homeChapter === 'Other' && (
+                <div>
+                  <label style={{ fontSize: '0.74rem', color: '#4338ca', display: 'block', marginBottom: '4px', fontWeight: '700' }}>
+                    Specify Partner JCI LO Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. JCI Tirupati Golden"
+                    value={newUserForm.customChapter || ''}
+                    onChange={(e) => setNewUserForm({ ...newUserForm, customChapter: e.target.value })}
+                    style={{ width: '100%', border: '1px solid #818cf8', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
+                  />
+                </div>
+              )}
+
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <div>
                   <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>
@@ -8039,12 +8243,15 @@ END:VCARD`;
                     onChange={(e) => {
                       const selectedType = memberTypes.find(t => t.id === e.target.value);
                       if (selectedType) {
+                        const isPartnerType = selectedType.baseRole === 'partner_leader';
                         setNewUserForm({
                           ...newUserForm,
                           memberTypeId: selectedType.id,
                           memberTypeName: selectedType.name,
                           memberTypeSection: selectedType.section,
                           role: selectedType.baseRole,
+                          affiliationType: isPartnerType ? 'OTHER_LO' : newUserForm.affiliationType,
+                          homeChapter: isPartnerType && newUserForm.homeChapter === 'JCI Tirupati Innovations' ? 'JCI Tirupati' : newUserForm.homeChapter,
                           designation: selectedType.portfolios[0] || selectedType.name
                         });
                       }
@@ -8479,6 +8686,25 @@ END:VCARD`;
             </div>
 
             <form onSubmit={handleAddProduct} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {canManageChapter && editingProductIndex === null && (
+                <div>
+                  <label style={{ fontSize: '0.74rem', color: '#475569', fontWeight: '700', display: 'block', marginBottom: '4px' }}>
+                    Offering Owner (Member)
+                  </label>
+                  <select
+                    value={productTargetMemberId || currentUser.id}
+                    onChange={(e) => setProductTargetMemberId(e.target.value)}
+                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem', background: '#f8fafc' }}
+                  >
+                    {chapterMembersList.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.fullName} {m.businessName ? `(${m.businessName})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div>
                 <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px' }}>Offering Name *</label>
                 <input
@@ -8559,14 +8785,36 @@ END:VCARD`;
                   />
                 </div>
                 <div>
-                  <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px' }}>Image URL (Optional)</label>
-                  <input
-                    type="url"
-                    placeholder="https://..."
-                    value={newProductForm.image}
-                    onChange={(e) => setNewProductForm({ ...newProductForm, image: e.target.value })}
-                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
-                  />
+                  <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px' }}>Image URL or Upload (Optional)</label>
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    <input
+                      type="text"
+                      placeholder="https://... or upload"
+                      value={newProductForm.image}
+                      onChange={(e) => setNewProductForm({ ...newProductForm, image: e.target.value })}
+                      style={{ flex: 1, minWidth: 0, border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 10px', fontSize: '0.82rem' }}
+                    />
+                    <label
+                      style={{
+                        background: '#eff6ff',
+                        color: '#005696',
+                        border: '1px solid #bae6fd',
+                        borderRadius: '8px',
+                        padding: '0 10px',
+                        fontSize: '0.74rem',
+                        fontWeight: '700',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
+                      <Upload size={13} />
+                      <span>Upload</span>
+                      <input type="file" accept="image/*" onChange={handleProductImageUpload} style={{ display: 'none' }} />
+                    </label>
+                  </div>
                 </div>
               </div>
 
@@ -9467,140 +9715,18 @@ END:VCARD`;
       )}
 
       {/* =========================================================================
-          SUB-MODAL: SCHEDULE CHAPTER EVENT (CALENDAR)
+          SUB-MODAL: CREATE / EDIT / NOTIFY PROGRAM OR ACTIVITY (CALENDAR)
          ========================================================================= */}
-      {showAddCalendarModal && (
-        <div style={{
-          position: 'fixed',
-          inset: 0,
-          zIndex: 1300,
-          background: 'rgba(15, 23, 42, 0.6)',
-          backdropFilter: 'blur(4px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '16px'
-        }}>
-          <div style={{
-            background: '#ffffff',
-            borderRadius: '16px',
-            width: '100%',
-            maxWidth: '500px',
-            padding: '24px',
-            boxShadow: '0 20px 40px rgba(0,0,0,0.1)'
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <h3 style={{ fontSize: '1.15rem', fontWeight: '800', color: '#0f172a', margin: 0 }}>
-                Schedule Chapter Meeting / Event
-              </h3>
-              <button onClick={() => setShowAddCalendarModal(false)} style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer' }}>
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleAddCalendarSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <div>
-                <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Event Title</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. 10th General Body Meeting & B2B Trade Conclave"
-                  value={newCalendarForm.title}
-                  onChange={(e) => setNewCalendarForm({ ...newCalendarForm, title: e.target.value })}
-                  style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
-                />
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                <div>
-                  <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Category</label>
-                  <select
-                    value={newCalendarForm.category}
-                    onChange={(e) => setNewCalendarForm({ ...newCalendarForm, category: e.target.value })}
-                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
-                  >
-                    <option value="GBM">GBM (General Body Meeting)</option>
-                    <option value="BOARD_MEETING">Board of Directors Meeting</option>
-                    <option value="TRAINING">Training / Workshop</option>
-                    <option value="FELLOWSHIP">Fellowship & Family Night</option>
-                    <option value="COMMUNITY">Community Impact Project</option>
-                  </select>
-                </div>
-                <div>
-                  <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Date</label>
-                  <input
-                    type="date"
-                    required
-                    value={newCalendarForm.date}
-                    onChange={(e) => setNewCalendarForm({ ...newCalendarForm, date: e.target.value })}
-                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
-                  />
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                <div>
-                  <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Time</label>
-                  <input
-                    type="text"
-                    placeholder="06:30 PM - 08:30 PM"
-                    value={newCalendarForm.time}
-                    onChange={(e) => setNewCalendarForm({ ...newCalendarForm, time: e.target.value })}
-                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Dress Code</label>
-                  <input
-                    type="text"
-                    placeholder="Jaycee Formal with Pin"
-                    value={newCalendarForm.dressCode}
-                    onChange={(e) => setNewCalendarForm({ ...newCalendarForm, dressCode: e.target.value })}
-                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Venue</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Hotel Bliss, Renigunta Road, Tirupati"
-                  value={newCalendarForm.venue}
-                  onChange={(e) => setNewCalendarForm({ ...newCalendarForm, venue: e.target.value })}
-                  style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
-                />
-              </div>
-
-              <div>
-                <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>Agenda Notes</label>
-                <textarea
-                  rows={2}
-                  placeholder="Key agenda points to be discussed..."
-                  value={newCalendarForm.description}
-                  onChange={(e) => setNewCalendarForm({ ...newCalendarForm, description: e.target.value })}
-                  style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
-                />
-              </div>
-
-              <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
-                <button
-                  type="button"
-                  onClick={() => setShowAddCalendarModal(false)}
-                  style={{ flex: 1, background: '#f1f5f9', border: 'none', color: '#475569', padding: '9px', borderRadius: '8px', fontSize: '0.82rem', cursor: 'pointer' }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  style={{ flex: 1, background: '#005696', border: 'none', color: '#ffffff', padding: '9px', borderRadius: '8px', fontSize: '0.82rem', fontWeight: '700', cursor: 'pointer' }}
-                >
-                  Publish to Calendar
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {programModalState && (
+        <ProgramEventModal
+          mode={programModalState.mode}
+          initialEvent={programModalState.event}
+          prefillDate={programModalState.prefillDate}
+          currentUser={currentUser}
+          members={chapterMembersList}
+          onClose={() => setProgramModalState(null)}
+          onSubmit={handleProgramModalSubmit}
+        />
       )}
 
       {/* Responsive & Sidebar Interaction Styles */}

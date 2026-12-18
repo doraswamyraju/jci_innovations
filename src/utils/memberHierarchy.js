@@ -42,6 +42,13 @@ export const DEFAULT_MEMBER_TYPES = [
     section: 'MEMBERS',
     baseRole: 'member',
     portfolios: ['Active Member / Entrepreneur', 'Charter Member', 'Lady Jaycee']
+  },
+  {
+    id: 'type-partner-leader',
+    name: 'Tirupati Partner LO Leaders',
+    section: 'PARTNER_LO',
+    baseRole: 'partner_leader',
+    portfolios: ['LO President', 'LO Secretary', 'LO Project Chairperson']
   }
 ];
 

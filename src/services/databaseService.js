@@ -261,26 +261,150 @@ export const DatabaseService = {
     return updated;
   },
 
-  // CALENDAR
+  // CALENDAR (VPS Cloud Sync + Push & Email Dispatch)
   getCalendar: async () => {
-    const raw = loadStoredData('jci_db_calendar', []);
+    const res = await apiGet('/api/calendar');
+    if (res.ok && Array.isArray(res.data?.events)) {
+      const clean = res.data.events.filter(c => c && !LEGACY_CALENDAR_IDS.has(c.id));
+      saveStoredData('jci_calendar', clean);
+      saveStoredData('jci_db_calendar', clean);
+      return clean;
+    }
+    const raw = loadStoredData('jci_calendar', loadStoredData('jci_db_calendar', []));
     return Array.isArray(raw) ? raw.filter(c => c && !LEGACY_CALENDAR_IDS.has(c.id)) : [];
   },
-  saveCalendarEvent: async (event, currentList) => {
+  saveCalendarEvent: async (event, currentList = [], options = {}) => {
     const normalized = {
       ...event,
       category: event.category || event.type || 'GBM',
-      type: event.type || event.category || 'GBM'
+      type: event.type || event.category || 'GBM',
+      chapter: event.chapter || 'JCI Tirupati Innovations',
+      rsvpStatus: event.rsvpStatus || 'RSVP OPEN',
+      publishToPublic: event.publishToPublic !== false
     };
-    const updated = [normalized, ...currentList.filter(c => c.id !== event.id)];
+    const exists = (Array.isArray(currentList) ? currentList : []).some(c => c.id === normalized.id);
+    const localUpdated = exists
+      ? currentList.map(c => (c.id === normalized.id ? normalized : c))
+      : [normalized, ...(Array.isArray(currentList) ? currentList : [])];
+    saveStoredData('jci_calendar', localUpdated);
+    saveStoredData('jci_db_calendar', localUpdated);
+
+    const res = await apiPost('/api/calendar', {
+      action: exists ? 'update' : 'create',
+      event: normalized,
+      notifyUserIds: options.notifyUserIds ?? [],
+      sendPush: Boolean(options.sendPush),
+      sendEmail: Boolean(options.sendEmail)
+    });
+
+    if (res.ok && Array.isArray(res.data?.events)) {
+      const clean = res.data.events.filter(c => c && !LEGACY_CALENDAR_IDS.has(c.id));
+      saveStoredData('jci_calendar', clean);
+      saveStoredData('jci_db_calendar', clean);
+      return {
+        ok: true,
+        events: clean,
+        event: res.data.event || normalized,
+        pushCount: res.data.pushCount || 0,
+        emailSummary: res.data.emailSummary || null
+      };
+    }
+    return {
+      ok: false,
+      events: localUpdated,
+      event: normalized,
+      pushCount: 0,
+      emailSummary: null,
+      error: res.error || 'Could not reach calendar API'
+    };
+  },
+  notifyCalendarEvent: async (eventId, { notifyUserIds = 'ALL', sendPush = true, sendEmail = true } = {}) => {
+    const res = await apiPost('/api/calendar', {
+      action: 'notify',
+      eventId,
+      notifyUserIds,
+      sendPush,
+      sendEmail
+    });
+    if (res.ok && Array.isArray(res.data?.events)) {
+      saveStoredData('jci_calendar', res.data.events);
+      saveStoredData('jci_db_calendar', res.data.events);
+    }
+    return res;
+  },
+  deleteCalendarEvent: async (eventId, currentList = []) => {
+    const updated = (Array.isArray(currentList) ? currentList : []).filter(c => c.id !== eventId);
+    saveStoredData('jci_calendar', updated);
     saveStoredData('jci_db_calendar', updated);
+    const res = await apiPost('/api/calendar', { action: 'delete', eventId });
+    if (res.ok && Array.isArray(res.data?.events)) {
+      saveStoredData('jci_calendar', res.data.events);
+      saveStoredData('jci_db_calendar', res.data.events);
+      return res.data.events;
+    }
     return updated;
   },
-  deleteCalendarEvent: async (eventId, currentList) => {
-    const updated = currentList.filter(c => c.id !== eventId);
-    saveStoredData('jci_db_calendar', updated);
-    return updated;
+
+  // TIRUPATI CHAPTER PROJECTS & PARTNER LO PROMOTIONS
+  getProjects: async () => {
+    const res = await apiGet('/api/projects');
+    if (res.ok && Array.isArray(res.data?.projects)) {
+      saveStoredData('jci_projects', res.data.projects);
+      return res.data.projects;
+    }
+    const raw = loadStoredData('jci_projects', []);
+    return Array.isArray(raw) ? raw : [];
   },
+  saveProject: async (project, currentList = [], options = {}) => {
+    const exists = (Array.isArray(currentList) ? currentList : []).some(p => p.id === project.id);
+    const localUpdated = exists
+      ? currentList.map(p => (p.id === project.id ? project : p))
+      : [project, ...(Array.isArray(currentList) ? currentList : [])];
+    saveStoredData('jci_projects', localUpdated);
+
+    const res = await apiPost('/api/projects', {
+      action: exists ? 'update' : 'create',
+      project,
+      notifyUserIds: options.notifyUserIds ?? [],
+      sendPush: Boolean(options.sendPush),
+      sendEmail: Boolean(options.sendEmail)
+    });
+    if (res.ok && Array.isArray(res.data?.projects)) {
+      saveStoredData('jci_projects', res.data.projects);
+      if (Array.isArray(res.data?.events)) {
+        saveStoredData('jci_calendar', res.data.events);
+      }
+      return {
+        ok: true,
+        projects: res.data.projects,
+        project: res.data.project || project,
+        events: res.data.events || null,
+        pushCount: res.data.pushCount || 0,
+        emailSummary: res.data.emailSummary || null
+      };
+    }
+    return {
+      ok: false,
+      projects: localUpdated,
+      project,
+      error: res.error || 'Could not sync project to server'
+    };
+  },
+  deleteProject: async (projectId, currentList = []) => {
+    const updated = (Array.isArray(currentList) ? currentList : []).filter(p => p.id !== projectId);
+    saveStoredData('jci_projects', updated);
+    const res = await apiPost('/api/projects', { action: 'delete', projectId });
+    if (res.ok && Array.isArray(res.data?.projects)) {
+      saveStoredData('jci_projects', res.data.projects);
+      return { projects: res.data.projects, events: res.data.events || null };
+    }
+    return { projects: updated, events: null };
+  },
+
+  // SMTP MAIL STATUS, CONFIGURATION & TEST
+  getMailStatus: async () => apiGet('/api/mail/status'),
+  saveMailConfig: async (config) => apiPost('/api/mail/config', config),
+  sendTestMail: async (toEmail) => apiPost('/api/mail/test', { toEmail }),
 
   // SHOWCASE & SPOTLIGHT
   getSchedule: async () => {

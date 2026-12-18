@@ -11,17 +11,80 @@ import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, '..');
 const DATA_DIR = path.join(__dirname, 'data');
 const STORE_PATH = path.join(DATA_DIR, 'store.json');
 
+// Load .env files automatically (PM2 / node does not load .env by default)
+function loadEnvFile(filePath) {
+  try {
+    if (!fs.existsSync(filePath)) return;
+    const raw = fs.readFileSync(filePath, 'utf8');
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const cleaned = trimmed.startsWith('export ') ? trimmed.slice(7).trim() : trimmed;
+      const eqIdx = cleaned.indexOf('=');
+      if (eqIdx <= 0) continue;
+      const key = cleaned.slice(0, eqIdx).trim();
+      let val = cleaned.slice(eqIdx + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (key && (process.env[key] === undefined || process.env[key] === '')) {
+        process.env[key] = val;
+      }
+    }
+  } catch (err) {
+    console.warn(`Could not read env file ${filePath}:`, err.message);
+  }
+}
+
+loadEnvFile(path.join(ROOT_DIR, '.env'));
+loadEnvFile(path.join(__dirname, '.env'));
+
 const PORT = Number(process.env.MAIL_SERVER_PORT || 4050);
-const SMTP_HOST = process.env.SMTP_HOST || '';
-const SMTP_PORT = Number(process.env.SMTP_PORT || 587);
-const SMTP_USER = process.env.SMTP_USER || '';
-const SMTP_PASS = process.env.SMTP_PASS || '';
-const SMTP_FROM =
-  process.env.SMTP_FROM ||
-  `"JCI Tirupati Innovations" <${SMTP_USER || 'connect@jcitirupatiinnovations.org'}>`;
+
+function getSmtpConfig(store = null) {
+  const saved = store && store.smtpConfig && typeof store.smtpConfig === 'object' ? store.smtpConfig : null;
+  const host = String(saved?.host || process.env.SMTP_HOST || '').trim();
+  const port = Number(saved?.port || process.env.SMTP_PORT || 465);
+  const user = String(saved?.user || process.env.SMTP_USER || '').trim();
+  const pass = String(saved?.pass || process.env.SMTP_PASS || '').trim();
+  const rawFrom = String(saved?.from || process.env.SMTP_FROM || '').trim();
+  const from = rawFrom || (user ? `"JCI Tirupati Innovations" <${user}>` : '');
+  const source = saved?.host || saved?.user ? 'admin_settings' : process.env.SMTP_HOST || process.env.SMTP_USER ? 'env' : 'unconfigured';
+  return {
+    host,
+    port: Number.isFinite(port) && port > 0 ? port : 465,
+    secure: port === 465,
+    user,
+    pass,
+    from,
+    source,
+    configured: Boolean(host && user && pass)
+  };
+}
+
+async function createSmtpTransporter(store = null) {
+  const cfg = getSmtpConfig(store);
+  if (!cfg.configured) {
+    throw new Error('SMTP is not configured. Set SMTP_HOST, SMTP_USER, and SMTP_PASS in .env or configure SMTP in Admin Portal.');
+  }
+  const nodemailer = await import('nodemailer');
+  const transporter = nodemailer.default.createTransport({
+    host: cfg.host,
+    port: cfg.port,
+    secure: cfg.port === 465,
+    auth: {
+      user: cfg.user,
+      pass: cfg.pass
+    },
+    connectionTimeout: 15000,
+    greetingTimeout: 15000
+  });
+  return { transporter, cfg };
+}
 
 const sseClients = new Set();
 
@@ -55,8 +118,11 @@ const DEFAULT_STORE = {
   memberTypes: null,
   connectFeed: [],
   leads: [],
+  calendarEvents: [],
+  projects: [],
   notifications: [],
-  deviceTokens: {}
+  deviceTokens: {},
+  smtpConfig: null
 };
 
 function readStore() {
@@ -66,15 +132,21 @@ function readStore() {
     }
     const raw = fs.readFileSync(STORE_PATH, 'utf8');
     const parsed = JSON.parse(raw || '{}');
+    const legacyEvents = Array.isArray(parsed?.siteSettings?.publicEvents) ? parsed.siteSettings.publicEvents : [];
+    const storedCalendar = Array.isArray(parsed.calendarEvents) ? parsed.calendarEvents : [];
+    const mergedCalendar = storedCalendar.length > 0 ? storedCalendar : legacyEvents;
     return {
       ...DEFAULT_STORE,
       ...parsed,
       deletedUserKeys: Array.isArray(parsed.deletedUserKeys) ? parsed.deletedUserKeys : [],
       connectFeed: Array.isArray(parsed.connectFeed) ? parsed.connectFeed : [],
       leads: Array.isArray(parsed.leads) ? parsed.leads : [],
+      calendarEvents: mergedCalendar,
+      projects: Array.isArray(parsed.projects) ? parsed.projects : [],
       notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
       deviceTokens:
-        parsed.deviceTokens && typeof parsed.deviceTokens === 'object' ? parsed.deviceTokens : {}
+        parsed.deviceTokens && typeof parsed.deviceTokens === 'object' ? parsed.deviceTokens : {},
+      smtpConfig: parsed.smtpConfig && typeof parsed.smtpConfig === 'object' ? parsed.smtpConfig : null
     };
   } catch (err) {
     console.error('Store read error:', err);
@@ -150,17 +222,8 @@ function buildHtmlEmail({ fullName, designation, membershipId, setupUrl, type })
   `;
 }
 
-async function sendViaNodemailer(payload) {
-  const nodemailer = await import('nodemailer');
-  const transporter = nodemailer.default.createTransport({
-    host: SMTP_HOST,
-    port: SMTP_PORT,
-    secure: SMTP_PORT === 465,
-    auth: {
-      user: SMTP_USER,
-      pass: SMTP_PASS
-    }
-  });
+async function sendViaNodemailer(payload, store = null) {
+  const { transporter, cfg } = await createSmtpTransporter(store);
 
   const subject =
     payload.type === 'APPROVED'
@@ -168,26 +231,157 @@ async function sendViaNodemailer(payload) {
       : 'Action Required: Setup Your JCI Tirupati Innovations Account';
 
   await transporter.sendMail({
-    from: SMTP_FROM,
+    from: cfg.from,
     to: payload.toEmail,
     subject,
     html: buildHtmlEmail(payload)
   });
 }
 
-async function sendLeadAlertEmail({ toEmail, recipientName, lead }) {
-  if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS || !toEmail) return;
-  try {
-    const nodemailer = await import('nodemailer');
-    const transporter = nodemailer.default.createTransport({
-      host: SMTP_HOST,
-      port: SMTP_PORT,
-      secure: SMTP_PORT === 465,
-      auth: {
-        user: SMTP_USER,
-        pass: SMTP_PASS
+function buildProgramEmailHtml(item, kind = 'EVENT') {
+  const isProject = kind === 'PROJECT';
+  const badge = isProject
+    ? `${item.chapter || 'JCI TIRUPATI'} • PROJECT & PROMOTION`
+    : `${item.chapter || 'JCI TIRUPATI INNOVATIONS'} • OFFICIAL PROGRAM ALERT`;
+  const heading = item.title || 'Chapter Program & Activity';
+  const portalUrl = isProject
+    ? 'https://jcitirupatiinnovations.com/#activities'
+    : 'https://jcitirupatiinnovations.com/#portal/calendar';
+  return `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #f8fafc; padding: 24px;">
+      <div style="background: linear-gradient(135deg, #0b1f44 0%, #005696 100%); color: #ffffff; padding: 24px; border-radius: 16px 16px 0 0;">
+        <div style="font-size: 11px; font-weight: bold; color: #fbbf24; letter-spacing: 1px; text-transform: uppercase;">${badge}</div>
+        <h2 style="margin: 8px 0 0 0; font-size: 20px;">${heading}</h2>
+      </div>
+      <div style="background: #ffffff; padding: 24px; border: 1px solid #e2e8f0; border-radius: 0 0 16px 16px;">
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin-bottom: 18px; font-size: 14px; color: #0f172a; line-height: 1.7;">
+          <div><strong>Organizing LO:</strong> ${item.chapter || 'JCI Tirupati Innovations'}</div>
+          <div><strong>Category:</strong> ${String(item.category || 'PROGRAM').replace(/_/g, ' ')}</div>
+          ${item.date ? `<div><strong>Date:</strong> ${item.date}${item.time ? ` &nbsp;|&nbsp; <strong>Time:</strong> ${item.time}` : ''}</div>` : ''}
+          ${item.venue ? `<div><strong>Venue:</strong> ${item.venue}</div>` : ''}
+          ${item.dressCode ? `<div><strong>Dress Code:</strong> ${item.dressCode}</div>` : ''}
+          ${item.organizerName ? `<div><strong>Coordinator / Host:</strong> ${item.organizerName}${item.contactPhone ? ` (${item.contactPhone})` : ''}</div>` : ''}
+          ${item.description ? `<div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #e2e8f0;">${item.description}</div>` : ''}
+        </div>
+        <div style="text-align: center; margin: 22px 0;">
+          <a href="${item.registrationUrl || portalUrl}" style="display: inline-block; background: #005696; color: #ffffff; font-weight: bold; text-decoration: none; padding: 12px 26px; border-radius: 999px; font-size: 14px;">
+            ${isProject ? 'View Project & Participate →' : 'Open Chapter Calendar & Details →'}
+          </a>
+        </div>
+        <p style="color: #94a3b8; font-size: 12px; margin: 0;">JCI Tirupati Innovations • Zone XXVI (26) Digital Ecosystem</p>
+      </div>
+    </div>
+  `;
+}
+
+function resolveNotificationRecipients(usersList = [], notifyUserIds = []) {
+  const activeUsers = (Array.isArray(usersList) ? usersList : []).filter(
+    (u) =>
+      u &&
+      u.id &&
+      u.role !== 'super_admin' &&
+      String(u.status || '').trim().toLowerCase() !== 'suspended' &&
+      String(u.accountStatus || '').trim().toUpperCase() !== 'SUSPENDED'
+  );
+  if (notifyUserIds === 'ALL') return activeUsers;
+  if (!Array.isArray(notifyUserIds) || notifyUserIds.length === 0) return [];
+  const idSet = new Set(notifyUserIds.map((id) => String(id)));
+  return activeUsers.filter((u) => idSet.has(String(u.id)));
+}
+
+async function dispatchProgramNotifications(store, { item, notifyUserIds, sendPush = true, sendEmail = true, kind = 'EVENT' }) {
+  const recipients = resolveNotificationRecipients(store.users || [], notifyUserIds);
+  let nextNotifications = Array.isArray(store.notifications) ? store.notifications : [];
+  let pushCount = 0;
+  const recipientUserIds = [];
+
+  if (sendPush && recipients.length > 0) {
+    let notifState = { ...store, notifications: nextNotifications };
+    for (const user of recipients) {
+      recipientUserIds.push(user.id);
+      const resAppend = appendNotification(notifState, {
+        userId: user.id,
+        eventType: kind === 'PROJECT' ? 'PROJECT_PROMOTION' : 'CALENDAR_EVENT',
+        title: `${kind === 'PROJECT' ? 'Project' : 'Program'}: ${item.title}`,
+        desc: `${item.date || 'Upcoming'}${item.time ? ` • ${item.time}` : ''}${item.venue ? ` • ${item.venue}` : ''} (${item.chapter || 'JCI Tirupati Innovations'})`,
+        targetTab: kind === 'PROJECT' ? 'projects' : 'calendar'
+      });
+      notifState = { ...notifState, notifications: resAppend.nextNotifications };
+      pushCount += 1;
+    }
+    nextNotifications = notifState.notifications;
+  }
+
+  const emailSummary = {
+    configured: false,
+    attempted: 0,
+    sent: 0,
+    failed: 0,
+    error: ''
+  };
+
+  if (sendEmail && recipients.length > 0) {
+    const emailRecipients = recipients
+      .map((u) => ({ email: String(u.email || '').trim(), name: u.fullName || 'Jaycee Member' }))
+      .filter((r) => r.email && r.email.includes('@'));
+
+    emailSummary.attempted = emailRecipients.length;
+    const cfg = getSmtpConfig(store);
+    emailSummary.configured = cfg.configured;
+
+    if (!cfg.configured) {
+      emailSummary.failed = emailRecipients.length;
+      emailSummary.error = 'SMTP not configured on VPS (.env or Admin SMTP Settings).';
+    } else if (emailRecipients.length > 0) {
+      try {
+        const { transporter } = await createSmtpTransporter(store);
+        const subject =
+          kind === 'PROJECT'
+            ? `JCI Tirupati Project: ${item.title} (${item.chapter || 'Zone XXVI'})`
+            : `Program Alert: ${item.title}${item.date ? ` (${item.date})` : ''}`;
+        const html = buildProgramEmailHtml(item, kind);
+
+        const uniqueEmails = Array.from(new Set(emailRecipients.map((r) => r.email.toLowerCase())));
+        // Send in small BCC batches (up to 25 per batch) for speed and Hostinger rate-limit safety
+        const batchSize = 25;
+        for (let i = 0; i < uniqueEmails.length; i += batchSize) {
+          const batch = uniqueEmails.slice(i, i + batchSize);
+          try {
+            await transporter.sendMail({
+              from: cfg.from,
+              to: batch.length === 1 ? batch[0] : cfg.user,
+              bcc: batch.length > 1 ? batch : undefined,
+              subject,
+              html
+            });
+            emailSummary.sent += batch.length;
+          } catch (batchErr) {
+            emailSummary.failed += batch.length;
+            emailSummary.error = batchErr.message || 'SMTP batch send failed';
+            console.error('Program email batch failed:', batchErr);
+          }
+        }
+      } catch (err) {
+        emailSummary.failed = emailRecipients.length;
+        emailSummary.error = err.message || 'SMTP transport error';
+        console.error('Program email error:', err);
       }
-    });
+    }
+  }
+
+  return {
+    nextNotifications,
+    pushCount,
+    recipientUserIds,
+    emailSummary
+  };
+}
+
+async function sendLeadAlertEmail({ toEmail, recipientName, lead, store = null }) {
+  const cfg = getSmtpConfig(store);
+  if (!cfg.configured || !toEmail) return;
+  try {
+    const { transporter } = await createSmtpTransporter(store);
     const portalUrl = 'https://jcitirupatiinnovations.com/#portal/leads';
     const tempBadge = lead.temperature || 'Warm Referral';
     const estVal = Number(lead.estimatedValueINR || 0) > 0
@@ -219,7 +413,7 @@ async function sendLeadAlertEmail({ toEmail, recipientName, lead }) {
       </div>
     `;
     await transporter.sendMail({
-      from: SMTP_FROM,
+      from: cfg.from,
       to: toEmail,
       subject: `New Lead: ${lead.title} (${lead.clientName})`,
       html
@@ -548,7 +742,8 @@ const server = http.createServer(async (req, res) => {
           sendLeadAlertEmail({
             toEmail,
             recipientName: recipient?.fullName || incoming.assignedToName,
-            lead: incoming
+            lead: incoming,
+            store: nextStore
           });
         }
         admins.forEach((adm) => {
@@ -558,7 +753,8 @@ const server = http.createServer(async (req, res) => {
             sendLeadAlertEmail({
               toEmail: adm.email,
               recipientName: `${adm.fullName} (Chapter Admin Alert for ${incoming.assignedToName || 'Member'})`,
-              lead: incoming
+              lead: incoming,
+              store: nextStore
             });
           }
         });
@@ -765,6 +961,308 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  // Chapter Calendar & Program Announcements API (Persistent + Push + Email)
+  if (req.method === 'GET' && reqPath === '/api/calendar') {
+    const store = readStore();
+    return sendJson(res, 200, { ok: true, events: store.calendarEvents || [] });
+  }
+
+  if (req.method === 'POST' && reqPath === '/api/calendar') {
+    try {
+      const payload = await readJsonBody(req);
+      const store = readStore();
+      const action = payload.action || 'create';
+      const existingEvents = Array.isArray(store.calendarEvents) ? store.calendarEvents : [];
+      let nextEvents = existingEvents;
+      let savedEvent = null;
+
+      if ((action === 'create' || action === 'update') && payload.event) {
+        const incoming = payload.event;
+        const eventId = incoming.id || `cal-${Date.now()}`;
+        const existingRec = existingEvents.find((e) => e.id === eventId);
+        savedEvent = {
+          ...(existingRec || {}),
+          ...incoming,
+          id: eventId,
+          category: incoming.category || incoming.type || 'GBM',
+          type: incoming.type || incoming.category || 'GBM',
+          chapter: incoming.chapter || 'JCI Tirupati Innovations',
+          rsvpStatus: incoming.rsvpStatus || 'RSVP OPEN',
+          publishToPublic: incoming.publishToPublic !== false,
+          updatedAt: new Date().toISOString(),
+          createdAt: existingRec?.createdAt || incoming.createdAt || new Date().toISOString()
+        };
+        nextEvents = existingRec
+          ? existingEvents.map((e) => (e.id === eventId ? savedEvent : e))
+          : [savedEvent, ...existingEvents];
+      } else if (action === 'delete' && payload.eventId) {
+        nextEvents = existingEvents.filter((e) => e.id !== payload.eventId);
+      } else if (action === 'notify' && payload.eventId) {
+        savedEvent = existingEvents.find((e) => e.id === payload.eventId) || payload.event || null;
+      } else if (Array.isArray(payload.events)) {
+        nextEvents = payload.events;
+      }
+
+      const nextSiteSettings = {
+        ...(store.siteSettings || {}),
+        publicEvents: nextEvents.filter((e) => e && e.publishToPublic !== false)
+      };
+
+      let nextNotifications = store.notifications;
+      let pushCount = 0;
+      let recipientUserIds = [];
+      let emailSummary = { configured: getSmtpConfig(store).configured, attempted: 0, sent: 0, failed: 0, error: '' };
+
+      if (savedEvent && (payload.sendPush || payload.sendEmail)) {
+        const dispatchRes = await dispatchProgramNotifications(store, {
+          item: savedEvent,
+          notifyUserIds: payload.notifyUserIds ?? 'ALL',
+          sendPush: Boolean(payload.sendPush),
+          sendEmail: Boolean(payload.sendEmail),
+          kind: 'EVENT'
+        });
+        nextNotifications = dispatchRes.nextNotifications;
+        pushCount = dispatchRes.pushCount;
+        recipientUserIds = dispatchRes.recipientUserIds;
+        emailSummary = dispatchRes.emailSummary;
+        savedEvent = {
+          ...savedEvent,
+          lastNotifiedAt: new Date().toISOString(),
+          lastNotifiedCount: Math.max(pushCount, emailSummary.sent)
+        };
+        nextEvents = nextEvents.map((e) => (e.id === savedEvent.id ? savedEvent : e));
+        nextSiteSettings.publicEvents = nextEvents.filter((e) => e && e.publishToPublic !== false);
+      }
+
+      writeStore({
+        ...store,
+        calendarEvents: nextEvents,
+        siteSettings: nextSiteSettings,
+        notifications: nextNotifications
+      });
+
+      broadcastLeadEvent('calendar_event', {
+        action,
+        event: savedEvent,
+        eventId: savedEvent?.id || payload.eventId || null,
+        recipientUserIds,
+        sendPush: Boolean(payload.sendPush)
+      });
+
+      return sendJson(res, 200, {
+        ok: true,
+        event: savedEvent,
+        events: nextEvents,
+        pushCount,
+        emailSummary
+      });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  // Tirupati Chapter Projects & Partner LO Promotions API
+  if (req.method === 'GET' && reqPath === '/api/projects') {
+    const store = readStore();
+    return sendJson(res, 200, { ok: true, projects: store.projects || [] });
+  }
+
+  if (req.method === 'POST' && reqPath === '/api/projects') {
+    try {
+      const payload = await readJsonBody(req);
+      const store = readStore();
+      const action = payload.action || 'create';
+      const existingProjects = Array.isArray(store.projects) ? store.projects : [];
+      let nextProjects = existingProjects;
+      let savedProject = null;
+      let nextCalendar = Array.isArray(store.calendarEvents) ? store.calendarEvents : [];
+      let nextSiteSettings = { ...(store.siteSettings || {}) };
+
+      if ((action === 'create' || action === 'update') && payload.project) {
+        const incoming = payload.project;
+        const projectId = incoming.id || `proj-${Date.now()}`;
+        const existingRec = existingProjects.find((p) => p.id === projectId);
+        savedProject = {
+          ...(existingRec || {}),
+          ...incoming,
+          id: projectId,
+          chapter: incoming.chapter || 'JCI Tirupati Innovations',
+          category: incoming.category || 'COMMUNITY',
+          status: incoming.status || 'PUBLISHED',
+          updatedAt: new Date().toISOString(),
+          createdAt: existingRec?.createdAt || incoming.createdAt || new Date().toISOString()
+        };
+        nextProjects = existingRec
+          ? existingProjects.map((p) => (p.id === projectId ? savedProject : p))
+          : [savedProject, ...existingProjects];
+
+        // Optionally mirror onto shared Tirupati Calendar when date is provided & requested
+        if (savedProject.addToCalendar && savedProject.date) {
+          const calId = `cal-proj-${savedProject.id}`;
+          const calEntry = {
+            id: calId,
+            projectId: savedProject.id,
+            title: savedProject.title,
+            category: savedProject.affiliationType === 'OTHER_LO' ? 'PARTNER_LO' : (savedProject.category || 'PROJECT'),
+            type: savedProject.affiliationType === 'OTHER_LO' ? 'PARTNER_LO' : (savedProject.category || 'PROJECT'),
+            chapter: savedProject.chapter,
+            date: savedProject.date,
+            time: savedProject.time || '09:00 AM onwards',
+            venue: savedProject.venue || 'Tirupati',
+            description: savedProject.description || '',
+            image: savedProject.bannerImage || '',
+            organizerName: savedProject.createdByName || '',
+            contactPhone: savedProject.contactPhone || '',
+            registrationUrl: savedProject.registrationUrl || '',
+            rsvpStatus: 'OPEN FOR ALL',
+            publishToPublic: true,
+            createdById: savedProject.createdById || ''
+          };
+          const existsInCal = nextCalendar.some((c) => c.id === calId);
+          nextCalendar = existsInCal
+            ? nextCalendar.map((c) => (c.id === calId ? { ...c, ...calEntry } : c))
+            : [calEntry, ...nextCalendar];
+          nextSiteSettings.publicEvents = nextCalendar.filter((e) => e && e.publishToPublic !== false);
+        }
+      } else if (action === 'delete' && payload.projectId) {
+        nextProjects = existingProjects.filter((p) => p.id !== payload.projectId);
+        nextCalendar = nextCalendar.filter((c) => c.projectId !== payload.projectId);
+        nextSiteSettings.publicEvents = nextCalendar.filter((e) => e && e.publishToPublic !== false);
+      }
+
+      let nextNotifications = store.notifications;
+      let pushCount = 0;
+      let recipientUserIds = [];
+      let emailSummary = { configured: getSmtpConfig(store).configured, attempted: 0, sent: 0, failed: 0, error: '' };
+
+      if (savedProject && (payload.sendPush || payload.sendEmail)) {
+        const dispatchRes = await dispatchProgramNotifications(store, {
+          item: savedProject,
+          notifyUserIds: payload.notifyUserIds ?? 'ALL',
+          sendPush: Boolean(payload.sendPush),
+          sendEmail: Boolean(payload.sendEmail),
+          kind: 'PROJECT'
+        });
+        nextNotifications = dispatchRes.nextNotifications;
+        pushCount = dispatchRes.pushCount;
+        recipientUserIds = dispatchRes.recipientUserIds;
+        emailSummary = dispatchRes.emailSummary;
+      }
+
+      writeStore({
+        ...store,
+        projects: nextProjects,
+        calendarEvents: nextCalendar,
+        siteSettings: nextSiteSettings,
+        notifications: nextNotifications
+      });
+
+      broadcastLeadEvent('project_updated', {
+        action,
+        project: savedProject,
+        projectId: savedProject?.id || payload.projectId || null,
+        recipientUserIds
+      });
+
+      return sendJson(res, 200, {
+        ok: true,
+        project: savedProject,
+        projects: nextProjects,
+        events: nextCalendar,
+        pushCount,
+        emailSummary
+      });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  // SMTP Mail Status, Configuration & Live Diagnostic Test Endpoints
+  if (req.method === 'GET' && reqPath === '/api/mail/status') {
+    const store = readStore();
+    const cfg = getSmtpConfig(store);
+    return sendJson(res, 200, {
+      ok: true,
+      configured: cfg.configured,
+      source: cfg.source,
+      host: cfg.host,
+      port: cfg.port,
+      user: cfg.user,
+      from: cfg.from,
+      hasPassword: Boolean(cfg.pass)
+    });
+  }
+
+  if (req.method === 'POST' && reqPath === '/api/mail/config') {
+    try {
+      const payload = await readJsonBody(req, 256 * 1024);
+      const store = readStore();
+      const prev = store.smtpConfig || {};
+      const nextSmtp = {
+        host: String(payload.host ?? prev.host ?? '').trim(),
+        port: Number(payload.port ?? prev.port ?? 465) || 465,
+        user: String(payload.user ?? prev.user ?? '').trim(),
+        pass: payload.pass !== undefined && String(payload.pass).trim() !== ''
+          ? String(payload.pass).trim()
+          : String(prev.pass || process.env.SMTP_PASS || '').trim(),
+        from: String(payload.from ?? prev.from ?? '').trim(),
+        updatedAt: new Date().toISOString()
+      };
+      writeStore({ ...store, smtpConfig: nextSmtp });
+      const cfg = getSmtpConfig({ ...store, smtpConfig: nextSmtp });
+      return sendJson(res, 200, {
+        ok: true,
+        configured: cfg.configured,
+        source: cfg.source,
+        host: cfg.host,
+        port: cfg.port,
+        user: cfg.user,
+        from: cfg.from,
+        hasPassword: Boolean(cfg.pass)
+      });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  if (req.method === 'POST' && reqPath === '/api/mail/test') {
+    try {
+      const payload = await readJsonBody(req, 256 * 1024);
+      const toEmail = String(payload.toEmail || '').trim();
+      if (!toEmail || !toEmail.includes('@')) {
+        return sendJson(res, 400, { ok: false, error: 'Valid recipient email (toEmail) is required.' });
+      }
+      const store = readStore();
+      const { transporter, cfg } = await createSmtpTransporter(store);
+      await transporter.verify();
+      const info = await transporter.sendMail({
+        from: cfg.from,
+        to: toEmail,
+        subject: 'SMTP Test Successful — JCI Tirupati Innovations Portal',
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 540px; margin: 0 auto; padding: 24px; background: #f8fafc;">
+            <div style="background: #005696; color: #fff; padding: 18px 22px; border-radius: 12px 12px 0 0;">
+              <h2 style="margin: 0; font-size: 18px;">SMTP Delivery Verified ✓</h2>
+            </div>
+            <div style="background: #fff; padding: 20px 22px; border: 1px solid #e2e8f0; border-radius: 0 0 12px 12px; color: #334155; font-size: 14px; line-height: 1.6;">
+              <p style="margin-top: 0;">Your JCI Tirupati Innovations mail server is working properly.</p>
+              <p><strong>SMTP Host:</strong> ${cfg.host}:${cfg.port}<br/><strong>Sender:</strong> ${cfg.from}</p>
+              <p style="margin-bottom: 0; color: #64748b; font-size: 12px;">Sent at ${new Date().toISOString()}</p>
+            </div>
+          </div>
+        `
+      });
+      return sendJson(res, 200, {
+        ok: true,
+        message: `Test email sent to ${toEmail} via ${cfg.host}:${cfg.port}`,
+        messageId: info.messageId || ''
+      });
+    } catch (err) {
+      console.error('SMTP test error:', err);
+      return sendJson(res, 500, { ok: false, error: err.message || 'SMTP test failed' });
+    }
+  }
+
   // Existing SMTP Email Invite Endpoint
   if (req.method === 'POST' && reqPath === '/api/send-invite') {
     try {
@@ -772,10 +1270,14 @@ const server = http.createServer(async (req, res) => {
       if (!payload.toEmail || !payload.setupUrl) {
         return sendJson(res, 400, { error: 'toEmail and setupUrl are required' });
       }
-      if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS) {
-        return sendJson(res, 503, { error: 'SMTP environment variables not configured on server' });
+      const store = readStore();
+      const cfg = getSmtpConfig(store);
+      if (!cfg.configured) {
+        return sendJson(res, 503, {
+          error: 'SMTP not configured on server. Configure SMTP in Admin -> Officers & Members (Email/SMTP Setup) or .env on VPS.'
+        });
       }
-      await sendViaNodemailer(payload);
+      await sendViaNodemailer(payload, store);
       return sendJson(res, 200, { ok: true, message: `Email sent to ${payload.toEmail}` });
     } catch (err) {
       console.error('Mail send error:', err);

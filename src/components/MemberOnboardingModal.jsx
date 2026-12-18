@@ -99,6 +99,7 @@ export default function MemberOnboardingModal({
     spouseAvatar: '',
     spouseFileName: '',
     affiliationType: 'HOST_LO', // 'HOST_LO' | 'OTHER_LO'
+    isPartnerLoLeader: false,
     homeChapterSelect: 'JCI Tirupati',
     homeChapterCustom: '',
     homeZone: 'Zone XXVI (26)',
@@ -381,23 +382,34 @@ export default function MemberOnboardingModal({
     const waNumber = (form.businessPhone || cleanPhone).replace(/[^0-9]/g, '');
 
     const isOtherLo = form.affiliationType === 'OTHER_LO';
+    const isOtherLoLeader =
+      isOtherLo &&
+      (Boolean(form.isPartnerLoLeader) || /president|secretary/i.test(form.jciPositionHeld || ''));
     const resolvedHomeChapter = isOtherLo
       ? (form.homeChapterSelect === 'Other' ? form.homeChapterCustom.trim() : form.homeChapterSelect) || 'Partner JCI LO'
       : 'JCI Tirupati Innovations';
 
     const savedMember = {
       id: initialUser?.id || `user-${Date.now()}`,
-      role: 'member',
-      memberTypeId: 'type-member',
-      memberTypeName: isOtherLo ? 'Partner LO Jaycees' : 'General Members',
-      memberTypeSection: 'MEMBERS',
-      roleTitle: isOtherLo ? `Partner LO Jaycee • ${resolvedHomeChapter}` : 'Member - Entrepreneur',
+      role: isOtherLoLeader ? 'partner_leader' : 'member',
+      memberTypeId: isOtherLoLeader ? 'type-partner-leader' : 'type-member',
+      memberTypeName: isOtherLoLeader
+        ? 'Tirupati Partner LO Leaders'
+        : isOtherLo
+        ? 'Partner LO Jaycees'
+        : 'General Members',
+      memberTypeSection: isOtherLo ? 'PARTNER_LO' : 'MEMBERS',
+      roleTitle: isOtherLoLeader
+        ? `Partner LO Leader • ${resolvedHomeChapter}`
+        : isOtherLo
+        ? `Partner LO Jaycee • ${resolvedHomeChapter}`
+        : 'Member - Entrepreneur',
       fullName: formattedName,
       membershipId:
         form.existingMembershipId.trim() ||
         `JCI-TI-PEND-${Math.floor(1000 + Math.random() * 9000)}`,
       designation: isOtherLo
-        ? (form.jciPositionHeld.trim() || 'Visiting / Partner LO Jaycee')
+        ? (form.jciPositionHeld.trim() || (isOtherLoLeader ? 'LO President / Secretary' : 'Visiting / Partner LO Jaycee'))
         : 'Active Member / Entrepreneur',
       affiliationType: form.affiliationType,
       homeChapter: resolvedHomeChapter,
@@ -887,6 +899,7 @@ export default function MemberOnboardingModal({
                           <option value="JCI Tirupati">JCI Tirupati</option>
                           <option value="JCI Tirupati Odyssey">JCI Tirupati Odyssey</option>
                           <option value="JCI Tirupati Power">JCI Tirupati Power</option>
+                          <option value="JCI Tirupati Smart City">JCI Tirupati Smart City</option>
                           <option value="Other">Other JCI India LO (Specify below)</option>
                         </select>
                       ) : (
@@ -919,6 +932,33 @@ export default function MemberOnboardingModal({
                       />
                     </div>
                   </div>
+
+                  {form.affiliationType === 'OTHER_LO' && (
+                    <label
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: '10px',
+                        padding: '10px 12px',
+                        borderRadius: '10px',
+                        background: '#eef2ff',
+                        border: '1px solid #c7d2fe',
+                        cursor: 'pointer',
+                        fontSize: '0.78rem',
+                        color: '#312e81'
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(form.isPartnerLoLeader)}
+                        onChange={(e) => setForm({ ...form, isPartnerLoLeader: e.target.checked })}
+                        style={{ marginTop: '2px' }}
+                      />
+                      <span>
+                        <strong>I am an LO President or Secretary</strong> — Request access to create &amp; promote my chapter’s projects and events on the Tirupati JCI platform.
+                      </span>
+                    </label>
+                  )}
 
                   {/* Marital Status & Conditional Wedding Anniversary + Spouse Photo */}
                   <div

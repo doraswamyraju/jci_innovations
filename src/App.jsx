@@ -156,6 +156,8 @@ export default function App() {
     return Array.isArray(stored) ? stored.filter((a) => a && !LEGACY_MOCK_APP_IDS.has(a.id)) : [];
   });
   const [connectFeed, setConnectFeed] = useState(() => filterRealConnects(loadStoredData('jci_connect_feed', [])));
+  const [calendarEvents, setCalendarEvents] = useState(() => loadStoredData('jci_calendar', []));
+  const [projectsList, setProjectsList] = useState(() => loadStoredData('jci_projects', []));
   const [siteSettings, setSiteSettings] = useState(() => getSiteSettings());
   const [dataSyncVersion, setDataSyncVersion] = useState(0);
   const [customBizOfTheDay, setCustomBizOfTheDay] = useState(() => {
@@ -170,10 +172,18 @@ export default function App() {
       fetchSiteSettingsFromCloud(),
       fetchMembersFromServer(),
       fetchMemberTypesFromServer(),
-      apiGet('/api/connects')
-    ]).then(([cloudSettings, serverMembers, , connectsRes]) => {
+      apiGet('/api/connects'),
+      DatabaseService.getCalendar(),
+      DatabaseService.getProjects()
+    ]).then(([cloudSettings, serverMembers, , connectsRes, serverCalendar, serverProjects]) => {
       if (cloudSettings) {
         setSiteSettings(cloudSettings);
+      }
+      if (Array.isArray(serverCalendar)) {
+        setCalendarEvents(serverCalendar);
+      }
+      if (Array.isArray(serverProjects)) {
+        setProjectsList(serverProjects);
       }
       if (Array.isArray(serverMembers)) {
         const cachedAuth = loadStoredData('jci_auth_user', null);
@@ -632,6 +642,8 @@ export default function App() {
       ) : routeState.view === 'activities' ? (
         <ActivitiesPage
           siteSettings={siteSettings}
+          calendarEvents={calendarEvents}
+          projects={projectsList}
           onBackHome={() => handleNavigatePage('home')}
           onOpenRegister={openJoinJayceeModal}
           onSelectMember={handleNavigateProfile}
