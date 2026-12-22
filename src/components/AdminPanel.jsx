@@ -20,12 +20,19 @@ import {
   ArrowLeft, 
   Edit3, 
   Trash2, 
-  Download 
+  Download,
+  Package
 } from 'lucide-react';
 import { 
   TIRUPATI_CHAPTERS
 } from '../data/mockData';
-import { getPublicChapterMembers, getTodayMilestonesFromMembers } from '../utils/memberData';
+import {
+  getAllMembersRaw,
+  getPublicChapterMembers,
+  getTodayMilestonesFromMembers,
+  getProductSubmissionsList
+} from '../utils/memberData';
+import { DatabaseService } from '../services/databaseService';
 import { computeActualChapterMetrics, getSiteSettings, saveSiteSettings } from '../utils/siteSettings';
 
 export default function AdminPanel({ 
@@ -37,13 +44,39 @@ export default function AdminPanel({
   siteSettings: initialSiteSettings,
   onUpdateSiteSettings
 }) {
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'approvals' | 'businesses' | 'connects' | 'events' | 'celebrations'
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'approvals' | 'product-approvals' | 'businesses' | 'connects' | 'events' | 'celebrations'
   const [selectedChapterFilter, setSelectedChapterFilter] = useState('All');
   const [scheduleList, setScheduleList] = useState([]);
   const [showAddEventModal, setShowAddEventModal] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [localSettings, setLocalSettings] = useState(() => initialSiteSettings || getSiteSettings());
+  const [membersSnapshot, setMembersSnapshot] = useState(() => getAllMembersRaw());
   const actualMetrics = computeActualChapterMetrics(connectFeed);
+  const productSubmissions = getProductSubmissionsList(membersSnapshot, 'ALL');
+  const pendingProducts = productSubmissions.filter((item) => item.approvalStatus === 'PENDING_APPROVAL');
+
+  const handleModerateProduct = async (member, product, productIndex, decision) => {
+    const reason =
+      decision === 'REJECT'
+        ? (window.prompt(`Optional feedback for ${member.fullName} regarding "${product.name}":`, '') || '')
+        : '';
+    const result = await DatabaseService.moderateProduct({
+      memberId: member.id,
+      productId: product.id,
+      productSlug: product.slug,
+      productIndex,
+      decision,
+      reviewedBy: 'Admin Secretariat',
+      rejectionReason: reason,
+      currentList: membersSnapshot
+    });
+    setMembersSnapshot(result.users);
+    showToast(
+      decision === 'APPROVE'
+        ? `✓ Approved "${product.name}" — now LIVE!`
+        : `✗ Rejected "${product.name}".`
+    );
+  };
   const liveBusinesses = getPublicChapterMembers()
     .filter((m) => m.businessName && String(m.businessName).trim().length > 0)
     .map((m) => ({
@@ -229,6 +262,17 @@ export default function AdminPanel({
             <span>Member Approvals</span>
             {pendingList.length > 0 && (
               <span className="admin-pill-badge">{pendingList.length}</span>
+            )}
+          </button>
+
+          <button
+            onClick={() => setActiveTab('product-approvals')}
+            className={`admin-nav-btn ${activeTab === 'product-approvals' ? 'active' : ''}`}
+          >
+            <Package size={18} />
+            <span>Product Approvals</span>
+            {pendingProducts.length > 0 && (
+              <span className="admin-pill-badge">{pendingProducts.length}</span>
             )}
           </button>
 
@@ -469,6 +513,106 @@ export default function AdminPanel({
                   <ShieldCheck size={44} color="#10b981" style={{ margin: '0 auto 12px auto' }} />
                   <h4 style={{ fontSize: '1.1rem', color: '#ffffff', marginBottom: '4px' }}>No Pending Applications</h4>
                   <p style={{ fontSize: '0.85rem', color: '#94a3b8' }}>All Jaycees have been reviewed and approved.</p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 2B: PRODUCT & SERVICE APPROVALS QUEUE */}
+          {activeTab === 'product-approvals' && (
+            <div>
+              <div style={{ marginBottom: '20px' }}>
+                <h2 style={{ fontSize: '1.6rem', fontWeight: '800', color: '#ffffff' }}>
+                  Product &amp; Service Approvals
+                </h2>
+                <p style={{ fontSize: '0.88rem', color: '#94a3b8' }}>
+                  Review member-submitted products and services before they go live on public storefronts.
+                </p>
+              </div>
+
+              {pendingProducts.length > 0 ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  {pendingProducts.map(({ key, member, product, productIndex }) => (
+                    <div
+                      key={key}
+                      style={{
+                        background: '#111a2e',
+                        border: '1px solid #1e293b',
+                        borderRadius: '14px',
+                        padding: '20px',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: '16px'
+                      }}
+                    >
+                      <div style={{ display: 'flex', gap: '14px', alignItems: 'center' }}>
+                        {product.image && (
+                          <img src={product.image} alt={product.name} style={{ width: '64px', height: '64px', borderRadius: '10px', objectFit: 'cover' }} />
+                        )}
+                        <div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <h4 style={{ fontSize: '1.08rem', fontWeight: '800', color: '#ffffff', margin: 0 }}>
+                              {product.name}
+                            </h4>
+                            <span style={{ background: '#f59e0b', color: '#1a0e00', fontSize: '0.7rem', fontWeight: '800', padding: '2px 8px', borderRadius: '6px' }}>
+                              {product.displayMode === 'ENQUIRY' ? 'Enquiry Only' : (product.price || 'Price')}
+                            </span>
+                          </div>
+                          <div style={{ fontSize: '0.82rem', color: '#94a3b8', marginTop: '4px' }}>
+                            {member.fullName} • <strong>{member.businessName || 'Member'}</strong> • {product.category || member.businessCategory}
+                          </div>
+                          {product.desc && (
+                            <div style={{ fontSize: '0.8rem', color: '#cbd5e1', marginTop: '4px' }}>{product.desc}</div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: '10px' }}>
+                        <button
+                          onClick={() => handleModerateProduct(member, product, productIndex, 'REJECT')}
+                          style={{
+                            background: 'rgba(239, 68, 68, 0.15)',
+                            border: '1px solid #ef4444',
+                            color: '#f87171',
+                            padding: '8px 16px',
+                            borderRadius: '8px',
+                            fontSize: '0.82rem',
+                            fontWeight: '700',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          Reject
+                        </button>
+                        <button
+                          onClick={() => handleModerateProduct(member, product, productIndex, 'APPROVE')}
+                          style={{
+                            background: '#10b981',
+                            border: 'none',
+                            color: '#022c22',
+                            padding: '8px 18px',
+                            borderRadius: '8px',
+                            fontSize: '0.82rem',
+                            fontWeight: '800',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <Check size={16} />
+                          <span>Approve &amp; Go Live</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div style={{ background: '#111a2e', border: '1px dashed #334155', borderRadius: '16px', padding: '40px', textAlign: 'center' }}>
+                  <ShieldCheck size={44} color="#10b981" style={{ margin: '0 auto 12px auto' }} />
+                  <h4 style={{ fontSize: '1.1rem', color: '#ffffff', marginBottom: '4px' }}>No Pending Product Approvals</h4>
+                  <p style={{ fontSize: '0.85rem', color: '#94a3b8' }}>All member products and services have been reviewed.</p>
                 </div>
               )}
             </div>

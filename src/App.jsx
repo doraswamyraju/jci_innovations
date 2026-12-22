@@ -494,6 +494,11 @@ export default function App() {
           saveStoredData('jci_connect_feed', clean);
         }}
         onUpdateSiteSettings={handleUpdateSiteSettings}
+        onUpdateCurrentUser={(nextUser) => {
+          if (!nextUser) return;
+          setAuthenticatedUser(nextUser);
+          saveStoredData('jci_auth_user', nextUser);
+        }}
         onExitToWebsite={() => {
           setIsJayceePortalOpen(false);
           setSiteSettings(getSiteSettings());

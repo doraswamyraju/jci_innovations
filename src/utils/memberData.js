@@ -443,16 +443,70 @@ export function resolveBusinessToMember(biz) {
 }
 
 /**
- * Normalizes a member's complete list of products/services with slug, displayMode ('PRICE' | 'ENQUIRY'),
- * featured flag, image fallback, and highlights.
+ * Backward-compatible product approval status helper.
+ * Legacy items created before moderation existed default to 'APPROVED'.
  */
-export function resolveMemberProducts(member) {
+export function getProductApprovalStatus(product) {
+  const status = String(product?.approvalStatus || '').toUpperCase();
+  if (status === 'PENDING_APPROVAL' || status === 'PENDING') return 'PENDING_APPROVAL';
+  if (status === 'REJECTED') return 'REJECTED';
+  return 'APPROVED';
+}
+
+export function isProductPubliclyApproved(product) {
+  return getProductApprovalStatus(product) === 'APPROVED';
+}
+
+/**
+ * Flattens product/service submissions across all non-super-admin members
+ * for the Admin Panel Product Approvals queue.
+ */
+export function getProductSubmissionsList(usersList = [], statusFilter = 'ALL') {
+  if (!Array.isArray(usersList)) return [];
+  const items = [];
+  for (const member of usersList) {
+    if (!member || member.role === 'super_admin' || !Array.isArray(member.products)) continue;
+    member.products.forEach((product, productIndex) => {
+      if (!product || !product.name) return;
+      const approvalStatus = getProductApprovalStatus(product);
+      if (statusFilter !== 'ALL' && approvalStatus !== statusFilter) return;
+      items.push({
+        key: `${member.id}::${product.id || product.slug || productIndex}`,
+        member,
+        product: { ...product, approvalStatus },
+        productIndex,
+        approvalStatus
+      });
+    });
+  }
+  return items.sort((a, b) => {
+    const rank = (s) => (s === 'PENDING_APPROVAL' ? 0 : s === 'REJECTED' ? 1 : 2);
+    const diff = rank(a.approvalStatus) - rank(b.approvalStatus);
+    if (diff !== 0) return diff;
+    const aTs = Date.parse(a.product.submittedAt || a.product.reviewedAt || '') || 0;
+    const bTs = Date.parse(b.product.submittedAt || b.product.reviewedAt || '') || 0;
+    return bTs - aTs;
+  });
+}
+
+/**
+ * Normalizes a member's complete list of products/services with slug, displayMode ('PRICE' | 'ENQUIRY'),
+ * featured flag, approvalStatus, image fallback, and highlights.
+ * By default returns ONLY Admin-approved products for public pages.
+ * Pass `{ includeUnapproved: true }` for owner/admin management & review views.
+ */
+export function resolveMemberProducts(member, options = {}) {
   if (!member) return [];
+  const includeUnapproved = Boolean(options?.includeUnapproved);
   const matchedBiz = findMatchingBusiness(member);
-  const rawList =
-    Array.isArray(member.products) && member.products.length > 0
-      ? member.products
-      : matchedBiz?.productsAndServices || [];
+  const hasExplicitProducts = Array.isArray(member.products) && member.products.length > 0;
+  const sourceList = hasExplicitProducts
+    ? member.products
+    : matchedBiz?.productsAndServices || [];
+
+  const rawList = includeUnapproved
+    ? sourceList
+    : sourceList.filter((item) => isProductPubliclyApproved(item));
 
   const fallbackImg =
     matchedBiz?.coverImage ||
@@ -483,6 +537,7 @@ export function resolveMemberProducts(member) {
       ...item,
       slug,
       index: idx,
+      approvalStatus: getProductApprovalStatus(item),
       category: item.category || member.businessCategory || 'Products & Services',
       displayMode: displayMode === 'PRICE' && !hasPrice ? 'ENQUIRY' : displayMode,
       price: item.price || '',
@@ -504,8 +559,8 @@ export function resolveMemberProducts(member) {
   });
 }
 
-export function findMemberProduct(member, productSlug) {
-  const products = resolveMemberProducts(member);
+export function findMemberProduct(member, productSlug, options = {}) {
+  const products = resolveMemberProducts(member, options);
   return products.find((p) => p.slug === productSlug) || null;
 }
 

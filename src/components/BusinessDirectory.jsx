@@ -13,7 +13,7 @@ import {
   Globe
 } from 'lucide-react';
 import { BUSINESS_CATEGORIES, TIRUPATI_CHAPTERS } from '../data/mockData';
-import { getPublicChapterMembers } from '../utils/memberData';
+import { getPublicChapterMembers, isProductPubliclyApproved } from '../utils/memberData';
 import { MemberSocialLinks } from './SocialLinksRow';
 
 export default function BusinessDirectory({ onSelectBusiness, onOpenRegister, onOpenBusinessNetworkPage, hidePageCta = false }) {
@@ -49,7 +49,7 @@ export default function BusinessDirectory({ onSelectBusiness, onOpenRegister, on
         memberOffer: m.memberDiscount || '',
         website: m.website || '',
         socialLinks: m.socialLinks || {},
-        productsAndServices: Array.isArray(m.products) ? m.products : []
+        productsAndServices: Array.isArray(m.products) ? m.products.filter(isProductPubliclyApproved) : []
       }));
   }, []);
 

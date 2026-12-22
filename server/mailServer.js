@@ -567,15 +567,126 @@ const server = http.createServer(async (req, res) => {
           nextNotifications = notifState.notifications;
         }
 
+        // Detect newly submitted or edited products/services awaiting Admin approval
+        const prevProducts = Array.isArray(existingRec?.products) ? existingRec.products : [];
+        const incomingProducts = Array.isArray(incoming.products) ? incoming.products : [];
+        const newlyPendingProducts = incomingProducts.filter((prod, pIdx) => {
+          if (!prod || String(prod.approvalStatus || '').toUpperCase() !== 'PENDING_APPROVAL') return false;
+          const matchPrev = prevProducts.find((old, oIdx) => {
+            if (prod.id && old?.id) return prod.id === old.id;
+            if (prod.slug && old?.slug) return prod.slug === old.slug;
+            return oIdx === pIdx && old?.name === prod.name;
+          });
+          if (!matchPrev) return true;
+          if (String(matchPrev.approvalStatus || '').toUpperCase() !== 'PENDING_APPROVAL') return true;
+          return Boolean(prod.submittedAt && prod.submittedAt !== matchPrev.submittedAt);
+        });
+
+        if (newlyPendingProducts.length > 0) {
+          const admins = getAdminRecipients(nextUsers, incoming.id);
+          let notifState = { ...store, notifications: nextNotifications };
+          const namesSummary = newlyPendingProducts.map((p) => p.name).filter(Boolean).slice(0, 3).join(', ');
+          admins.forEach((adm) => {
+            const resAppend = appendNotification(notifState, {
+              userId: adm.id,
+              eventType: 'PRODUCT_PENDING_APPROVAL',
+              title: `${newlyPendingProducts.length} Product/Service Approval Needed`,
+              desc: `${incoming.fullName || 'Member'}${incoming.businessName ? ` (${incoming.businessName})` : ''} submitted: ${namesSummary}`,
+              targetTab: 'product-approvals'
+            });
+            notifState = { ...notifState, notifications: resAppend.nextNotifications };
+          });
+          nextNotifications = notifState.notifications;
+        }
+
         writeStore({ ...store, users: nextUsers, deletedUserKeys: nextDeleted, notifications: nextNotifications });
         broadcastLeadEvent('member_updated', {
           action: 'upsert',
           memberId: mergedRecord.id,
           fullName: mergedRecord.fullName || '',
           approvalStatus: mergedRecord.approvalStatus || 'APPROVED',
-          status: mergedRecord.status || 'Active'
+          status: mergedRecord.status || 'Active',
+          pendingProductsCount: newlyPendingProducts.length,
+          pendingProductNames: newlyPendingProducts.map((p) => p.name).filter(Boolean)
         });
         return sendJson(res, 200, { ok: true, users: nextUsers, deletedUserKeys: nextDeleted });
+      }
+
+      if (action === 'moderate_product' && payload.memberId) {
+        const existingList = Array.isArray(store.users) ? store.users : [];
+        const targetIdx = existingList.findIndex((u) => u.id === payload.memberId);
+        if (targetIdx < 0) {
+          return sendJson(res, 404, { ok: false, error: 'Member not found' });
+        }
+        const targetMember = existingList[targetIdx];
+        const products = Array.isArray(targetMember.products) ? targetMember.products : [];
+        const decision = String(payload.decision || '').toUpperCase() === 'REJECT' ? 'REJECTED' : 'APPROVED';
+        const reviewedAt = new Date().toISOString();
+        const reviewedBy = String(payload.reviewedBy || 'Chapter Admin').trim();
+        const rejectionReason = decision === 'REJECTED' ? String(payload.rejectionReason || '').trim() : '';
+
+        let matchedProductName = '';
+        let found = false;
+        const nextProducts = products.map((prod, idx) => {
+          if (found || !prod) return prod;
+          const idMatch = payload.productId && prod.id && prod.id === payload.productId;
+          const slugMatch = !idMatch && payload.productSlug && prod.slug && prod.slug === payload.productSlug;
+          const idxMatch =
+            !idMatch &&
+            !slugMatch &&
+            !payload.productId &&
+            typeof payload.productIndex === 'number' &&
+            idx === payload.productIndex;
+          if (idMatch || slugMatch || idxMatch) {
+            found = true;
+            matchedProductName = prod.name || 'Offering';
+            return {
+              ...prod,
+              approvalStatus: decision,
+              reviewedAt,
+              reviewedBy,
+              rejectionReason
+            };
+          }
+          return prod;
+        });
+
+        if (!found) {
+          return sendJson(res, 404, { ok: false, error: 'Product/service not found' });
+        }
+
+        const updatedMember = { ...targetMember, products: nextProducts };
+        const nextUsers = existingList.map((u, i) => (i === targetIdx ? updatedMember : u));
+
+        let notifState = { ...store, notifications: store.notifications };
+        const resAppend = appendNotification(notifState, {
+          userId: targetMember.id,
+          eventType: decision === 'APPROVED' ? 'PRODUCT_APPROVED' : 'PRODUCT_REJECTED',
+          title:
+            decision === 'APPROVED'
+              ? `Product Approved: ${matchedProductName}`
+              : `Changes Requested: ${matchedProductName}`,
+          desc:
+            decision === 'APPROVED'
+              ? `"${matchedProductName}" is now live on your public storefront & catalog.`
+              : rejectionReason
+              ? `Admin feedback: ${rejectionReason}`
+              : `Please review and resubmit "${matchedProductName}" from Products & Services.`,
+          targetTab: 'catalog'
+        });
+
+        writeStore({
+          ...store,
+          users: nextUsers,
+          notifications: resAppend.nextNotifications
+        });
+        broadcastLeadEvent('member_updated', {
+          action: 'moderate_product',
+          memberId: targetMember.id,
+          productName: matchedProductName,
+          decision
+        });
+        return sendJson(res, 200, { ok: true, users: nextUsers, member: updatedMember });
       }
 
       if (action === 'delete') {

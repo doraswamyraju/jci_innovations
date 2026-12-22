@@ -76,6 +76,54 @@ export const DatabaseService = {
     apiPost('/api/members', { action: 'delete', userId, deletedKeys });
     return updated;
   },
+  moderateProduct: async ({
+    memberId,
+    productId,
+    productSlug,
+    productIndex,
+    decision,
+    reviewedBy,
+    rejectionReason = '',
+    currentList = []
+  }) => {
+    const normalizedDecision = String(decision || '').toUpperCase() === 'REJECT' ? 'REJECTED' : 'APPROVED';
+    const reviewedAt = new Date().toISOString();
+    const updated = (Array.isArray(currentList) ? currentList : []).map((u) => {
+      if (u.id !== memberId || !Array.isArray(u.products)) return u;
+      let matched = false;
+      const nextProducts = u.products.map((prod, idx) => {
+        if (matched || !prod) return prod;
+        const idMatch = productId && prod.id && prod.id === productId;
+        const slugMatch = !idMatch && productSlug && prod.slug && prod.slug === productSlug;
+        const idxMatch =
+          !idMatch && !slugMatch && !productId && typeof productIndex === 'number' && idx === productIndex;
+        if (idMatch || slugMatch || idxMatch) {
+          matched = true;
+          return {
+            ...prod,
+            approvalStatus: normalizedDecision,
+            reviewedAt,
+            reviewedBy: reviewedBy || 'Chapter Admin',
+            rejectionReason: normalizedDecision === 'REJECTED' ? rejectionReason : ''
+          };
+        }
+        return prod;
+      });
+      return { ...u, products: nextProducts };
+    });
+    persistUsersSafeCache(updated);
+    const serverRes = await apiPost('/api/members', {
+      action: 'moderate_product',
+      memberId,
+      productId,
+      productSlug,
+      productIndex,
+      decision: normalizedDecision === 'REJECTED' ? 'REJECT' : 'APPROVE',
+      reviewedBy: reviewedBy || 'Chapter Admin',
+      rejectionReason
+    });
+    return { users: updated, syncedToCloud: Boolean(serverRes?.ok), error: serverRes?.error || '' };
+  },
 
   // LEADS & CRM (VPS Cloud Sync + Local Cache)
   getLeads: async (userId = null) => {

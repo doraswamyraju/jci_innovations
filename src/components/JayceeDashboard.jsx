@@ -71,7 +71,9 @@ import {
   getPublicChapterMembers,
   resolveLiveBusinessSpotlight,
   getAutoSpotlightForOffset,
-  getIstDateKey
+  getIstDateKey,
+  getProductApprovalStatus,
+  getProductSubmissionsList
 } from '../utils/memberData';
 import { MEMBER_SOCIAL_PLATFORMS, MemberSocialLinks } from './SocialLinksRow';
 import {
@@ -147,6 +149,7 @@ export default function JayceeDashboard({
   connectFeed = [],
   onConnectFeedSync,
   onUpdateSiteSettings,
+  onUpdateCurrentUser,
   onExitToWebsite, 
   onLogout,
   onSetBusinessOfTheDay,
@@ -162,6 +165,14 @@ export default function JayceeDashboard({
   const [activeTab, setActiveTab] = useState(() => initialTab || 'leads');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const suspensionLogoutHandledRef = useRef(false);
+
+  const profileDirtyRef = React.useRef(false);
+  const [productApprovalFilter, setProductApprovalFilter] = useState('PENDING_APPROVAL');
+  const [productApprovalSearch, setProductApprovalSearch] = useState('');
+  const [rejectingProductKey, setRejectingProductKey] = useState(null);
+  const [rejectionReasonDraft, setRejectionReasonDraft] = useState('');
+  const [adminApproveDirectly, setAdminApproveDirectly] = useState(true);
+  const [isProductImageProcessing, setIsProductImageProcessing] = useState(false);
 
   useEffect(() => {
     if (initialTab && initialTab !== activeTab) {
@@ -279,6 +290,8 @@ export default function JayceeDashboard({
   // Chapter Roster excludes platform Super Admin from the Admin Panel
   const chapterMembersList = usersList.filter(user => user.role !== 'super_admin');
   const pendingApprovalMembers = chapterMembersList.filter(user => user.approvalStatus === 'PENDING_APPROVAL');
+  const allProductSubmissions = getProductSubmissionsList(usersList, 'ALL');
+  const pendingProductSubmissions = allProductSubmissions.filter(item => item.approvalStatus === 'PENDING_APPROVAL');
   const [inviteBanner, setInviteBanner] = useState(null); // { fullName, email, setupUrl, message, delivered }
 
   // Sync state changes to quota-safe local cache
@@ -437,7 +450,7 @@ export default function JayceeDashboard({
       }
     };
 
-    if (activeTab === 'users' || activeTab === 'documents') {
+    if (activeTab === 'users' || activeTab === 'documents' || activeTab === 'product-approvals') {
       syncLatestMembers();
     }
     if (activeTab === 'leads') {
@@ -501,9 +514,28 @@ export default function JayceeDashboard({
             const parsed = JSON.parse(ev.data || '{}');
             if (
               parsed?.approvalStatus === 'PENDING_APPROVAL' &&
-              ['super_admin', 'president', 'admin'].includes(currentUser?.role)
+              parsed?.action === 'upsert' &&
+              ['super_admin', 'president', 'admin'].includes(currentUser?.role) &&
+              !(parsed?.pendingProductsCount > 0)
             ) {
               showToast(`🔔 New Member Signup Awaiting Approval: ${parsed.fullName || 'Applicant'}`);
+            }
+            if (
+              parsed?.action === 'upsert' &&
+              parsed?.pendingProductsCount > 0 &&
+              ['super_admin', 'president', 'admin'].includes(currentUser?.role)
+            ) {
+              const names = Array.isArray(parsed.pendingProductNames) && parsed.pendingProductNames.length > 0
+                ? parsed.pendingProductNames.slice(0, 2).join(', ')
+                : `${parsed.pendingProductsCount} item(s)`;
+              showToast(`📦 Product Approval Needed: ${parsed.fullName || 'Member'} submitted ${names}`);
+            }
+            if (parsed?.action === 'moderate_product' && parsed?.memberId === currentUser?.id) {
+              showToast(
+                parsed.decision === 'APPROVED'
+                  ? `✓ Your product "${parsed.productName || 'Offering'}" is now LIVE!`
+                  : `⚠ Changes requested on "${parsed.productName || 'Offering'}". Check Products & Services.`
+              );
             }
           } catch {
             // ignore parse error
@@ -803,16 +835,37 @@ export default function JayceeDashboard({
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [newResourceDoc, setNewResourceDoc] = useState({ title: '', category: 'Business Brochure / Profile' });
 
+  const updateProfileForm = (updater) => {
+    profileDirtyRef.current = true;
+    setProfileForm(updater);
+  };
+
   useEffect(() => {
+    profileDirtyRef.current = false;
     setProfileForm(buildProfileDraft(currentUser));
   }, [currentUser?.id, currentUser?.email]);
 
+  // Keep profile form synced when server returns full images/docs (unless user is actively editing)
+  useEffect(() => {
+    if (!profileDirtyRef.current) {
+      setProfileForm(buildProfileDraft(currentUser));
+    }
+  }, [
+    currentUser?.avatar,
+    currentUser?.businessLogo,
+    currentUser?.businessBanner,
+    currentUser?.spouseAvatar,
+    currentUser?.aadhaarProof?.image,
+    currentUser?.documents?.length
+  ]);
+
   const handleProfileImageUpload = async (e, targetField, maxDim = 600) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     try {
       const dataUrl = await readAndCompressImageFile(file, maxDim, targetField === 'businessLogo');
-      setProfileForm((prev) => ({
+      updateProfileForm((prev) => ({
         ...prev,
         [targetField]: dataUrl,
         ...(targetField === 'aadhaarImage' ? { aadhaarFileName: file.name } : {})
@@ -825,6 +878,7 @@ export default function JayceeDashboard({
 
   const handleUploadProfileResourceDoc = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     try {
       const dataUrl = await readAndCompressImageFile(file, 1000);
@@ -837,7 +891,7 @@ export default function JayceeDashboard({
         fileName: file.name,
         uploadedAt: new Date().toISOString()
       };
-      setProfileForm((prev) => ({
+      updateProfileForm((prev) => ({
         ...prev,
         documents: [...(prev.documents || []), docItem]
       }));
@@ -861,6 +915,16 @@ export default function JayceeDashboard({
         .map((s) => s.trim())
         .filter(Boolean);
 
+      // Preserve the latest products array (so profile saves never overwrite concurrent Admin product approvals)
+      const latestMemberRecord = usersList.find(
+        (u) => u.id === currentUser.id || (currentUser.email && u.email?.toLowerCase() === currentUser.email.toLowerCase())
+      );
+      const latestProducts = Array.isArray(latestMemberRecord?.products)
+        ? latestMemberRecord.products
+        : Array.isArray(currentUser.products)
+        ? currentUser.products
+        : userProducts;
+
       const updatedUser = {
         ...currentUser,
         fullName: profileForm.fullName.trim(),
@@ -883,6 +947,7 @@ export default function JayceeDashboard({
         businessBanner: profileForm.businessBanner || '',
         socialLinks: normalizeSocialLinks(profileForm.socialLinks),
         documents: Array.isArray(profileForm.documents) ? profileForm.documents : [],
+        products: latestProducts,
         aadhaarProof: profileForm.aadhaarImage
           ? {
               ...(currentUser.aadhaarProof || {}),
@@ -901,9 +966,11 @@ export default function JayceeDashboard({
         }
       };
 
+      profileDirtyRef.current = false;
       setCurrentUser(updatedUser);
       setFlyerMemberName(updatedUser.fullName);
       saveStoredData('jci_auth_user', updatedUser);
+      if (onUpdateCurrentUser) onUpdateCurrentUser(updatedUser);
 
       setUsersList((prev) => {
         const emailLower = updatedUser.email?.toLowerCase();
@@ -917,7 +984,7 @@ export default function JayceeDashboard({
                 : u
             )
           : [updatedUser, ...prev];
-        saveStoredData('jci_users', nextList);
+        persistUsersSafeCache(nextList);
         return nextList;
       });
 
@@ -1103,7 +1170,7 @@ export default function JayceeDashboard({
         : u
     );
     setUsersList(updatedUsers);
-    saveStoredData('jci_users', updatedUsers);
+    persistUsersSafeCache(updatedUsers);
 
     const inviteRes = await sendMemberSetupInviteEmail({
       toEmail: user.email,
@@ -1140,12 +1207,13 @@ export default function JayceeDashboard({
 
     const nextUsers = usersList.map((u) => (u.id === userId ? approvedMember : u));
     setUsersList(nextUsers);
-    saveStoredData('jci_users', nextUsers);
+    persistUsersSafeCache(nextUsers);
     DatabaseService.updateUser(approvedMember, usersList);
 
     if (currentUser.id === userId || (currentUser.email && approvedMember.email?.toLowerCase() === currentUser.email.toLowerCase())) {
       setCurrentUser(approvedMember);
       saveStoredData('jci_auth_user', approvedMember);
+      if (onUpdateCurrentUser) onUpdateCurrentUser(approvedMember);
     }
 
     confetti({ particleCount: 55, spread: 60, origin: { y: 0.6 } });
@@ -1170,7 +1238,7 @@ export default function JayceeDashboard({
       markUsersDeleted([target || userId]);
       const nextUsers = usersList.filter((u) => u.id !== userId);
       setUsersList(nextUsers);
-      saveStoredData('jci_users', nextUsers);
+      persistUsersSafeCache(nextUsers);
       DatabaseService.deleteUser(userId, usersList);
       showToast('Pending member request removed.');
     }
@@ -1195,12 +1263,13 @@ export default function JayceeDashboard({
           if (currentUser.id === userId) {
             setCurrentUser(updatedUser);
             saveStoredData('jci_auth_user', updatedUser);
+            if (onUpdateCurrentUser) onUpdateCurrentUser(updatedUser);
           }
           return updatedUser;
         }
         return u;
       });
-      saveStoredData('jci_users', updated);
+      persistUsersSafeCache(updated);
       const changed = updated.find(u => u.id === userId);
       if (changed) DatabaseService.saveUser(changed, prev);
       return updated;
@@ -1308,6 +1377,15 @@ export default function JayceeDashboard({
       desc: 'Review pending signups in Officers & Members to publish their profiles.',
       time: 'Action Required',
       targetTab: 'users'
+    });
+  }
+  if (canManageChapter && pendingProductSubmissions.length > 0) {
+    rawNotifications.push({
+      id: `notif-pending-products-${pendingProductSubmissions.length}`,
+      title: `${pendingProductSubmissions.length} Product/Service(s) Awaiting Approval`,
+      desc: 'Review member offerings in Product Approvals before they go live.',
+      time: 'Action Required',
+      targetTab: 'product-approvals'
     });
   }
   serverNotifications.slice(0, 12).forEach((sn) => {
@@ -1501,6 +1579,7 @@ export default function JayceeDashboard({
       setUserProducts(nextProducts);
       setCurrentUser(updatedMember);
       saveStoredData('jci_auth_user', updatedMember);
+      if (onUpdateCurrentUser) onUpdateCurrentUser(updatedMember);
     }
 
     const nextUsers = usersList.map((u) => (u.id === updatedMember.id ? updatedMember : u));
@@ -1529,6 +1608,7 @@ export default function JayceeDashboard({
     const owner = usersList.find((u) => u.id === targetId) || currentUser;
     setProductTargetMemberId(targetId);
     setEditingProductIndex(null);
+    setAdminApproveDirectly(true);
     setNewProductForm({
       ...EMPTY_PRODUCT_FORM,
       category: owner.businessCategory || ''
@@ -1541,6 +1621,7 @@ export default function JayceeDashboard({
     const owner = usersList.find((u) => u.id === targetId) || currentUser;
     setProductTargetMemberId(targetId);
     setEditingProductIndex(idx);
+    setAdminApproveDirectly(getProductApprovalStatus(prod) === 'APPROVED');
     setNewProductForm({
       name: prod.name || '',
       category: prod.category || owner.businessCategory || '',
@@ -1556,13 +1637,17 @@ export default function JayceeDashboard({
 
   const handleProductImageUpload = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    setIsProductImageProcessing(true);
     try {
-      const dataUrl = await readAndCompressImageFile(file, 720, false);
+      const dataUrl = await readAndCompressImageFile(file, 760, false);
       setNewProductForm((prev) => ({ ...prev, image: dataUrl }));
       showToast('✓ Product image uploaded!');
     } catch (err) {
       showToast(err.message || 'Unable to process image file.');
+    } finally {
+      setIsProductImageProcessing(false);
     }
   };
 
@@ -1579,7 +1664,11 @@ export default function JayceeDashboard({
       .map((line) => line.trim())
       .filter(Boolean);
 
+    const publishDirectly = canManageChapter && adminApproveDirectly;
+    const nowIso = new Date().toISOString();
+
     const savedOffering = {
+      id: existingItem?.id || `prod-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       name: newProductForm.name.trim(),
       slug: existingItem?.slug || slugifyProductName(newProductForm.name, targetIdx),
       category: newProductForm.category?.trim() || owner.businessCategory || 'Offerings',
@@ -1589,7 +1678,12 @@ export default function JayceeDashboard({
       image: (newProductForm.image || '').trim(),
       desc: (newProductForm.desc || '').trim(),
       highlights,
-      updatedAt: new Date().toISOString()
+      updatedAt: nowIso,
+      approvalStatus: publishDirectly ? 'APPROVED' : 'PENDING_APPROVAL',
+      submittedAt: nowIso,
+      reviewedAt: publishDirectly ? nowIso : '',
+      reviewedBy: publishDirectly ? currentUser.fullName : '',
+      rejectionReason: ''
     };
 
     const nextProducts =
@@ -1603,22 +1697,63 @@ export default function JayceeDashboard({
     setProductTargetMemberId(null);
     setNewProductForm(EMPTY_PRODUCT_FORM);
     showToast(
-      editingProductIndex !== null
-        ? `✓ Offering updated${synced ? ' & synced to server' : ''}!`
-        : `✓ Product / Service added for ${owner.fullName}${synced ? ' & visible to Admin!' : '!'}`
+      publishDirectly
+        ? editingProductIndex !== null
+          ? `✓ Offering updated & published live${synced ? ' & synced to server' : ''}!`
+          : `✓ Product / Service added for ${owner.fullName} & published live${synced ? '!' : ' (syncing...)'}`
+        : editingProductIndex !== null
+        ? `✓ Changes submitted for Admin approval${synced ? '!' : ' (syncing...)'}`
+        : `✓ Submitted to Admin Panel for approval before going live${synced ? '!' : ' (syncing...)'}`
     );
+  };
+
+  const handleModerateProduct = async (member, product, productIndex, decision, rejectionReason = '') => {
+    const result = await DatabaseService.moderateProduct({
+      memberId: member.id,
+      productId: product.id,
+      productSlug: product.slug,
+      productIndex,
+      decision,
+      reviewedBy: currentUser.fullName || 'Chapter Admin',
+      rejectionReason,
+      currentList: usersList
+    });
+    setUsersList(result.users);
+    const updatedMember = result.users.find((u) => u.id === member.id);
+    if (updatedMember) {
+      if (inspectionApplicant?.id === member.id) {
+        setInspectionApplicant(updatedMember);
+      }
+      if (
+        currentUser.id === member.id ||
+        (currentUser.email && updatedMember.email?.toLowerCase() === currentUser.email.toLowerCase())
+      ) {
+        setCurrentUser(updatedMember);
+        setUserProducts(updatedMember.products || []);
+        saveStoredData('jci_auth_user', updatedMember);
+        if (onUpdateCurrentUser) onUpdateCurrentUser(updatedMember);
+      }
+    }
+    setRejectingProductKey(null);
+    setRejectionReasonDraft('');
+    if (decision === 'APPROVE') {
+      confetti({ particleCount: 40, spread: 50, origin: { y: 0.65 } });
+      showToast(`✓ Approved "${product.name}" — now LIVE on ${member.businessName || member.fullName}'s storefront!`);
+    } else {
+      showToast(`⚠ Rejected "${product.name}" — feedback sent to ${member.fullName}.`);
+    }
   };
 
   const handleDeleteProduct = async (index, ownerMemberId = null, prodName = '') => {
     const targetId = ownerMemberId || currentUser.id;
     const owner = usersList.find((u) => u.id === targetId) || currentUser;
-    if (ownerMemberId && !window.confirm(`Remove "${prodName || 'this offering'}" from ${owner.fullName}'s catalog?`)) {
+    if (!window.confirm(`Remove "${prodName || 'this offering'}" from ${ownerMemberId ? `${owner.fullName}'s` : 'your'} catalog?`)) {
       return;
     }
     const ownerProducts = Array.isArray(owner.products) ? owner.products : (targetId === currentUser.id ? userProducts : []);
     const nextProducts = ownerProducts.filter((_, i) => i !== index);
     await syncProductsForMember(targetId, nextProducts);
-    showToast('Product removed from catalog & public profile.');
+    showToast('Product removed from catalog.');
   };
 
   const handleToggleFeaturedMemberProduct = async (memberId, productIndex) => {
@@ -1634,6 +1769,7 @@ export default function JayceeDashboard({
   // Edit User Handler (Admin full member editor: photos, logos, JCI & business details)
   const handleEditingUserImageUpload = async (e, targetField, maxDim = 600) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     try {
       const dataUrl = await readAndCompressImageFile(file, maxDim, targetField === 'businessLogo');
@@ -1679,14 +1815,16 @@ export default function JayceeDashboard({
 
     setUsersList(prev => {
       const updated = prev.map(u => u.id === finalizedUser.id ? finalizedUser : u);
-      saveStoredData('jci_users', updated);
+      persistUsersSafeCache(updated);
       DatabaseService.updateUser(finalizedUser, prev);
       return updated;
     });
     if (currentUser.id === finalizedUser.id || (currentUser.email && finalizedUser.email && currentUser.email.toLowerCase() === finalizedUser.email.toLowerCase())) {
+      profileDirtyRef.current = false;
       setCurrentUser(finalizedUser);
       setProfileForm(buildProfileDraft(finalizedUser));
       saveStoredData('jci_auth_user', finalizedUser);
+      if (onUpdateCurrentUser) onUpdateCurrentUser(finalizedUser);
     }
     setShowEditUserModal(false);
     showToast(`✓ Updated photos, logo & full profile for ${finalizedUser.fullName}`);
@@ -1702,7 +1840,7 @@ export default function JayceeDashboard({
       markUsersDeleted([target || userId]);
       const nextUsers = usersList.filter(u => u.id !== userId);
       setUsersList(nextUsers);
-      saveStoredData('jci_users', nextUsers);
+      persistUsersSafeCache(nextUsers);
       DatabaseService.deleteUser(userId, usersList);
       showToast('✓ User permanently removed from chapter register.');
     }
@@ -1721,8 +1859,7 @@ export default function JayceeDashboard({
       const demoIds = new Set(demoTargets.map(u => u.id));
       const nextUsers = usersList.filter(u => !demoIds.has(u.id));
       setUsersList(nextUsers);
-      saveStoredData('jci_users', nextUsers);
-      saveStoredData('jci_db_users', nextUsers);
+      persistUsersSafeCache(nextUsers);
       syncMembersReplaceToServer(nextUsers, getDeletedUserKeys());
       showToast(`✓ Removed ${demoTargets.length} demo member(s) permanently.`);
     }
@@ -2521,6 +2658,43 @@ END:VCARD`;
 
           {canManageChapter && (
             <button
+              onClick={() => { setActiveTab('product-approvals'); setMobileSidebarOpen(false); }}
+              className="sidebar-nav-item"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '10px 13px',
+                borderRadius: '11px',
+                border: activeTab === 'product-approvals' ? '1px solid rgba(251, 146, 60, 0.45)' : '1px solid transparent',
+                borderLeft: activeTab === 'product-approvals' ? '3px solid #fb923c' : '3px solid transparent',
+                background: activeTab === 'product-approvals' ? 'rgba(249, 115, 22, 0.18)' : 'transparent',
+                color: activeTab === 'product-approvals' ? '#fed7aa' : '#cbd5e1',
+                fontWeight: activeTab === 'product-approvals' ? '700' : '500',
+                fontSize: '0.84rem',
+                cursor: 'pointer',
+                textAlign: 'left'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <CheckSquare size={17} color={activeTab === 'product-approvals' ? '#fb923c' : '#94a3b8'} />
+                <span>Product Approvals</span>
+              </div>
+              <span style={{
+                background: pendingProductSubmissions.length > 0 ? '#f59e0b' : (activeTab === 'product-approvals' ? '#fb923c' : 'rgba(255, 255, 255, 0.1)'),
+                color: pendingProductSubmissions.length > 0 || activeTab === 'product-approvals' ? '#06122c' : '#cbd5e1',
+                fontSize: '0.68rem',
+                fontWeight: '800',
+                padding: '2px 8px',
+                borderRadius: '999px'
+              }}>
+                {pendingProductSubmissions.length > 0 ? `${pendingProductSubmissions.length} Pending` : allProductSubmissions.length}
+              </span>
+            </button>
+          )}
+
+          {canManageChapter && (
+            <button
               onClick={() => { setActiveTab('documents'); setMobileSidebarOpen(false); }}
               className="sidebar-nav-item"
               style={{
@@ -2689,6 +2863,7 @@ END:VCARD`;
                 {activeTab === 'handover' && 'Presidential Succession & Cabinet Appointments'}
                 {activeTab === 'showcase' && 'Business of the Day Showcase Scheduler'}
                 {activeTab === 'users' && 'Chapter Officers & Members Management'}
+                {activeTab === 'product-approvals' && 'Product & Service Approvals Queue'}
                 {activeTab === 'documents' && 'Member Documents & Resources Vault'}
                 {activeTab === 'member-types' && 'Member Types & Inner Portfolios Setup'}
               </h1>
@@ -3247,6 +3422,49 @@ END:VCARD`;
               >
                 <Eye size={14} />
                 <span>Inspect &amp; Approve Signups</span>
+              </button>
+            </div>
+          )}
+
+          {canManageChapter && pendingProductSubmissions.length > 0 && activeTab !== 'product-approvals' && (
+            <div style={{
+              background: 'linear-gradient(90deg, #eff6ff 0%, #fff7ed 100%)',
+              border: '1.5px solid #fb923c',
+              borderRadius: '14px',
+              padding: '13px 18px',
+              marginBottom: '18px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '12px'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#9a3412', fontSize: '0.84rem', fontWeight: '600' }}>
+                <Package size={18} color="#ea580c" style={{ flexShrink: 0 }} />
+                <span>
+                  <strong>{pendingProductSubmissions.length} Product/Service Submission(s) Awaiting Approval:</strong>{' '}
+                  {pendingProductSubmissions.slice(0, 3).map(s => `${s.product.name} (${s.member.fullName})`).join(', ')}
+                  {pendingProductSubmissions.length > 3 ? ` +${pendingProductSubmissions.length - 3} more` : ''}.
+                </span>
+              </div>
+              <button
+                onClick={() => setActiveTab('product-approvals')}
+                style={{
+                  background: '#ea580c',
+                  border: 'none',
+                  color: '#ffffff',
+                  padding: '8px 14px',
+                  borderRadius: '8px',
+                  fontSize: '0.78rem',
+                  fontWeight: '700',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px'
+                }}
+              >
+                <CheckSquare size={14} />
+                <span>Review Product Approvals</span>
               </button>
             </div>
           )}
@@ -4070,7 +4288,7 @@ END:VCARD`;
                       type="text"
                       required
                       value={profileForm.fullName}
-                      onChange={(e) => setProfileForm({ ...profileForm, fullName: e.target.value })}
+                      onChange={(e) => updateProfileForm({ ...profileForm, fullName: e.target.value })}
                       style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
                     />
                   </div>
@@ -4088,7 +4306,7 @@ END:VCARD`;
                     <input
                       type="text"
                       value={profileForm.phone}
-                      onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
+                      onChange={(e) => updateProfileForm({ ...profileForm, phone: e.target.value })}
                       placeholder="+91 98490 12345"
                       style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
                     />
@@ -4097,7 +4315,7 @@ END:VCARD`;
                     <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>Blood Group</label>
                     <select
                       value={profileForm.bloodGroup}
-                      onChange={(e) => setProfileForm({ ...profileForm, bloodGroup: e.target.value })}
+                      onChange={(e) => updateProfileForm({ ...profileForm, bloodGroup: e.target.value })}
                       style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
                     >
                       {['O+ve', 'O-ve', 'A+ve', 'A-ve', 'B+ve', 'B-ve', 'AB+ve', 'AB-ve'].map(bg => (
@@ -4110,7 +4328,7 @@ END:VCARD`;
                     <input
                       type="date"
                       value={profileForm.birthday}
-                      onChange={(e) => setProfileForm({ ...profileForm, birthday: e.target.value })}
+                      onChange={(e) => updateProfileForm({ ...profileForm, birthday: e.target.value })}
                       style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
                     />
                   </div>
@@ -4119,7 +4337,7 @@ END:VCARD`;
                     <div style={{ display: 'flex', gap: '8px' }}>
                       <button
                         type="button"
-                        onClick={() => setProfileForm({ ...profileForm, maritalStatus: 'UNMARRIED', anniversary: '', spouseName: '', spouseAvatar: '' })}
+                        onClick={() => updateProfileForm({ ...profileForm, maritalStatus: 'UNMARRIED', anniversary: '', spouseName: '', spouseAvatar: '' })}
                         style={{
                           flex: 1,
                           padding: '9px',
@@ -4136,7 +4354,7 @@ END:VCARD`;
                       </button>
                       <button
                         type="button"
-                        onClick={() => setProfileForm({ ...profileForm, maritalStatus: 'MARRIED' })}
+                        onClick={() => updateProfileForm({ ...profileForm, maritalStatus: 'MARRIED' })}
                         style={{
                           flex: 1,
                           padding: '9px',
@@ -4162,7 +4380,7 @@ END:VCARD`;
                       <input
                         type="date"
                         value={profileForm.anniversary}
-                        onChange={(e) => setProfileForm({ ...profileForm, anniversary: e.target.value })}
+                        onChange={(e) => updateProfileForm({ ...profileForm, anniversary: e.target.value })}
                         style={{ width: '100%', padding: '8px 12px', border: '1px solid #fda4af', borderRadius: '8px', fontSize: '0.84rem', background: '#ffffff' }}
                       />
                     </div>
@@ -4172,7 +4390,7 @@ END:VCARD`;
                         type="text"
                         placeholder="e.g. Smt. K. Lakshmi"
                         value={profileForm.spouseName}
-                        onChange={(e) => setProfileForm({ ...profileForm, spouseName: e.target.value })}
+                        onChange={(e) => updateProfileForm({ ...profileForm, spouseName: e.target.value })}
                         style={{ width: '100%', padding: '8px 12px', border: '1px solid #fda4af', borderRadius: '8px', fontSize: '0.84rem', background: '#ffffff' }}
                       />
                     </div>
@@ -4195,7 +4413,7 @@ END:VCARD`;
                     <textarea
                       rows={3}
                       value={profileForm.bio}
-                      onChange={(e) => setProfileForm({ ...profileForm, bio: e.target.value })}
+                      onChange={(e) => updateProfileForm({ ...profileForm, bio: e.target.value })}
                       placeholder="Brief story about your entrepreneurial journey & JCI role..."
                       style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem', fontFamily: 'inherit' }}
                     />
@@ -4205,7 +4423,7 @@ END:VCARD`;
                     <input
                       type="text"
                       value={profileForm.awardsText}
-                      onChange={(e) => setProfileForm({ ...profileForm, awardsText: e.target.value })}
+                      onChange={(e) => updateProfileForm({ ...profileForm, awardsText: e.target.value })}
                       placeholder="e.g. Best Entrepreneur Award, Outstanding Jaycee 2026"
                       style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem', marginBottom: '8px' }}
                     />
@@ -4243,7 +4461,7 @@ END:VCARD`;
                     <input
                       type="text"
                       value={profileForm.businessName}
-                      onChange={(e) => setProfileForm({ ...profileForm, businessName: e.target.value })}
+                      onChange={(e) => updateProfileForm({ ...profileForm, businessName: e.target.value })}
                       placeholder="e.g. Rajugari Ventures"
                       style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
                     />
@@ -4252,7 +4470,7 @@ END:VCARD`;
                     <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '4px' }}>Industry Category</label>
                     <select
                       value={profileForm.businessCategory}
-                      onChange={(e) => setProfileForm({ ...profileForm, businessCategory: e.target.value })}
+                      onChange={(e) => updateProfileForm({ ...profileForm, businessCategory: e.target.value })}
                       style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
                     >
                       {BUSINESS_CATEGORIES.filter(c => c !== 'All Categories').map(cat => (
@@ -4265,7 +4483,7 @@ END:VCARD`;
                     <input
                       type="text"
                       value={profileForm.whatsapp}
-                      onChange={(e) => setProfileForm({ ...profileForm, whatsapp: e.target.value })}
+                      onChange={(e) => updateProfileForm({ ...profileForm, whatsapp: e.target.value })}
                       placeholder="919849012345"
                       style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
                     />
@@ -4275,7 +4493,7 @@ END:VCARD`;
                     <input
                       type="text"
                       value={profileForm.website}
-                      onChange={(e) => setProfileForm({ ...profileForm, website: e.target.value })}
+                      onChange={(e) => updateProfileForm({ ...profileForm, website: e.target.value })}
                       placeholder="https://yourbusiness.com"
                       style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
                     />
@@ -4287,7 +4505,7 @@ END:VCARD`;
                   <input
                     type="text"
                     value={profileForm.businessTagline}
-                    onChange={(e) => setProfileForm({ ...profileForm, businessTagline: e.target.value })}
+                    onChange={(e) => updateProfileForm({ ...profileForm, businessTagline: e.target.value })}
                     placeholder="e.g. Transforming Enterprises in Tirupati with Digital Platforms"
                     style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
                   />
@@ -4299,7 +4517,7 @@ END:VCARD`;
                     <input
                       type="text"
                       value={profileForm.businessAddress}
-                      onChange={(e) => setProfileForm({ ...profileForm, businessAddress: e.target.value })}
+                      onChange={(e) => updateProfileForm({ ...profileForm, businessAddress: e.target.value })}
                       placeholder="Tirupati, Andhra Pradesh"
                       style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
                     />
@@ -4309,7 +4527,7 @@ END:VCARD`;
                     <input
                       type="text"
                       value={profileForm.memberDiscount}
-                      onChange={(e) => setProfileForm({ ...profileForm, memberDiscount: e.target.value })}
+                      onChange={(e) => updateProfileForm({ ...profileForm, memberDiscount: e.target.value })}
                       placeholder="e.g. 15% Priority Consultation Discount for JCI Members"
                       style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.84rem' }}
                     />
@@ -4334,7 +4552,7 @@ END:VCARD`;
                         <input type="file" accept="image/*" onChange={(e) => handleProfileImageUpload(e, 'businessLogo', 480)} style={{ display: 'none' }} />
                       </label>
                       {profileForm.businessLogo && (
-                        <button type="button" onClick={() => setProfileForm({ ...profileForm, businessLogo: '' })} style={{ background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: '6px', padding: '5px 9px', fontSize: '0.72rem', fontWeight: '700', cursor: 'pointer' }}>
+                        <button type="button" onClick={() => updateProfileForm({ ...profileForm, businessLogo: '' })} style={{ background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: '6px', padding: '5px 9px', fontSize: '0.72rem', fontWeight: '700', cursor: 'pointer' }}>
                           Remove
                         </button>
                       )}
@@ -4355,7 +4573,7 @@ END:VCARD`;
                         <input type="file" accept="image/*" onChange={(e) => handleProfileImageUpload(e, 'businessBanner', 1100)} style={{ display: 'none' }} />
                       </label>
                       {profileForm.businessBanner && (
-                        <button type="button" onClick={() => setProfileForm({ ...profileForm, businessBanner: '' })} style={{ background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: '6px', padding: '5px 9px', fontSize: '0.72rem', fontWeight: '700', cursor: 'pointer' }}>
+                        <button type="button" onClick={() => updateProfileForm({ ...profileForm, businessBanner: '' })} style={{ background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: '6px', padding: '5px 9px', fontSize: '0.72rem', fontWeight: '700', cursor: 'pointer' }}>
                           Remove
                         </button>
                       )}
@@ -4382,7 +4600,7 @@ END:VCARD`;
                           type="text"
                           value={profileForm.socialLinks?.[platform.id] || ''}
                           onChange={(e) =>
-                            setProfileForm((prev) => ({
+                            updateProfileForm((prev) => ({
                               ...prev,
                               socialLinks: {
                                 ...(prev.socialLinks || {}),
@@ -4449,7 +4667,7 @@ END:VCARD`;
                         <div style={{ fontSize: '0.7rem', color: '#64748b', marginBottom: '6px' }}>{doc.category}</div>
                         <button
                           type="button"
-                          onClick={() => setProfileForm((prev) => ({ ...prev, documents: prev.documents.filter((d) => d.id !== doc.id) }))}
+                          onClick={() => updateProfileForm((prev) => ({ ...prev, documents: prev.documents.filter((d) => d.id !== doc.id) }))}
                           style={{ background: '#fee2e2', color: '#dc2626', border: 'none', padding: '4px 10px', borderRadius: '6px', fontSize: '0.72rem', fontWeight: '700', cursor: 'pointer' }}
                         >
                           Remove
@@ -4686,6 +4904,53 @@ END:VCARD`;
                 </span>
               </div>
 
+              {/* Products Approval Workflow Banner */}
+              {!canManageChapter && (
+                <div style={{
+                  background: '#fffbeb',
+                  border: '1px solid #fcd34d',
+                  borderRadius: '12px',
+                  padding: '12px 16px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  fontSize: '0.82rem',
+                  color: '#92400e',
+                  fontWeight: '600'
+                }}>
+                  <Clock size={17} color="#d97706" style={{ flexShrink: 0 }} />
+                  <span>
+                    New products/services and any edits are sent to the <strong>Admin Panel for approval</strong> before they go live on your public storefront and catalog.
+                  </span>
+                </div>
+              )}
+
+              {/* Catalog Status KPI Strip */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px' }}>
+                <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '14px 16px' }}>
+                  <div style={{ fontSize: '0.7rem', fontWeight: '700', color: '#64748b', textTransform: 'uppercase' }}>Total Offerings</div>
+                  <div style={{ fontSize: '1.35rem', fontWeight: '800', color: '#0f172a', marginTop: '2px' }}>{userProducts.length}</div>
+                </div>
+                <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '12px', padding: '14px 16px' }}>
+                  <div style={{ fontSize: '0.7rem', fontWeight: '700', color: '#047857', textTransform: 'uppercase' }}>Live / Approved</div>
+                  <div style={{ fontSize: '1.35rem', fontWeight: '800', color: '#065f46', marginTop: '2px' }}>
+                    {userProducts.filter(p => getProductApprovalStatus(p) === 'APPROVED').length}
+                  </div>
+                </div>
+                <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '12px', padding: '14px 16px' }}>
+                  <div style={{ fontSize: '0.7rem', fontWeight: '700', color: '#b45309', textTransform: 'uppercase' }}>Pending Approval</div>
+                  <div style={{ fontSize: '1.35rem', fontWeight: '800', color: '#92400e', marginTop: '2px' }}>
+                    {userProducts.filter(p => getProductApprovalStatus(p) === 'PENDING_APPROVAL').length}
+                  </div>
+                </div>
+                <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '12px', padding: '14px 16px' }}>
+                  <div style={{ fontSize: '0.7rem', fontWeight: '700', color: '#b91c1c', textTransform: 'uppercase' }}>Needs Changes</div>
+                  <div style={{ fontSize: '1.35rem', fontWeight: '800', color: '#991b1b', marginTop: '2px' }}>
+                    {userProducts.filter(p => getProductApprovalStatus(p) === 'REJECTED').length}
+                  </div>
+                </div>
+              </div>
+
               {/* Products Grid */}
               <div style={{
                 background: '#ffffff',
@@ -4693,22 +4958,46 @@ END:VCARD`;
                 border: '1px solid #e2e8f0',
                 padding: '24px'
               }}>
-                <h3 style={{ fontSize: '1.05rem', fontWeight: '700', color: '#0f172a', margin: '0 0 16px 0' }}>
-                  Catalog Items ({userProducts.length})
-                </h3>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
+                  <h3 style={{ fontSize: '1.05rem', fontWeight: '700', color: '#0f172a', margin: 0 }}>
+                    Catalog Items ({userProducts.length})
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={openAddProductModal}
+                    style={{
+                      background: '#eff6ff',
+                      border: '1px solid #bfdbfe',
+                      color: '#005696',
+                      padding: '6px 12px',
+                      borderRadius: '8px',
+                      fontSize: '0.78rem',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px'
+                    }}
+                  >
+                    <PlusCircle size={14} />
+                    <span>Add New Offering</span>
+                  </button>
+                </div>
 
                 {userProducts.length === 0 ? (
-                  <div style={{ border: '1px dashed #cbd5e1', borderRadius: '14px', padding: '32px 20px', textAlign: 'center', color: '#64748b' }}>
-                    <Package size={32} color="#94a3b8" style={{ margin: '0 auto 10px' }} />
-                    <div style={{ fontWeight: '700', color: '#0f172a', marginBottom: '4px' }}>No Products or Services Added Yet</div>
-                    <div style={{ fontSize: '0.82rem', marginBottom: '14px' }}>Add your offerings so fellow Jaycees, public visitors, and Chapter Admins can discover and refer your business.</div>
+                  <div style={{ textAlign: 'center', padding: '36px 20px', border: '1.5px dashed #cbd5e1', borderRadius: '14px', background: '#f8fafc' }}>
+                    <Package size={36} color="#94a3b8" style={{ margin: '0 auto 10px' }} />
+                    <div style={{ fontWeight: '800', color: '#0f172a', marginBottom: '4px' }}>No products or services added yet</div>
+                    <div style={{ fontSize: '0.82rem', color: '#64748b', marginBottom: '14px' }}>
+                      Add your offerings here and they will be sent to the Admin Panel for approval before going live.
+                    </div>
                     <button
                       type="button"
                       onClick={() => openAddProductModal(currentUser.id)}
-                      style={{ background: '#005696', color: '#ffffff', border: 'none', padding: '8px 16px', borderRadius: '8px', fontSize: '0.82rem', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                      style={{ background: '#005696', color: '#ffffff', border: 'none', padding: '9px 18px', borderRadius: '8px', fontSize: '0.82rem', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                     >
                       <PlusCircle size={15} />
-                      <span>Create Your First Product / Service</span>
+                      <span>Add Your First Product / Service</span>
                     </button>
                   </div>
                 ) : (
@@ -4717,14 +5006,18 @@ END:VCARD`;
                     const slug = rawProd.slug || slugifyProductName(rawProd.name, idx);
                     const isEnquiryMode = rawProd.displayMode === 'ENQUIRY' || (!rawProd.displayMode && !rawProd.price);
                     const isFeatured = rawProd.featured !== false;
+                    const approvalStatus = getProductApprovalStatus(rawProd);
+                    const isLive = approvalStatus === 'APPROVED';
+                    const isPending = approvalStatus === 'PENDING_APPROVAL';
+                    const isRejected = approvalStatus === 'REJECTED';
                     return (
                       <div
-                        key={idx}
+                        key={rawProd.id || `${slug}-${idx}`}
                         style={{
                           background: '#f8fafc',
-                          border: '1px solid #e2e8f0',
+                          border: isPending ? '1.5px solid #fbbf24' : isRejected ? '1.5px solid #f87171' : '1px solid #e2e8f0',
                           borderRadius: '14px',
-                          padding: '18px',
+                          padding: '16px',
                           display: 'flex',
                           flexDirection: 'column',
                           gap: '10px'
@@ -4740,11 +5033,22 @@ END:VCARD`;
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
                           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                             <span style={{
-                              background: isEnquiryMode ? '#fef3c7' : '#dcfce7',
-                              color: isEnquiryMode ? '#92400e' : '#15803d',
+                              background: isLive ? '#dcfce7' : isPending ? '#fef3c7' : '#fee2e2',
+                              color: isLive ? '#166534' : isPending ? '#92400e' : '#b91c1c',
+                              border: isLive ? '1px solid #86efac' : isPending ? '1px solid #fcd34d' : '1px solid #fca5a5',
                               padding: '3px 8px',
                               borderRadius: '999px',
-                              fontSize: '0.68rem',
+                              fontSize: '0.67rem',
+                              fontWeight: '800'
+                            }}>
+                              {isLive ? '✓ LIVE' : isPending ? '⏳ PENDING APPROVAL' : '✗ REJECTED'}
+                            </span>
+                            <span style={{
+                              background: isEnquiryMode ? '#fef3c7' : '#e0f2fe',
+                              color: isEnquiryMode ? '#92400e' : '#0369a1',
+                              padding: '3px 8px',
+                              borderRadius: '999px',
+                              fontSize: '0.67rem',
                               fontWeight: '800'
                             }}>
                               {isEnquiryMode ? 'ENQUIRY CTA' : 'SHOWING PRICE'}
@@ -4754,16 +5058,16 @@ END:VCARD`;
                               color: isFeatured ? '#1d4ed8' : '#475569',
                               padding: '3px 8px',
                               borderRadius: '999px',
-                              fontSize: '0.68rem',
+                              fontSize: '0.67rem',
                               fontWeight: '700'
                             }}>
-                              {isFeatured ? 'Featured on Landing' : 'Full Catalog Only'}
+                              {isFeatured ? 'Featured' : 'Catalog Only'}
                             </span>
                           </div>
                           <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
                             <button
                               onClick={() => openEditProductModal(rawProd, idx, currentUser.id)}
-                              title="Edit product"
+                              title={isRejected ? 'Edit & resubmit for approval' : 'Edit product'}
                               style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '4px 7px', color: '#005696', cursor: 'pointer' }}
                             >
                               <Edit3 size={14} />
@@ -4790,31 +5094,68 @@ END:VCARD`;
                           {rawProd.desc}
                         </p>
 
-                        <button
-                          type="button"
-                          onClick={() => {
-                            window.location.hash = `#profile/${encodeURIComponent(currentUser.id)}/products/${encodeURIComponent(slug)}`;
-                            if (onExitToWebsite) onExitToWebsite();
-                          }}
-                          style={{
-                            marginTop: '4px',
-                            background: '#ffffff',
-                            border: '1px solid #cbd5e1',
-                            color: '#005696',
-                            padding: '7px 12px',
-                            borderRadius: '8px',
-                            fontSize: '0.78rem',
-                            fontWeight: '700',
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '6px'
-                          }}
-                        >
-                          <ExternalLink size={13} />
-                          <span>Open Dedicated Product Page</span>
-                        </button>
+                        {isRejected && (
+                          <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '8px', padding: '8px 10px', fontSize: '0.75rem', color: '#991b1b' }}>
+                            <strong>Admin feedback:</strong> {rawProd.rejectionReason || 'Please review details and resubmit for approval.'}
+                          </div>
+                        )}
+
+                        {isPending && (
+                          <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '8px', padding: '7px 10px', fontSize: '0.74rem', color: '#92400e' }}>
+                            Hidden from public site until approved by Chapter Admin.
+                          </div>
+                        )}
+
+                        {isLive ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              window.location.hash = `#profile/${encodeURIComponent(currentUser.id)}/products/${encodeURIComponent(slug)}`;
+                              if (onExitToWebsite) onExitToWebsite();
+                            }}
+                            style={{
+                              marginTop: '4px',
+                              background: '#ffffff',
+                              border: '1px solid #cbd5e1',
+                              color: '#005696',
+                              padding: '7px 12px',
+                              borderRadius: '8px',
+                              fontSize: '0.78rem',
+                              fontWeight: '700',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '6px'
+                            }}
+                          >
+                            <ExternalLink size={13} />
+                            <span>Open Live Product Page</span>
+                          </button>
+                        ) : isRejected ? (
+                          <button
+                            type="button"
+                            onClick={() => openEditProductModal(rawProd, idx)}
+                            style={{
+                              marginTop: '4px',
+                              background: '#005696',
+                              border: 'none',
+                              color: '#ffffff',
+                              padding: '7px 12px',
+                              borderRadius: '8px',
+                              fontSize: '0.78rem',
+                              fontWeight: '700',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '6px'
+                            }}
+                          >
+                            <Edit3 size={13} />
+                            <span>Edit &amp; Resubmit for Approval</span>
+                          </button>
+                        ) : null}
                       </div>
                     );
                   })}
@@ -7075,6 +7416,341 @@ END:VCARD`;
           )}
 
           {/* ===================================================================
+              VIEW 10B: ADMIN PRODUCT & SERVICE APPROVALS QUEUE
+             =================================================================== */}
+          {activeTab === 'product-approvals' && canManageChapter && (() => {
+            const approvedCount = allProductSubmissions.filter(s => s.approvalStatus === 'APPROVED').length;
+            const pendingCount = pendingProductSubmissions.length;
+            const rejectedCount = allProductSubmissions.filter(s => s.approvalStatus === 'REJECTED').length;
+
+            const filteredSubmissions = allProductSubmissions.filter((item) => {
+              const matchesStatus = productApprovalFilter === 'ALL' || item.approvalStatus === productApprovalFilter;
+              const q = productApprovalSearch.trim().toLowerCase();
+              const matchesSearch =
+                !q ||
+                String(item.product.name || '').toLowerCase().includes(q) ||
+                String(item.product.category || '').toLowerCase().includes(q) ||
+                String(item.product.desc || '').toLowerCase().includes(q) ||
+                String(item.member.fullName || '').toLowerCase().includes(q) ||
+                String(item.member.businessName || '').toLowerCase().includes(q);
+              return matchesStatus && matchesSearch;
+            });
+
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                {/* Header */}
+                <div style={{
+                  background: '#ffffff',
+                  borderRadius: '16px',
+                  border: '1px solid #e2e8f0',
+                  padding: '22px 24px',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '14px'
+                }}>
+                  <div>
+                    <div style={{ fontSize: '0.72rem', fontWeight: '800', color: '#ea580c', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '4px' }}>
+                      ADMIN MODERATION QUEUE
+                    </div>
+                    <h2 style={{ fontSize: '1.28rem', fontWeight: '800', color: '#0f172a', margin: '0 0 4px 0' }}>
+                      Product &amp; Service Approvals
+                    </h2>
+                    <p style={{ fontSize: '0.82rem', color: '#64748b', margin: 0 }}>
+                      Review member-submitted products and services before they go live on public storefronts and the business directory.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleSyncDatabase}
+                    style={{
+                      background: '#f59e0b',
+                      color: '#06122c',
+                      border: 'none',
+                      padding: '9px 14px',
+                      borderRadius: '8px',
+                      fontSize: '0.82rem',
+                      fontWeight: '700',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Refresh Queue
+                  </button>
+                </div>
+
+                {/* KPI Filter Cards */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px' }}>
+                  {[
+                    { key: 'PENDING_APPROVAL', label: 'Pending Review', count: pendingCount, color: '#b45309', bg: '#fffbeb', border: '#fcd34d' },
+                    { key: 'APPROVED', label: 'Approved & Live', count: approvedCount, color: '#047857', bg: '#ecfdf5', border: '#86efac' },
+                    { key: 'REJECTED', label: 'Rejected / Feedback', count: rejectedCount, color: '#b91c1c', bg: '#fef2f2', border: '#fca5a5' },
+                    { key: 'ALL', label: 'All Submissions', count: allProductSubmissions.length, color: '#005696', bg: '#eff6ff', border: '#bfdbfe' }
+                  ].map((card) => {
+                    const isSelected = productApprovalFilter === card.key;
+                    return (
+                      <button
+                        key={card.key}
+                        type="button"
+                        onClick={() => setProductApprovalFilter(card.key)}
+                        style={{
+                          textAlign: 'left',
+                          background: isSelected ? card.bg : '#ffffff',
+                          border: isSelected ? `2px solid ${card.border}` : '1px solid #e2e8f0',
+                          borderRadius: '14px',
+                          padding: '14px 16px',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <div style={{ fontSize: '0.72rem', fontWeight: '700', color: '#64748b', textTransform: 'uppercase' }}>{card.label}</div>
+                        <div style={{ fontSize: '1.5rem', fontWeight: '900', color: card.color, marginTop: '2px' }}>{card.count}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Search */}
+                <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <Search size={17} color="#64748b" />
+                  <input
+                    type="text"
+                    placeholder="Search by product name, member name, business, or category..."
+                    value={productApprovalSearch}
+                    onChange={(e) => setProductApprovalSearch(e.target.value)}
+                    style={{ width: '100%', border: 'none', outline: 'none', fontSize: '0.86rem', background: 'transparent' }}
+                  />
+                </div>
+
+                {/* Submissions List */}
+                {filteredSubmissions.length === 0 ? (
+                  <div style={{ background: '#ffffff', border: '1.5px dashed #cbd5e1', borderRadius: '16px', padding: '44px 20px', textAlign: 'center' }}>
+                    <ShieldCheck size={40} color="#10b981" style={{ marginBottom: '10px' }} />
+                    <div style={{ fontSize: '1.05rem', fontWeight: '800', color: '#0f172a', marginBottom: '4px' }}>
+                      {productApprovalFilter === 'PENDING_APPROVAL'
+                        ? 'All caught up — no pending product approvals!'
+                        : 'No products match this filter.'}
+                    </div>
+                    <div style={{ fontSize: '0.83rem', color: '#64748b' }}>
+                      When members add or edit products/services, they will appear here automatically.
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                    {filteredSubmissions.map((item) => {
+                      const { member, product, productIndex, approvalStatus, key } = item;
+                      const isPending = approvalStatus === 'PENDING_APPROVAL';
+                      const isApproved = approvalStatus === 'APPROVED';
+                      const isRejected = approvalStatus === 'REJECTED';
+                      const isRejecting = rejectingProductKey === key;
+
+                      return (
+                        <div
+                          key={key}
+                          style={{
+                            background: '#ffffff',
+                            border: isPending ? '1.5px solid #fbbf24' : isRejected ? '1.5px solid #fca5a5' : '1px solid #e2e8f0',
+                            borderRadius: '16px',
+                            padding: '18px 20px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '12px'
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '16px', flexWrap: 'wrap' }}>
+                            <div style={{ display: 'flex', gap: '14px', flex: '1 1 360px', minWidth: 0 }}>
+                              {product.image ? (
+                                <img
+                                  src={product.image}
+                                  alt={product.name}
+                                  style={{ width: '88px', height: '88px', borderRadius: '12px', objectFit: 'cover', border: '1px solid #e2e8f0', flexShrink: 0 }}
+                                />
+                              ) : (
+                                <div style={{ width: '88px', height: '88px', borderRadius: '12px', background: '#f1f5f9', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                                  <Package size={28} color="#94a3b8" />
+                                </div>
+                              )}
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '4px' }}>
+                                  <span style={{
+                                    fontSize: '0.68rem',
+                                    fontWeight: '800',
+                                    padding: '2px 9px',
+                                    borderRadius: '999px',
+                                    background: isApproved ? '#dcfce7' : isPending ? '#fef3c7' : '#fee2e2',
+                                    color: isApproved ? '#166534' : isPending ? '#92400e' : '#b91c1c'
+                                  }}>
+                                    {isApproved ? '✓ LIVE APPROVED' : isPending ? '⏳ PENDING REVIEW' : '✗ REJECTED'}
+                                  </span>
+                                  <span style={{ fontSize: '0.7rem', fontWeight: '700', color: '#0369a1', background: '#e0f2fe', padding: '2px 8px', borderRadius: '999px' }}>
+                                    {product.category || member.businessCategory || 'General'}
+                                  </span>
+                                  <span style={{ fontSize: '0.72rem', fontWeight: '800', color: product.displayMode === 'ENQUIRY' ? '#b45309' : '#005696' }}>
+                                    {product.displayMode === 'ENQUIRY' ? 'Enquiry Only' : (product.price || 'Price Mode')}
+                                  </span>
+                                </div>
+
+                                <h3 style={{ fontSize: '1.06rem', fontWeight: '800', color: '#0f172a', margin: '0 0 4px 0' }}>
+                                  {product.name}
+                                </h3>
+
+                                <div style={{ fontSize: '0.78rem', color: '#475569', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                  <img src={member.avatar} alt={member.fullName} style={{ width: '20px', height: '20px', borderRadius: '50%', objectFit: 'cover' }} />
+                                  <strong>{member.fullName}</strong>
+                                  <span>•</span>
+                                  <span>{member.businessName || 'No business name'}</span>
+                                  <span>•</span>
+                                  <span>{member.homeChapter || member.chapter || 'JCI Tirupati Innovations'}</span>
+                                  {member.approvalStatus === 'PENDING_APPROVAL' && (
+                                    <span style={{ background: '#fef3c7', color: '#92400e', fontSize: '0.66rem', fontWeight: '700', padding: '1px 6px', borderRadius: '999px' }}>
+                                      Member Pending
+                                    </span>
+                                  )}
+                                </div>
+
+                                {product.desc && (
+                                  <p style={{ fontSize: '0.82rem', color: '#334155', margin: '0 0 6px 0', lineHeight: '1.45' }}>
+                                    {product.desc}
+                                  </p>
+                                )}
+
+                                {Array.isArray(product.highlights) && product.highlights.length > 0 && (
+                                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '6px' }}>
+                                    {product.highlights.map((hl, hIdx) => (
+                                      <span key={hIdx} style={{ fontSize: '0.71rem', background: '#f8fafc', border: '1px solid #e2e8f0', color: '#334155', padding: '2px 8px', borderRadius: '6px' }}>
+                                        • {hl}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+
+                                <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                                  {product.submittedAt && `Submitted: ${new Date(product.submittedAt).toLocaleString('en-IN')}`}
+                                  {product.reviewedAt && ` • Reviewed by ${product.reviewedBy || 'Admin'} on ${new Date(product.reviewedAt).toLocaleString('en-IN')}`}
+                                </div>
+
+                                {isRejected && product.rejectionReason && (
+                                  <div style={{ marginTop: '6px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '8px', padding: '6px 10px', fontSize: '0.76rem', color: '#991b1b' }}>
+                                    <strong>Rejection reason:</strong> {product.rejectionReason}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Action Buttons */}
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'flex-end', flexShrink: 0 }}>
+                              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                                {!isApproved && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleModerateProduct(member, product, productIndex, 'APPROVE')}
+                                    style={{
+                                      background: '#10b981',
+                                      color: '#ffffff',
+                                      border: 'none',
+                                      padding: '8px 14px',
+                                      borderRadius: '8px',
+                                      fontSize: '0.78rem',
+                                      fontWeight: '800',
+                                      cursor: 'pointer',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '5px'
+                                    }}
+                                  >
+                                    <Check size={15} />
+                                    <span>Approve &amp; Go Live</span>
+                                  </button>
+                                )}
+                                {!isRejected && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRejectingProductKey(isRejecting ? null : key);
+                                      setRejectionReasonDraft(product.rejectionReason || '');
+                                    }}
+                                    style={{
+                                      background: '#fee2e2',
+                                      color: '#b91c1c',
+                                      border: '1px solid #fecaca',
+                                      padding: '8px 13px',
+                                      borderRadius: '8px',
+                                      fontSize: '0.78rem',
+                                      fontWeight: '700',
+                                      cursor: 'pointer',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '5px'
+                                    }}
+                                  >
+                                    <X size={14} />
+                                    <span>{isApproved ? 'Unpublish / Reject' : 'Reject'}</span>
+                                  </button>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  window.location.hash = `#profile/${encodeURIComponent(member.id)}`;
+                                  if (onExitToWebsite) onExitToWebsite();
+                                }}
+                                style={{
+                                  background: 'transparent',
+                                  border: 'none',
+                                  color: '#0284c7',
+                                  fontSize: '0.74rem',
+                                  fontWeight: '700',
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px'
+                                }}
+                              >
+                                <ExternalLink size={12} />
+                                <span>View Member Storefront</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Inline Rejection Reason Drawer */}
+                          {isRejecting && (
+                            <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '12px', padding: '12px', display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+                              <input
+                                type="text"
+                                placeholder="Reason / feedback for the member (e.g. Add clearer image or pricing details)"
+                                value={rejectionReasonDraft}
+                                onChange={(e) => setRejectionReasonDraft(e.target.value)}
+                                style={{ flex: '1 1 260px', padding: '8px 12px', borderRadius: '8px', border: '1px solid #fca5a5', fontSize: '0.82rem', background: '#ffffff' }}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleModerateProduct(member, product, productIndex, 'REJECT', rejectionReasonDraft)}
+                                style={{ background: '#dc2626', color: '#ffffff', border: 'none', padding: '8px 14px', borderRadius: '8px', fontSize: '0.78rem', fontWeight: '700', cursor: 'pointer' }}
+                              >
+                                Confirm Reject
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRejectingProductKey(null);
+                                  setRejectionReasonDraft('');
+                                }}
+                                style={{ background: '#ffffff', color: '#475569', border: '1px solid #cbd5e1', padding: '8px 12px', borderRadius: '8px', fontSize: '0.78rem', fontWeight: '600', cursor: 'pointer' }}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* ===================================================================
               VIEW 11: SUPER ADMIN — MEMBER TYPES & INNER PORTFOLIOS SETUP
              =================================================================== */}
           {activeTab === 'member-types' && isSuperAdmin && (
@@ -7954,25 +8630,60 @@ END:VCARD`;
                 </div>
                 {Array.isArray(inspectionApplicant.products) && inspectionApplicant.products.length > 0 ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    {inspectionApplicant.products.map((prod, pIdx) => (
-                      <div key={pIdx} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '10px 12px', fontSize: '0.8rem' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                          <strong style={{ color: '#0b1f44', fontSize: '0.86rem' }}>{prod.name}</strong>
-                          <span style={{
-                            fontSize: '0.72rem',
-                            fontWeight: '700',
-                            padding: '2px 8px',
-                            borderRadius: '999px',
-                            background: prod.displayMode === 'ENQUIRY' ? '#fef3c7' : '#e0f2fe',
-                            color: prod.displayMode === 'ENQUIRY' ? '#92400e' : '#0369a1'
-                          }}>
-                            {prod.displayMode === 'ENQUIRY' ? 'Enquiry Only' : (prod.price || 'Price Mode')}
-                          </span>
+                    {inspectionApplicant.products.map((prod, pIdx) => {
+                      const prodStatus = getProductApprovalStatus(prod);
+                      return (
+                        <div key={prod.id || pIdx} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '10px 12px', fontSize: '0.8rem' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                              <strong style={{ color: '#0b1f44', fontSize: '0.86rem' }}>{prod.name}</strong>
+                              <span style={{
+                                fontSize: '0.66rem',
+                                fontWeight: '800',
+                                padding: '2px 7px',
+                                borderRadius: '999px',
+                                background: prodStatus === 'APPROVED' ? '#dcfce7' : prodStatus === 'PENDING_APPROVAL' ? '#fef3c7' : '#fee2e2',
+                                color: prodStatus === 'APPROVED' ? '#166534' : prodStatus === 'PENDING_APPROVAL' ? '#92400e' : '#b91c1c'
+                              }}>
+                                {prodStatus === 'APPROVED' ? 'LIVE' : prodStatus === 'PENDING_APPROVAL' ? 'PENDING' : 'REJECTED'}
+                              </span>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                              <span style={{
+                                fontSize: '0.72rem',
+                                fontWeight: '700',
+                                padding: '2px 8px',
+                                borderRadius: '999px',
+                                background: prod.displayMode === 'ENQUIRY' ? '#fef3c7' : '#e0f2fe',
+                                color: prod.displayMode === 'ENQUIRY' ? '#92400e' : '#0369a1'
+                              }}>
+                                {prod.displayMode === 'ENQUIRY' ? 'Enquiry Only' : (prod.price || 'Price Mode')}
+                              </span>
+                              {prodStatus !== 'APPROVED' && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleModerateProduct(inspectionApplicant, prod, pIdx, 'APPROVE')}
+                                  style={{ background: '#10b981', color: '#ffffff', border: 'none', padding: '3px 8px', borderRadius: '6px', fontSize: '0.7rem', fontWeight: '700', cursor: 'pointer' }}
+                                >
+                                  Approve
+                                </button>
+                              )}
+                              {prodStatus !== 'REJECTED' && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleModerateProduct(inspectionApplicant, prod, pIdx, 'REJECT', 'Please update offering details')}
+                                  style={{ background: '#fee2e2', color: '#b91c1c', border: 'none', padding: '3px 8px', borderRadius: '6px', fontSize: '0.7rem', fontWeight: '700', cursor: 'pointer' }}
+                                >
+                                  Reject
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          {prod.category && <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '2px' }}>Category: {prod.category}</div>}
+                          {prod.desc && <div style={{ color: '#475569', marginTop: '4px' }}>{prod.desc}</div>}
                         </div>
-                        {prod.category && <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '2px' }}>Category: {prod.category}</div>}
-                        {prod.desc && <div style={{ color: '#475569', marginTop: '4px' }}>{prod.desc}</div>}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 ) : (
                   <div style={{ fontSize: '0.8rem', color: '#64748b', fontStyle: 'italic' }}>
@@ -8773,49 +9484,51 @@ END:VCARD`;
                 </div>
               )}
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                <div>
-                  <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px' }}>Category</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Consulting, EPC, Software"
-                    value={newProductForm.category}
-                    onChange={(e) => setNewProductForm({ ...newProductForm, category: e.target.value })}
-                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px' }}>Image URL or Upload (Optional)</label>
-                  <div style={{ display: 'flex', gap: '6px' }}>
-                    <input
-                      type="text"
-                      placeholder="https://... or upload"
-                      value={newProductForm.image}
-                      onChange={(e) => setNewProductForm({ ...newProductForm, image: e.target.value })}
-                      style={{ flex: 1, minWidth: 0, border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 10px', fontSize: '0.82rem' }}
+              <div>
+                <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px' }}>Category</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Consulting, EPC, Software"
+                  value={newProductForm.category}
+                  onChange={(e) => setNewProductForm({ ...newProductForm, category: e.target.value })}
+                  style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
+                />
+              </div>
+
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px' }}>
+                <label style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '6px' }}>
+                  Product / Service Image (Upload Photo or Paste URL)
+                </label>
+                <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '8px' }}>
+                  {newProductForm.image && (
+                    <img
+                      src={newProductForm.image}
+                      alt="Offering preview"
+                      style={{ width: '64px', height: '48px', borderRadius: '8px', objectFit: 'cover', border: '1px solid #cbd5e1' }}
                     />
-                    <label
-                      style={{
-                        background: '#eff6ff',
-                        color: '#005696',
-                        border: '1px solid #bae6fd',
-                        borderRadius: '8px',
-                        padding: '0 10px',
-                        fontSize: '0.74rem',
-                        fontWeight: '700',
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        whiteSpace: 'nowrap'
-                      }}
+                  )}
+                  <label style={{ background: '#ffffff', border: '1.5px dashed #38bdf8', color: '#0369a1', padding: '7px 12px', borderRadius: '8px', fontSize: '0.76rem', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <Upload size={14} />
+                    <span>{isProductImageProcessing ? 'Processing...' : newProductForm.image ? 'Replace Photo' : 'Upload Photo'}</span>
+                    <input type="file" accept="image/*" onChange={handleProductImageUpload} style={{ display: 'none' }} />
+                  </label>
+                  {newProductForm.image && (
+                    <button
+                      type="button"
+                      onClick={() => setNewProductForm({ ...newProductForm, image: '' })}
+                      style={{ background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: '6px', padding: '5px 9px', fontSize: '0.72rem', fontWeight: '700', cursor: 'pointer' }}
                     >
-                      <Upload size={13} />
-                      <span>Upload</span>
-                      <input type="file" accept="image/*" onChange={handleProductImageUpload} style={{ display: 'none' }} />
-                    </label>
-                  </div>
+                      Remove
+                    </button>
+                  )}
                 </div>
+                <input
+                  type="url"
+                  placeholder="Or paste an image URL (https://...)"
+                  value={newProductForm.image && newProductForm.image.startsWith('data:') ? '' : newProductForm.image}
+                  onChange={(e) => setNewProductForm({ ...newProductForm, image: e.target.value })}
+                  style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '7px 10px', fontSize: '0.8rem', background: '#ffffff' }}
+                />
               </div>
 
               <div>
@@ -8849,6 +9562,21 @@ END:VCARD`;
                 <span>Feature on my Member Website Landing Page (unchecked items appear on All Products page)</span>
               </label>
 
+              {canManageChapter ? (
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: '#047857', fontWeight: '700', background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '8px', padding: '8px 12px', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={adminApproveDirectly}
+                    onChange={(e) => setAdminApproveDirectly(e.target.checked)}
+                  />
+                  <span>Approve &amp; publish live immediately (Admin privilege)</span>
+                </label>
+              ) : (
+                <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '8px', padding: '9px 12px', fontSize: '0.76rem', color: '#92400e' }}>
+                  <strong>Approval Required:</strong> This offering will be sent to the Admin Panel for review before becoming visible on your public storefront.
+                </div>
+              )}
+
               <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
                 <button
                   type="button"
@@ -8864,7 +9592,9 @@ END:VCARD`;
                   type="submit"
                   style={{ flex: 1, background: '#005696', border: 'none', color: '#ffffff', padding: '9px', borderRadius: '8px', fontSize: '0.82rem', fontWeight: '700', cursor: 'pointer' }}
                 >
-                  {editingProductIndex !== null ? 'Save Offering Changes' : 'Publish Offering'}
+                  {canManageChapter && adminApproveDirectly
+                    ? (editingProductIndex !== null ? 'Save & Publish Live' : 'Publish Offering Live')
+                    : (editingProductIndex !== null ? 'Resubmit for Admin Approval' : 'Submit for Admin Approval')}
                 </button>
               </div>
             </form>
