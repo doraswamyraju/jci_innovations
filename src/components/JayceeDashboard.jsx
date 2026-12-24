@@ -48,10 +48,13 @@ import {
   ChevronDown,
   Upload,
   Eye,
-  UserCheck
+  UserCheck,
+  ScanLine
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import JciLogo from './JciLogo';
+import CardScannerTab from './CardScannerTab';
+import ExchangeQrModal from './ExchangeQrModal';
 import { loadStoredData, saveStoredData, exportToCSV, formatINR } from '../utils/storage';
 import { DatabaseService } from '../services/databaseService';
 import {
@@ -210,6 +213,12 @@ export default function JayceeDashboard({
   const LEGACY_DUMMY_CALENDAR_IDS = new Set(['cal-1', 'cal-2', 'cal-3', 'cal-4']);
   const LEGACY_DUMMY_BUSINESS_IDS = new Set(['biz-1', 'biz-2', 'biz-3', 'biz-4', 'biz-5', 'biz-6']);
   const LEGACY_DUMMY_TENURE_PRESIDENTS = new Set(['Jc. T. Venkatesh Chowdary', 'Jc. Er. P. Ramachandra Raju', 'Jc. R. Dinesh Kumar (President-Elect)']);
+
+  const [contactsList, setContactsList] = useState(() => {
+    const raw = loadStoredData('jci_contacts', []);
+    return Array.isArray(raw) ? raw : [];
+  });
+  const [showExchangeQrModal, setShowExchangeQrModal] = useState(false);
 
   // Dynamic state with LocalStorage & Cloud DB sync (no hardcoded dummy data)
   const [leadsList, setLeadsList] = useState(() => {
@@ -423,6 +432,11 @@ export default function JayceeDashboard({
         setProjectsList(serverProjects);
       }
     });
+    DatabaseService.getContacts(currentUser?.id || '', 'all').then((res) => {
+      if (Array.isArray(res?.contacts)) {
+        setContactsList(res.contacts);
+      }
+    });
     if (currentUser?.id) {
       DatabaseService.getNotifications(currentUser.id).then((notifs) => {
         if (Array.isArray(notifs)) setServerNotifications(notifs);
@@ -573,6 +587,20 @@ export default function JayceeDashboard({
             if (Array.isArray(serverEvents)) setCalendarList(serverEvents);
           });
           syncLatestLeadsAndNotifs();
+        });
+        eventSource.addEventListener('contact_updated', (ev) => {
+          DatabaseService.getContacts(currentUser?.id || '', 'all').then((res) => {
+            if (Array.isArray(res?.contacts)) setContactsList(res.contacts);
+          });
+          syncLatestLeadsAndNotifs();
+          try {
+            const parsed = JSON.parse(ev.data || '{}');
+            if (parsed?.action === 'exchange' && parsed?.userId === currentUser?.id && parsed?.contact) {
+              showToast(`📇 New Contact Exchanged: ${parsed.contact.name}${parsed.eventTag ? ` (${parsed.eventTag})` : ''}`);
+            }
+          } catch {
+            // ignore parse error
+          }
         });
       } catch {
         // Fallback 15s polling remains active
@@ -2443,6 +2471,12 @@ END:VCARD`;
               badge: canManageChapter ? totalChapterProductsCount : userProducts.length
             },
             { id: 'vcard', label: 'Digital Card & QR Hub', icon: QrCode },
+            {
+              id: 'cards',
+              label: 'Card Scanner & Rolodex',
+              icon: ScanLine,
+              badge: contactsList.filter(c => c && c.userId === currentUser?.id).length
+            },
             { id: 'flyers', label: 'Flyer Studio', icon: Cake },
             { id: 'projects', label: 'Projects & Promotions', icon: Sparkles, badge: projectsList.length },
             { id: 'calendar', label: 'Chapter Calendar', icon: Calendar, badge: calendarList.length }
@@ -2863,6 +2897,7 @@ END:VCARD`;
                 {activeTab === 'profile' && 'My Personal & Business Profile'}
                 {activeTab === 'catalog' && 'My Business & Products Catalog'}
                 {activeTab === 'vcard' && 'Digital Visiting Card & Dynamic QR'}
+                {activeTab === 'cards' && 'Business Card Scanner & Contact Exchange Rolodex'}
                 {activeTab === 'flyers' && 'Automated Celebration Flyer Studio'}
                 {activeTab === 'projects' && 'Tirupati Projects & Partner LO Promotions'}
                 {activeTab === 'calendar' && 'Chapter Calendar & Scheduled Alerts'}
@@ -5422,6 +5457,31 @@ END:VCARD`;
                   </div>
 
                   <button
+                    type="button"
+                    onClick={() => setShowExchangeQrModal(true)}
+                    style={{
+                      marginTop: '10px',
+                      width: '100%',
+                      maxWidth: '280px',
+                      background: 'linear-gradient(90deg, #0097d8 0%, #0f766e 100%)',
+                      color: '#ffffff',
+                      border: 'none',
+                      padding: '10px 14px',
+                      borderRadius: '10px',
+                      fontSize: '0.8rem',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '7px'
+                    }}
+                  >
+                    <QrCode size={15} />
+                    <span>Event Contact Exchange QR</span>
+                  </button>
+
+                  <button
                     onClick={() => {
                       window.location.hash = `#profile/${currentUser.id}`;
                       if (onExitToWebsite) onExitToWebsite();
@@ -5509,6 +5569,23 @@ END:VCARD`;
                 </div>
               </div>
             </div>
+          )}
+
+          {/* ===================================================================
+              VIEW 3B: CARD SCANNER & RECIPROCAL CONTACT EXCHANGE ROLODEX
+             =================================================================== */}
+          {activeTab === 'cards' && (
+            <CardScannerTab
+              currentUser={currentUser}
+              canManageChapter={canManageChapter}
+              contacts={contactsList}
+              onContactsChange={(nextContacts) => setContactsList(nextContacts)}
+              onOpenExchangeQr={() => setShowExchangeQrModal(true)}
+              onLeadCreated={(lead) => {
+                if (lead) setLeadsList((prev) => [lead, ...prev.filter((l) => l.id !== lead.id)]);
+              }}
+              showToast={showToast}
+            />
           )}
 
           {/* ===================================================================
@@ -10464,6 +10541,14 @@ END:VCARD`;
           members={chapterMembersList}
           onClose={() => setProgramModalState(null)}
           onSubmit={handleProgramModalSubmit}
+        />
+      )}
+
+      {showExchangeQrModal && (
+        <ExchangeQrModal
+          user={currentUser}
+          onClose={() => setShowExchangeQrModal(false)}
+          onOpenRolodex={() => setActiveTab('cards')}
         />
       )}
 

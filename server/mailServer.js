@@ -118,6 +118,7 @@ const DEFAULT_STORE = {
   memberTypes: null,
   connectFeed: [],
   leads: [],
+  contacts: [],
   calendarEvents: [],
   projects: [],
   notifications: [],
@@ -141,6 +142,7 @@ function readStore() {
       deletedUserKeys: Array.isArray(parsed.deletedUserKeys) ? parsed.deletedUserKeys : [],
       connectFeed: Array.isArray(parsed.connectFeed) ? parsed.connectFeed : [],
       leads: Array.isArray(parsed.leads) ? parsed.leads : [],
+      contacts: Array.isArray(parsed.contacts) ? parsed.contacts : [],
       calendarEvents: mergedCalendar,
       projects: Array.isArray(parsed.projects) ? parsed.projects : [],
       notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
@@ -1371,6 +1373,281 @@ const server = http.createServer(async (req, res) => {
     } catch (err) {
       console.error('SMTP test error:', err);
       return sendJson(res, 500, { ok: false, error: err.message || 'SMTP test failed' });
+    }
+  }
+
+  // Shared Business Card Scanner & Reciprocal Exchange Rolodex (/api/contacts & /api/card/*)
+  if (req.method === 'GET' && reqPath === '/api/contacts') {
+    const store = readStore();
+    const urlObj = new URL(req.url || '/', 'http://localhost');
+    const userId = urlObj.searchParams.get('userId') || '';
+    const scope = urlObj.searchParams.get('scope') || '';
+    const allContacts = Array.isArray(store.contacts) ? store.contacts : [];
+    const contacts =
+      scope === 'all' || !userId
+        ? allContacts
+        : allContacts.filter((c) => c && c.userId === userId);
+    return sendJson(res, 200, { ok: true, contacts });
+  }
+
+  if (req.method === 'POST' && reqPath === '/api/contacts') {
+    try {
+      const payload = await readJsonBody(req);
+      const store = readStore();
+      const action = payload.action || 'save';
+      const existingContacts = Array.isArray(store.contacts) ? store.contacts : [];
+
+      if (action === 'delete' && payload.contactId) {
+        const nextContacts = existingContacts.filter((c) => c && c.id !== payload.contactId);
+        writeStore({ ...store, contacts: nextContacts });
+        broadcastLeadEvent('contact_updated', { action: 'delete', contactId: payload.contactId });
+        return sendJson(res, 200, { ok: true, contacts: nextContacts });
+      }
+
+      const incoming = payload.contact || payload;
+      if (!incoming || (!incoming.name && !incoming.phone && !incoming.email)) {
+        return sendJson(res, 400, { ok: false, error: 'At least Name, Phone, or Email is required.' });
+      }
+
+      const contactId = incoming.id || `cnt-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+      const existingIdx = existingContacts.findIndex((c) => c && c.id === contactId);
+      const nowIso = new Date().toISOString();
+      const record = {
+        ...(existingIdx >= 0 ? existingContacts[existingIdx] : {}),
+        id: contactId,
+        userId: incoming.userId || (existingIdx >= 0 ? existingContacts[existingIdx].userId : ''),
+        name: String(incoming.name || 'Contact').trim(),
+        company: String(incoming.company || '').trim(),
+        designation: String(incoming.designation || '').trim(),
+        phone: String(incoming.phone || '').trim(),
+        email: String(incoming.email || '').trim(),
+        website: String(incoming.website || '').trim(),
+        address: String(incoming.address || '').trim(),
+        city: String(incoming.city || '').trim(),
+        eventTag: String(incoming.eventTag || 'Business Card Scan').trim(),
+        locationName: String(incoming.locationName || '').trim(),
+        notes: String(incoming.notes || '').trim(),
+        followUpDate: String(incoming.followUpDate || '').trim(),
+        photoUrl: String(incoming.photoUrl || incoming.photoDataUrl || '').trim(),
+        source: String(incoming.source || (existingIdx >= 0 ? existingContacts[existingIdx].source : 'CARD_SCAN')).trim(),
+        capturedAt: incoming.capturedAt || (existingIdx >= 0 ? existingContacts[existingIdx].capturedAt : nowIso),
+        updatedAt: nowIso
+      };
+
+      const nextContacts =
+        existingIdx >= 0
+          ? existingContacts.map((c, i) => (i === existingIdx ? record : c))
+          : [record, ...existingContacts];
+
+      writeStore({ ...store, contacts: nextContacts });
+      broadcastLeadEvent('contact_updated', {
+        action: existingIdx >= 0 ? 'update' : 'create',
+        userId: record.userId,
+        contact: record
+      });
+      return sendJson(res, 200, { ok: true, contact: record, contacts: nextContacts });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  if (reqPath.startsWith('/api/contacts/')) {
+    const contactId = decodeURIComponent(reqPath.slice('/api/contacts/'.length).split('/')[0] || '');
+    if (contactId && req.method === 'PUT') {
+      try {
+        const payload = await readJsonBody(req);
+        const store = readStore();
+        const existingContacts = Array.isArray(store.contacts) ? store.contacts : [];
+        const existingIdx = existingContacts.findIndex((c) => c && c.id === contactId);
+        if (existingIdx < 0) {
+          return sendJson(res, 404, { ok: false, error: 'Contact not found' });
+        }
+        const prev = existingContacts[existingIdx];
+        const updated = {
+          ...prev,
+          ...payload,
+          id: contactId,
+          updatedAt: new Date().toISOString()
+        };
+        const nextContacts = existingContacts.map((c, i) => (i === existingIdx ? updated : c));
+        writeStore({ ...store, contacts: nextContacts });
+        broadcastLeadEvent('contact_updated', { action: 'update', userId: updated.userId, contact: updated });
+        return sendJson(res, 200, { ok: true, contact: updated, contacts: nextContacts });
+      } catch (err) {
+        return sendJson(res, 400, { ok: false, error: err.message });
+      }
+    }
+    if (contactId && req.method === 'DELETE') {
+      const store = readStore();
+      const existingContacts = Array.isArray(store.contacts) ? store.contacts : [];
+      const nextContacts = existingContacts.filter((c) => c && c.id !== contactId);
+      writeStore({ ...store, contacts: nextContacts });
+      broadcastLeadEvent('contact_updated', { action: 'delete', contactId });
+      return sendJson(res, 200, { ok: true, contacts: nextContacts });
+    }
+  }
+
+  if (req.method === 'GET' && reqPath.startsWith('/api/card/profile/')) {
+    const memberId = decodeURIComponent(reqPath.slice('/api/card/profile/'.length).split('/')[0] || '');
+    const store = readStore();
+    const allUsers = Array.isArray(store.users) ? store.users : [];
+    const target = allUsers.find(
+      (u) =>
+        u &&
+        u.role !== 'super_admin' &&
+        String(u.status || '').toLowerCase() !== 'suspended' &&
+        (u.id === memberId || u.membershipId === memberId)
+    );
+    if (!target) {
+      return sendJson(res, 404, { ok: false, error: 'Member profile not found' });
+    }
+    return sendJson(res, 200, {
+      ok: true,
+      member: {
+        id: target.id,
+        fullName: target.fullName || 'Jaycee Member',
+        membershipId: target.membershipId || '',
+        designation: target.designation || 'Active Member',
+        roleTitle: target.roleTitle || 'Verified Jaycee Member',
+        chapter: target.homeChapter || target.chapter || 'JCI Tirupati Innovations',
+        businessName: target.businessName || '',
+        businessCategory: target.businessCategory || '',
+        businessTagline: target.businessTagline || '',
+        businessAddress: target.businessAddress || '',
+        phone: target.phone || '',
+        whatsapp: target.whatsapp || '',
+        email: target.email || '',
+        website: target.website || '',
+        avatar: target.avatar || '',
+        businessLogo: target.businessLogo || '',
+        socialLinks: target.socialLinks || {}
+      }
+    });
+  }
+
+  if (req.method === 'POST' && reqPath === '/api/card/exchange') {
+    try {
+      const payload = await readJsonBody(req);
+      const {
+        leaderId,
+        name,
+        phone,
+        email,
+        company,
+        designation,
+        city,
+        notes,
+        eventTag,
+        photoUrl,
+        photoDataUrl
+      } = payload || {};
+
+      if (!name && !phone && !email) {
+        return sendJson(res, 400, { ok: false, error: 'Please provide at least your Name and Phone or Email.' });
+      }
+
+      const store = readStore();
+      const allUsers = Array.isArray(store.users) ? store.users : [];
+      const recipient = allUsers.find(
+        (u) => u && (u.id === leaderId || u.membershipId === leaderId)
+      );
+      if (!recipient) {
+        return sendJson(res, 404, { ok: false, error: 'Target member not found.' });
+      }
+
+      const cleanEventTag = String(eventTag || '').trim();
+      const resolvedEventTag = cleanEventTag || 'QR Reciprocal Exchange';
+      const nowIso = new Date().toISOString();
+
+      const newContact = {
+        id: `cnt_ex_${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        userId: recipient.id,
+        name: String(name || 'Visitor').trim(),
+        company: String(company || '').trim(),
+        designation: String(designation || '').trim(),
+        phone: String(phone || '').trim(),
+        email: String(email || '').trim(),
+        website: '',
+        address: String(city || '').trim(),
+        city: String(city || '').trim(),
+        eventTag: resolvedEventTag,
+        locationName: cleanEventTag || 'Digital Contact Exchange',
+        notes: String(notes || '').trim()
+          ? `Exchange note: ${String(notes).trim()}`
+          : cleanEventTag
+          ? `Exchanged via Event QR at ${cleanEventTag}`
+          : 'Connected via QR Reciprocal Contact Exchange',
+        followUpDate: '',
+        photoUrl: String(photoUrl || photoDataUrl || '').trim(),
+        source: 'QR_EXCHANGE',
+        capturedAt: nowIso,
+        updatedAt: nowIso
+      };
+
+      const existingContacts = Array.isArray(store.contacts) ? store.contacts : [];
+      const nextContacts = [newContact, ...existingContacts];
+
+      const eventSuffix = cleanEventTag ? ` at ${cleanEventTag}` : '';
+      const { nextNotifications } = appendNotification(store, {
+        userId: recipient.id,
+        eventType: 'CONTACT_EXCHANGED',
+        title: `📇 New Contact Exchanged: ${newContact.name}`,
+        desc: `${newContact.name}${newContact.company ? ` (${newContact.company})` : ''} scanned your QR${eventSuffix} and shared their contact.`,
+        targetTab: 'cards'
+      });
+
+      writeStore({ ...store, contacts: nextContacts, notifications: nextNotifications });
+      broadcastLeadEvent('contact_updated', {
+        action: 'exchange',
+        userId: recipient.id,
+        contact: newContact,
+        eventTag: resolvedEventTag
+      });
+
+      const foldVCard = (line) => {
+        if (!line || line.length <= 74) return line;
+        const parts = [];
+        for (let i = 0; i < line.length; i += 74) {
+          parts.push(i === 0 ? line.slice(i, i + 74) : ` ${line.slice(i, i + 74)}`);
+        }
+        return parts.join('\r\n');
+      };
+
+      const fullName = String(recipient.fullName || 'Jaycee Member').trim();
+      const nameParts = fullName.replace(/^Jc\.\s*/i, '').split(/\s+/).filter(Boolean);
+      const lastName = nameParts.length > 1 ? nameParts[nameParts.length - 1] : '';
+      const firstName = nameParts.length > 1 ? nameParts.slice(0, -1).join(' ') : fullName;
+      const profileUrl = `https://jcitirupatiinnovations.com/#profile/${encodeURIComponent(recipient.id)}`;
+      const vcard = [
+        'BEGIN:VCARD',
+        'VERSION:3.0',
+        `N:${lastName};${firstName};;;`,
+        `FN:${fullName}`,
+        recipient.businessName ? `ORG:${recipient.businessName}` : `ORG:${recipient.chapter || 'JCI Tirupati Innovations'}`,
+        recipient.designation ? `TITLE:${recipient.designation}` : '',
+        recipient.phone ? `TEL;TYPE=CELL,VOICE:${recipient.phone}` : '',
+        recipient.email ? `EMAIL;TYPE=PREF,INTERNET:${recipient.email}` : '',
+        recipient.website ? `URL:${recipient.website}` : `URL:${profileUrl}`,
+        recipient.businessAddress ? `ADR;TYPE=WORK:;;${recipient.businessAddress};;;;` : '',
+        foldVCard(`NOTE:${cleanEventTag ? `Met at ${cleanEventTag} • ` : ''}Verified Member • JCI Tirupati Innovations`),
+        'END:VCARD'
+      ].filter(Boolean).join('\r\n');
+
+      return sendJson(res, 200, {
+        ok: true,
+        contact: newContact,
+        vcard,
+        member: {
+          id: recipient.id,
+          fullName: recipient.fullName,
+          businessName: recipient.businessName || '',
+          designation: recipient.designation || '',
+          phone: recipient.phone || '',
+          email: recipient.email || ''
+        }
+      });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
     }
   }
 

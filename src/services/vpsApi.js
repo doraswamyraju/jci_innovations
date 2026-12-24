@@ -46,3 +46,14 @@ export function apiPost(path, body) {
     body: JSON.stringify(body || {})
   });
 }
+
+export function apiPut(path, body) {
+  return requestJson(path, {
+    method: 'PUT',
+    body: JSON.stringify(body || {})
+  });
+}
+
+export function apiDelete(path) {
+  return requestJson(path, { method: 'DELETE' });
+}

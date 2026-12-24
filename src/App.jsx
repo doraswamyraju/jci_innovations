@@ -19,6 +19,7 @@ import BusinessNetworkPage from './components/BusinessNetworkPage';
 import ActivitiesPage from './components/ActivitiesPage';
 import ContactPage from './components/ContactPage';
 import AccountSetupPage from './components/AccountSetupPage';
+import ContactExchangePage from './components/ContactExchangePage';
 
 import JayceeRegistrationModal from './components/JayceeRegistrationModal';
 import AdminApprovalQueueModal from './components/AdminApprovalQueueModal';
@@ -85,6 +86,17 @@ function parseHashRoute() {
       query: {
         email: params.get('email') || '',
         token: params.get('token') || ''
+      }
+    };
+  }
+  if (hashPath.startsWith('#exchange/') || hashPath.startsWith('#/exchange/')) {
+    const memberId = decodeURIComponent(hashPath.replace(/^#\/?exchange\//, '').split('/')[0] || '');
+    return {
+      view: 'exchange',
+      profileId: memberId,
+      productSlug: null,
+      query: {
+        event: params.get('event') || params.get('program') || ''
       }
     };
   }
@@ -657,6 +669,13 @@ export default function App() {
         <ContactPage
           onBackHome={() => handleNavigatePage('home')}
           onNavigateMembers={handleNavigateMembers}
+        />
+      ) : routeState.view === 'exchange' ? (
+        <ContactExchangePage
+          memberId={routeState.profileId}
+          eventTag={routeState.query?.event || ''}
+          onBackHome={() => handleNavigatePage('home')}
+          onOpenMemberProfile={handleNavigateProfile}
         />
       ) : routeState.view === 'setup-account' ? (
         <AccountSetupPage

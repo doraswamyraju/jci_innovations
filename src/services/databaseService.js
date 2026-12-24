@@ -6,7 +6,7 @@ import {
   DEMO_USERS
 } from '../data/mockData';
 import { loadStoredData, saveStoredData } from '../utils/storage';
-import { apiGet, apiPost } from './vpsApi';
+import { apiGet, apiPost, apiPut, apiDelete } from './vpsApi';
 import {
   resolveLiveBusinessSpotlight,
   getAllMembersRaw,
@@ -459,6 +459,54 @@ export const DatabaseService = {
   getMailStatus: async () => apiGet('/api/mail/status'),
   saveMailConfig: async (config) => apiPost('/api/mail/config', config),
   sendTestMail: async (toEmail) => apiPost('/api/mail/test', { toEmail }),
+
+  // BUSINESS CARD SCANNER & RECIPROCAL CONTACT EXCHANGE ROLODEX
+  getContacts: async (userId = '', scope = '') => {
+    const params = new URLSearchParams();
+    if (userId) params.set('userId', userId);
+    if (scope) params.set('scope', scope);
+    const qs = params.toString();
+    const res = await apiGet(`/api/contacts${qs ? `?${qs}` : ''}`);
+    if (res.ok && Array.isArray(res.data?.contacts)) {
+      if (scope === 'all' || !userId) {
+        saveStoredData('jci_contacts', res.data.contacts);
+      }
+      return { ok: true, contacts: res.data.contacts };
+    }
+    const cached = loadStoredData('jci_contacts', []);
+    const list = Array.isArray(cached) ? cached : [];
+    return {
+      ok: false,
+      contacts: scope === 'all' || !userId ? list : list.filter((c) => c && c.userId === userId)
+    };
+  },
+  saveContact: async (contact) => {
+    const res = await apiPost('/api/contacts', { action: 'save', contact });
+    if (res.ok && Array.isArray(res.data?.contacts)) {
+      saveStoredData('jci_contacts', res.data.contacts);
+    }
+    return res;
+  },
+  updateContact: async (contactId, patch) => {
+    const res = await apiPut(`/api/contacts/${encodeURIComponent(contactId)}`, patch);
+    if (res.ok && Array.isArray(res.data?.contacts)) {
+      saveStoredData('jci_contacts', res.data.contacts);
+    }
+    return res;
+  },
+  deleteContact: async (contactId) => {
+    const res = await apiDelete(`/api/contacts/${encodeURIComponent(contactId)}`);
+    if (res.ok && Array.isArray(res.data?.contacts)) {
+      saveStoredData('jci_contacts', res.data.contacts);
+    }
+    return res;
+  },
+  getPublicExchangeProfile: async (memberId) => {
+    return apiGet(`/api/card/profile/${encodeURIComponent(memberId)}`);
+  },
+  submitContactExchange: async (payload) => {
+    return apiPost('/api/card/exchange', payload);
+  },
 
   // SHOWCASE & SPOTLIGHT
   getSchedule: async () => {
