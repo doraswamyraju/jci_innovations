@@ -2161,10 +2161,18 @@ export default function JayceeDashboard({
     showToast('✓ Chapter Calendar exported to CSV!');
   };
 
-  const handleDeleteLead = (leadId) => {
-    if (window.confirm('Delete this lead from pipeline?')) {
-      setLeadsList(prev => prev.filter(l => l.id !== leadId));
-      showToast('Lead removed.');
+  const handleDeleteLead = async (leadId) => {
+    if (!window.confirm('Delete this lead from pipeline?')) return;
+    const prevLeads = leadsList;
+    const optimistic = prevLeads.filter(l => l.id !== leadId);
+    setLeadsList(optimistic);
+    try {
+      const nextLeads = await DatabaseService.deleteLead(leadId, prevLeads);
+      setLeadsList(nextLeads);
+      showToast('✓ Lead permanently deleted from pipeline & server.');
+    } catch (err) {
+      setLeadsList(prevLeads);
+      showToast(err?.message || 'Could not delete lead right now.');
     }
   };
 

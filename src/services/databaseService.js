@@ -171,7 +171,13 @@ export const DatabaseService = {
     const updated = (Array.isArray(currentList) ? currentList : []).filter((l) => l.id !== leadId);
     saveStoredData('jci_leads', updated);
     saveStoredData('jci_db_leads', updated);
-    await apiPost('/api/leads', { action: 'delete', leadId });
+    const res = await apiPost('/api/leads', { action: 'delete', leadId });
+    if (res?.ok && Array.isArray(res.data?.leads)) {
+      const clean = res.data.leads.filter((l) => l && !LEGACY_LEAD_IDS.has(l.id));
+      saveStoredData('jci_leads', clean);
+      saveStoredData('jci_db_leads', clean);
+      return clean;
+    }
     return updated;
   },
   sendReferralThankYou: async (leadId, senderName, message, currentList = []) => {
