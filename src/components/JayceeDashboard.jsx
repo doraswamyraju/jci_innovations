@@ -56,6 +56,7 @@ import JciLogo from './JciLogo';
 import CardScannerTab from './CardScannerTab';
 import ExchangeQrModal from './ExchangeQrModal';
 import MemberFeePaymentModal from './MemberFeePaymentModal';
+import ChapterAssetsTab from './ChapterAssetsTab';
 import { loadStoredData, saveStoredData, exportToCSV, formatINR } from '../utils/storage';
 import { DatabaseService } from '../services/databaseService';
 import {
@@ -445,6 +446,11 @@ export default function JayceeDashboard({
         setContactsList(res.contacts);
       }
     });
+    DatabaseService.getAssets(currentUser).then((serverAssets) => {
+      if (Array.isArray(serverAssets)) {
+        setAssetsList(serverAssets.filter(a => a && !LEGACY_DUMMY_ASSET_IDS.has(a.id)));
+      }
+    });
     if (currentUser?.id) {
       DatabaseService.getNotifications(currentUser.id).then((notifs) => {
         if (Array.isArray(notifs)) setServerNotifications(notifs);
@@ -619,6 +625,13 @@ export default function JayceeDashboard({
             // ignore parse error
           }
         });
+        eventSource.addEventListener('assets_updated', () => {
+          DatabaseService.getAssets(currentUser).then((serverAssets) => {
+            if (Array.isArray(serverAssets)) {
+              setAssetsList(serverAssets.filter(a => a && !LEGACY_DUMMY_ASSET_IDS.has(a.id)));
+            }
+          });
+        });
       } catch {
         // Fallback 15s polling remains active
       }
@@ -650,7 +663,7 @@ export default function JayceeDashboard({
       const [users, leads, assets, accounts, cal, sched, projs] = await Promise.all([
         DatabaseService.getUsers(),
         DatabaseService.getLeads(),
-        DatabaseService.getAssets(),
+        DatabaseService.getAssets(currentUser),
         DatabaseService.getAccounts(),
         DatabaseService.getCalendar(),
         DatabaseService.getSchedule(),
@@ -2670,7 +2683,7 @@ END:VCARD`;
             </div>
           )}
 
-          {canManageAssets && (
+          {(canManageAssets || assetsList.some(a => a?.canViewSecret)) && (
             <button
               onClick={() => { setActiveTab('assets'); setMobileSidebarOpen(false); }}
               className="sidebar-nav-item"
@@ -6139,189 +6152,18 @@ END:VCARD`;
           )}
 
           {/* ===================================================================
-              VIEW 5: CHAPTER ASSETS REGISTER
+              VIEW 5: CHAPTER ASSETS — DIGITAL VAULT & PHYSICAL REGISTER
              =================================================================== */}
           {activeTab === 'assets' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-              <div style={{
-                background: '#ffffff',
-                borderRadius: '16px',
-                border: '1px solid #e2e8f0',
-                padding: '20px',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: '14px'
-              }}>
-                <div>
-                  <h2 style={{ fontSize: '1.25rem', fontWeight: '800', color: '#0f172a', margin: '0 0 4px 0' }}>
-                    Chapter Assets & Inventory Register
-                  </h2>
-                  <p style={{ fontSize: '0.82rem', color: '#64748b', margin: 0 }}>
-                    Official custodianship, equipment condition audit, and asset handover log.
-                  </p>
-                </div>
-
-                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
-                  <div style={{ display: 'flex', gap: '16px', background: '#f8fafc', padding: '8px 16px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
-                    <div>
-                      <div style={{ fontSize: '0.68rem', color: '#64748b' }}>TOTAL ASSETS</div>
-                      <div style={{ fontSize: '1.1rem', fontWeight: '800', color: '#005696' }}>{assetsList.length} Items</div>
-                    </div>
-                    <div>
-                      <div style={{ fontSize: '0.68rem', color: '#64748b' }}>VALUATION</div>
-                      <div style={{ fontSize: '1.1rem', fontWeight: '800', color: '#059669' }}>₹ {assetsList.reduce((a, b) => a + b.valuationINR, 0).toLocaleString()}</div>
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={handleExportAssetsCSV}
-                    style={{
-                      background: '#f1f5f9',
-                      color: '#0f172a',
-                      border: '1px solid #cbd5e1',
-                      padding: '9px 12px',
-                      borderRadius: '8px',
-                      fontSize: '0.82rem',
-                      fontWeight: '600',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '5px'
-                    }}
-                  >
-                    <Download size={15} />
-                    <span>Export CSV</span>
-                  </button>
-
-                  {canManageAssets && (
-                    <button
-                      onClick={() => setShowAddAssetModal(true)}
-                      style={{
-                        background: '#005696',
-                        color: '#ffffff',
-                        border: 'none',
-                        padding: '9px 14px',
-                        borderRadius: '8px',
-                        fontSize: '0.82rem',
-                        fontWeight: '700',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        boxShadow: '0 2px 6px rgba(0, 86, 150, 0.25)'
-                      }}
-                    >
-                      <PlusCircle size={16} />
-                      <span>Register Asset</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {assetsList.length === 0 ? (
-                <div style={{ background: '#ffffff', border: '1px dashed #cbd5e1', borderRadius: '16px', padding: '36px 24px', textAlign: 'center', color: '#64748b' }}>
-                  <ShieldCheck size={32} color="#94a3b8" style={{ margin: '0 auto 10px' }} />
-                  <div style={{ fontWeight: '700', color: '#0f172a', marginBottom: '4px' }}>No Chapter Assets Recorded Yet</div>
-                  <div style={{ fontSize: '0.82rem' }}>Use "Register Asset" above to log regalia, audio/visual gear, flags, or chapter equipment.</div>
-                </div>
-              ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))', gap: '16px' }}>
-                {assetsList.map(asset => (
-                  <div
-                    key={asset.id}
-                    style={{
-                      background: '#ffffff',
-                      border: '1px solid #e2e8f0',
-                      borderRadius: '16px',
-                      padding: '20px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '10px',
-                      boxShadow: '0 1px 3px rgba(0,0,0,0.03)'
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                      <span style={{ background: '#fef3c7', color: '#92400e', fontSize: '0.7rem', fontWeight: '700', padding: '3px 8px', borderRadius: '8px' }}>
-                        {asset.category}
-                      </span>
-                      <span style={{
-                        background: asset.condition === 'Excellent' ? '#d1fae5' : '#fef3c7',
-                        color: asset.condition === 'Excellent' ? '#065f46' : '#92400e',
-                        fontSize: '0.7rem',
-                        fontWeight: '700',
-                        padding: '3px 8px',
-                        borderRadius: '8px'
-                      }}>
-                        {asset.condition}
-                      </span>
-                    </div>
-
-                    <h4 style={{ fontSize: '1rem', fontWeight: '700', color: '#0f172a', margin: 0 }}>
-                      {asset.name}
-                    </h4>
-
-                    <div style={{ fontSize: '0.8rem', color: '#334155' }}>
-                      Custodian: <strong style={{ color: '#005696' }}>{asset.custodian}</strong>
-                    </div>
-                    <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
-                      Location: {asset.location}
-                    </div>
-
-                    <div style={{ background: '#f8fafc', padding: '8px 12px', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', fontSize: '0.74rem', color: '#64748b' }}>
-                      <span>Valuation: ₹{asset.valuationINR.toLocaleString()}</span>
-                      <span>Audited: {asset.lastAudited}</span>
-                    </div>
-
-                    <p style={{ fontSize: '0.74rem', color: '#64748b', margin: 0, fontStyle: 'italic' }}>
-                      "{asset.notes}"
-                    </p>
-
-                    {canManageAssets && (
-                      <div style={{ marginTop: 'auto', display: 'flex', gap: '8px' }}>
-                        <button
-                          onClick={() => {
-                            setTransferAssetTarget(asset);
-                            setTransferCustodian(asset.custodian || '');
-                            setShowTransferAssetModal(true);
-                          }}
-                          style={{
-                            flex: 1,
-                            background: '#f1f5f9',
-                            color: '#0f172a',
-                            border: '1px solid #cbd5e1',
-                            padding: '7px 10px',
-                            borderRadius: '6px',
-                            fontSize: '0.74rem',
-                            fontWeight: '600',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          Transfer Custody
-                        </button>
-                        <button
-                          onClick={() => handleDeleteAsset(asset.id)}
-                          style={{
-                            background: '#fee2e2',
-                            color: '#dc2626',
-                            border: '1px solid #fecaca',
-                            padding: '7px 10px',
-                            borderRadius: '6px',
-                            fontSize: '0.74rem',
-                            cursor: 'pointer'
-                          }}
-                          title="Delete Asset"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-              )}
-            </div>
+            <ChapterAssetsTab
+              assets={assetsList}
+              members={usersList}
+              currentUser={currentUser}
+              canManageAssets={canManageAssets}
+              isTopAdmin={isSuperAdmin || isPresident}
+              onAssetsChange={(nextAssets) => setAssetsList(nextAssets)}
+              showToast={showToast}
+            />
           )}
 
           {/* ===================================================================

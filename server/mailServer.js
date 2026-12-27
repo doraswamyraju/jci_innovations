@@ -7,6 +7,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -128,6 +129,7 @@ const DEFAULT_STORE = {
   connectFeed: [],
   leads: [],
   contacts: [],
+  assets: [],
   calendarEvents: [],
   projects: [],
   notifications: [],
@@ -152,6 +154,7 @@ function readStore() {
       connectFeed: Array.isArray(parsed.connectFeed) ? parsed.connectFeed : [],
       leads: Array.isArray(parsed.leads) ? parsed.leads : [],
       contacts: Array.isArray(parsed.contacts) ? parsed.contacts : [],
+      assets: Array.isArray(parsed.assets) ? parsed.assets : [],
       calendarEvents: mergedCalendar,
       projects: Array.isArray(parsed.projects) ? parsed.projects : [],
       notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
@@ -1970,6 +1973,392 @@ const server = http.createServer(async (req, res) => {
         emailErrors,
         setupUrls
       });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+// ---- Encrypted Chapter Assets Vault Helpers (AES-256-GCM at rest) ----
+const VAULT_KEY_PATH = path.join(DATA_DIR, '.vault_key');
+
+function getVaultKeyBuffer() {
+  const envKey = String(process.env.ASSET_VAULT_KEY || '').trim();
+  if (envKey) {
+    return crypto.createHash('sha256').update(envKey).digest();
+  }
+  try {
+    if (fs.existsSync(VAULT_KEY_PATH)) {
+      const hex = fs.readFileSync(VAULT_KEY_PATH, 'utf8').trim();
+      if (/^[0-9a-f]{64}$/i.test(hex)) {
+        return Buffer.from(hex, 'hex');
+      }
+    }
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const generated = crypto.randomBytes(32);
+    fs.writeFileSync(VAULT_KEY_PATH, generated.toString('hex'), { mode: 0o600 });
+    return generated;
+  } catch (err) {
+    console.warn('Vault key persistence fallback:', err.message);
+    return crypto.createHash('sha256').update('jci-innovations-local-fallback-key').digest();
+  }
+}
+
+function encryptVaultSecret(plainText) {
+  const text = String(plainText ?? '');
+  if (!text) return '';
+  const key = getVaultKeyBuffer();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  return `v1:${iv.toString('hex')}:${authTag.toString('hex')}:${encrypted.toString('hex')}`;
+}
+
+function decryptVaultSecret(payload) {
+  const str = String(payload || '');
+  if (!str || !str.startsWith('v1:')) return str;
+  try {
+    const [, ivHex, tagHex, dataHex] = str.split(':');
+    const key = getVaultKeyBuffer();
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex, 'hex'));
+    decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+    const decrypted = Buffer.concat([decipher.update(Buffer.from(dataHex, 'hex')), decipher.final()]);
+    return decrypted.toString('utf8');
+  } catch (err) {
+    console.warn('Vault decrypt error:', err.message);
+    return '';
+  }
+}
+
+function canViewerAccessDigitalSecret(asset, viewerId = '', viewerRole = '') {
+  const role = String(viewerRole || '').toLowerCase();
+  if (role === 'super_admin' || role === 'president' || role === 'admin') return true;
+  if (viewerId && Array.isArray(asset?.allowedViewerIds) && asset.allowedViewerIds.includes(viewerId)) {
+    return true;
+  }
+  return false;
+}
+
+function sanitizeAssetForViewer(asset, viewerId = '', viewerRole = '') {
+  if (!asset || typeof asset !== 'object') return asset;
+  const assetType = String(asset.assetType || 'TANGIBLE').toUpperCase() === 'DIGITAL' ? 'DIGITAL' : 'TANGIBLE';
+  const base = {
+    ...asset,
+    assetType,
+    holdingHistory: Array.isArray(asset.holdingHistory) ? asset.holdingHistory : [],
+    serviceHistory: Array.isArray(asset.serviceHistory) ? asset.serviceHistory : [],
+    auditLog: Array.isArray(asset.auditLog) ? asset.auditLog : [],
+    allowedViewerIds: Array.isArray(asset.allowedViewerIds) ? asset.allowedViewerIds : []
+  };
+  delete base.passwordEnc;
+  delete base.backupCodesEnc;
+  delete base.password;
+  delete base.backupCodes;
+
+  if (assetType === 'DIGITAL') {
+    const allowed = canViewerAccessDigitalSecret(asset, viewerId, viewerRole);
+    return {
+      ...base,
+      hasPassword: Boolean(asset.passwordEnc),
+      hasBackupCodes: Boolean(asset.backupCodesEnc),
+      canViewSecret: allowed,
+      recoveryEmail: allowed ? (asset.recoveryEmail || '') : (asset.recoveryEmail ? '••• Restricted •••' : ''),
+      recoveryPhone: allowed ? (asset.recoveryPhone || '') : (asset.recoveryPhone ? '••• Restricted •••' : ''),
+      backupNotes: allowed ? (asset.backupNotes || '') : ''
+    };
+  }
+  return base;
+}
+
+  // Shared Encrypted Chapter Assets Vault & Tangible Lifecycle Register (/api/assets)
+  if (req.method === 'GET' && reqPath === '/api/assets') {
+    const store = readStore();
+    const urlObj = new URL(req.url || '/', 'http://localhost');
+    const viewerId = urlObj.searchParams.get('viewerId') || '';
+    const viewerRole = urlObj.searchParams.get('viewerRole') || '';
+    const allAssets = Array.isArray(store.assets) ? store.assets : [];
+    const assets = allAssets.map((a) => sanitizeAssetForViewer(a, viewerId, viewerRole));
+    return sendJson(res, 200, { ok: true, assets });
+  }
+
+  if (req.method === 'POST' && reqPath === '/api/assets') {
+    try {
+      const payload = await readJsonBody(req);
+      const store = readStore();
+      const action = String(payload.action || 'save').trim();
+      const viewerId = String(payload.viewerId || '').trim();
+      const viewerRole = String(payload.viewerRole || '').trim();
+      const viewerName = String(payload.viewerName || 'Officer').trim();
+      const isTopAdmin = ['super_admin', 'president', 'admin'].includes(viewerRole.toLowerCase());
+      const existingAssets = Array.isArray(store.assets) ? store.assets : [];
+      const nowIso = new Date().toISOString();
+      const todayStr = nowIso.slice(0, 10);
+
+      const respondWithAssets = (nextAssets, extra = {}) =>
+        sendJson(res, 200, {
+          ok: true,
+          assets: nextAssets.map((a) => sanitizeAssetForViewer(a, viewerId, viewerRole)),
+          ...extra
+        });
+
+      if (action === 'reveal_secret' && payload.assetId) {
+        const idx = existingAssets.findIndex((a) => a && a.id === payload.assetId);
+        if (idx < 0) return sendJson(res, 404, { ok: false, error: 'Asset not found' });
+        const target = existingAssets[idx];
+        if (!canViewerAccessDigitalSecret(target, viewerId, viewerRole)) {
+          return sendJson(res, 403, { ok: false, error: 'Access denied. Ask Chapter President to grant access for this asset.' });
+        }
+        const entry = {
+          id: `aud-${Date.now()}`,
+          at: nowIso,
+          by: viewerName,
+          action: 'Viewed Password & Recovery Details'
+        };
+        const updated = {
+          ...target,
+          auditLog: [entry, ...(Array.isArray(target.auditLog) ? target.auditLog : [])].slice(0, 60)
+        };
+        const nextAssets = existingAssets.map((a, i) => (i === idx ? updated : a));
+        writeStore({ ...store, assets: nextAssets });
+        return sendJson(res, 200, {
+          ok: true,
+          password: decryptVaultSecret(target.passwordEnc),
+          backupCodes: decryptVaultSecret(target.backupCodesEnc),
+          recoveryEmail: target.recoveryEmail || '',
+          recoveryPhone: target.recoveryPhone || '',
+          backupNotes: target.backupNotes || '',
+          asset: sanitizeAssetForViewer(updated, viewerId, viewerRole)
+        });
+      }
+
+      if (action === 'save' && payload.asset) {
+        const incoming = payload.asset;
+        const isDigital = String(incoming.assetType || 'TANGIBLE').toUpperCase() === 'DIGITAL';
+        const assetId = incoming.id || `ast-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+        const existingIdx = existingAssets.findIndex((a) => a && a.id === assetId);
+        const prev = existingIdx >= 0 ? existingAssets[existingIdx] : null;
+
+        if (isDigital && prev && !isTopAdmin && !canViewerAccessDigitalSecret(prev, viewerId, viewerRole)) {
+          return sendJson(res, 403, { ok: false, error: 'Only President/Super Admin or authorized holders can update this digital asset.' });
+        }
+
+        const tangibleCount = existingAssets.filter((a) => String(a?.assetType || 'TANGIBLE').toUpperCase() !== 'DIGITAL').length;
+        const autoTag = prev?.assetTag || incoming.assetTag || (isDigital ? `JCI-DIG-${String(existingAssets.length + 1).padStart(3, '0')}` : `JCI-AST-${String(tangibleCount + 1).padStart(3, '0')}`);
+
+        const nextAudit = Array.isArray(prev?.auditLog) ? [...prev.auditLog] : [];
+        let passwordEnc = prev?.passwordEnc || '';
+        let backupCodesEnc = prev?.backupCodesEnc || '';
+        let lastPasswordRotatedAt = prev?.lastPasswordRotatedAt || '';
+
+        if (isDigital) {
+          if (incoming.password !== undefined && String(incoming.password) !== '') {
+            passwordEnc = encryptVaultSecret(String(incoming.password));
+            lastPasswordRotatedAt = nowIso;
+            nextAudit.unshift({
+              id: `aud-${Date.now()}-pw`,
+              at: nowIso,
+              by: viewerName,
+              action: prev ? 'Password rotated / updated' : 'Initial password vaulted (AES-256 encrypted)'
+            });
+          } else if (!prev) {
+            nextAudit.unshift({
+              id: `aud-${Date.now()}-cr`,
+              at: nowIso,
+              by: viewerName,
+              action: 'Digital asset registered'
+            });
+          }
+          if (incoming.backupCodes !== undefined && String(incoming.backupCodes) !== '') {
+            backupCodesEnc = encryptVaultSecret(String(incoming.backupCodes));
+            nextAudit.unshift({
+              id: `aud-${Date.now()}-bc`,
+              at: nowIso,
+              by: viewerName,
+              action: 'Recovery backup codes updated (encrypted)'
+            });
+          }
+        }
+
+        const nextHoldingHistory = Array.isArray(prev?.holdingHistory) ? [...prev.holdingHistory] : [];
+        if (!isDigital && !prev && incoming.custodian) {
+          nextHoldingHistory.unshift({
+            id: `hld-${Date.now()}`,
+            date: incoming.purchaseDate || todayStr,
+            fromCustodian: 'Chapter Procurement / Initial Entry',
+            toCustodian: String(incoming.custodian).trim(),
+            condition: incoming.condition || 'Good',
+            location: incoming.location || 'Chapter Secretariat, Tirupati',
+            notes: incoming.notes || 'Initial custodian assignment',
+            recordedBy: viewerName
+          });
+        }
+
+        const record = {
+          ...(prev || {}),
+          id: assetId,
+          assetTag: autoTag,
+          assetType: isDigital ? 'DIGITAL' : 'TANGIBLE',
+          name: String(incoming.name || 'Chapter Asset').trim(),
+          category: String(incoming.category || (isDigital ? 'Social Media' : 'Audio / Visual')).trim(),
+          custodian: String(incoming.custodian || '').trim(),
+          notes: String(incoming.notes || '').trim(),
+          updatedAt: nowIso,
+          createdAt: prev?.createdAt || nowIso,
+          loginUrl: isDigital ? String(incoming.loginUrl || '').trim() : '',
+          handle: isDigital ? String(incoming.handle || '').trim() : '',
+          username: isDigital ? String(incoming.username || '').trim() : '',
+          recoveryEmail: isDigital ? String(incoming.recoveryEmail ?? prev?.recoveryEmail ?? '').trim() : '',
+          recoveryPhone: isDigital ? String(incoming.recoveryPhone ?? prev?.recoveryPhone ?? '').trim() : '',
+          twoFactorMethod: isDigital ? String(incoming.twoFactorMethod || 'SMS OTP').trim() : '',
+          twoFactorHolder: isDigital ? String(incoming.twoFactorHolder || '').trim() : '',
+          backupNotes: isDigital ? String(incoming.backupNotes ?? prev?.backupNotes ?? '').trim() : '',
+          renewalDate: isDigital ? String(incoming.renewalDate || '').trim() : '',
+          annualCostINR: isDigital ? (Number(incoming.annualCostINR) || 0) : 0,
+          allowedViewerIds: isDigital
+            ? (isTopAdmin && Array.isArray(incoming.allowedViewerIds) ? incoming.allowedViewerIds : (prev?.allowedViewerIds || []))
+            : [],
+          passwordEnc: isDigital ? passwordEnc : '',
+          backupCodesEnc: isDigital ? backupCodesEnc : '',
+          lastPasswordRotatedAt: isDigital ? lastPasswordRotatedAt : '',
+          auditLog: nextAudit.slice(0, 60),
+          brandModel: !isDigital ? String(incoming.brandModel || '').trim() : '',
+          serialNumber: !isDigital ? String(incoming.serialNumber || '').trim() : '',
+          purchaseDate: !isDigital ? String(incoming.purchaseDate || '').trim() : '',
+          valuationINR: !isDigital ? (Number(incoming.valuationINR) || 0) : (Number(incoming.annualCostINR) || 0),
+          condition: !isDigital ? String(incoming.condition || 'Good').trim() : 'Active',
+          location: !isDigital ? String(incoming.location || 'Chapter Secretariat, Tirupati').trim() : '',
+          photoUrl: !isDigital ? String(incoming.photoUrl ?? prev?.photoUrl ?? '').trim() : '',
+          invoiceUrl: !isDigital ? String(incoming.invoiceUrl ?? prev?.invoiceUrl ?? '').trim() : '',
+          nextServiceDue: !isDigital ? String(incoming.nextServiceDue ?? prev?.nextServiceDue ?? '').trim() : '',
+          lastAudited: todayStr,
+          holdingHistory: nextHoldingHistory,
+          serviceHistory: Array.isArray(prev?.serviceHistory) ? prev.serviceHistory : []
+        };
+
+        const nextAssets =
+          existingIdx >= 0
+            ? existingAssets.map((a, i) => (i === existingIdx ? record : a))
+            : [record, ...existingAssets];
+        writeStore({ ...store, assets: nextAssets });
+        broadcastLeadEvent('assets_updated', { action: 'save', assetId: record.id, assetType: record.assetType });
+        return respondWithAssets(nextAssets, { asset: sanitizeAssetForViewer(record, viewerId, viewerRole) });
+      }
+
+      if (action === 'update_access' && payload.assetId) {
+        if (!isTopAdmin) {
+          return sendJson(res, 403, { ok: false, error: 'Only President or Super Admin can modify digital asset permissions.' });
+        }
+        const idx = existingAssets.findIndex((a) => a && a.id === payload.assetId);
+        if (idx < 0) return sendJson(res, 404, { ok: false, error: 'Asset not found' });
+        const prev = existingAssets[idx];
+        const allowedViewerIds = Array.isArray(payload.allowedViewerIds) ? payload.allowedViewerIds : [];
+        const entry = {
+          id: `aud-${Date.now()}`,
+          at: nowIso,
+          by: viewerName,
+          action: `Updated credential access (${allowedViewerIds.length} member(s) granted)`
+        };
+        const updated = {
+          ...prev,
+          allowedViewerIds,
+          auditLog: [entry, ...(Array.isArray(prev.auditLog) ? prev.auditLog : [])].slice(0, 60),
+          updatedAt: nowIso
+        };
+        const nextAssets = existingAssets.map((a, i) => (i === idx ? updated : a));
+        writeStore({ ...store, assets: nextAssets });
+        broadcastLeadEvent('assets_updated', { action: 'update_access', assetId: updated.id });
+        return respondWithAssets(nextAssets);
+      }
+
+      if (action === 'transfer_custody' && payload.assetId) {
+        const idx = existingAssets.findIndex((a) => a && a.id === payload.assetId);
+        if (idx < 0) return sendJson(res, 404, { ok: false, error: 'Asset not found' });
+        const prev = existingAssets[idx];
+        const toCustodian = String(payload.toCustodian || '').trim();
+        if (!toCustodian) return sendJson(res, 400, { ok: false, error: 'New custodian name is required.' });
+        const holdEntry = {
+          id: `hld-${Date.now()}`,
+          date: String(payload.date || todayStr),
+          fromCustodian: prev.custodian || 'Chapter Secretariat',
+          toCustodian,
+          condition: String(payload.condition || prev.condition || 'Good'),
+          location: String(payload.location || prev.location || ''),
+          notes: String(payload.notes || '').trim(),
+          photoUrl: String(payload.photoUrl || '').trim(),
+          recordedBy: viewerName
+        };
+        const updated = {
+          ...prev,
+          custodian: toCustodian,
+          condition: holdEntry.condition,
+          location: holdEntry.location || prev.location,
+          lastAudited: holdEntry.date,
+          holdingHistory: [holdEntry, ...(Array.isArray(prev.holdingHistory) ? prev.holdingHistory : [])],
+          updatedAt: nowIso
+        };
+        const nextAssets = existingAssets.map((a, i) => (i === idx ? updated : a));
+        writeStore({ ...store, assets: nextAssets });
+        broadcastLeadEvent('assets_updated', { action: 'transfer_custody', assetId: updated.id });
+        return respondWithAssets(nextAssets);
+      }
+
+      if (action === 'add_service' && payload.assetId && payload.serviceRecord) {
+        const idx = existingAssets.findIndex((a) => a && a.id === payload.assetId);
+        if (idx < 0) return sendJson(res, 404, { ok: false, error: 'Asset not found' });
+        const prev = existingAssets[idx];
+        const sr = payload.serviceRecord;
+        const entry = {
+          id: `srv-${Date.now()}`,
+          date: String(sr.date || todayStr),
+          type: String(sr.type || 'Repair / Service').trim(),
+          vendorName: String(sr.vendorName || '').trim(),
+          vendorPhone: String(sr.vendorPhone || '').trim(),
+          costINR: Number(sr.costINR) || 0,
+          workDone: String(sr.workDone || '').trim(),
+          nextServiceDue: String(sr.nextServiceDue || '').trim(),
+          receiptImage: String(sr.receiptImage || '').trim(),
+          recordedBy: viewerName
+        };
+        const updated = {
+          ...prev,
+          lastServiceDate: entry.date,
+          nextServiceDue: entry.nextServiceDue || prev.nextServiceDue || '',
+          serviceHistory: [entry, ...(Array.isArray(prev.serviceHistory) ? prev.serviceHistory : [])],
+          updatedAt: nowIso
+        };
+        const nextAssets = existingAssets.map((a, i) => (i === idx ? updated : a));
+        writeStore({ ...store, assets: nextAssets });
+        broadcastLeadEvent('assets_updated', { action: 'add_service', assetId: updated.id });
+        return respondWithAssets(nextAssets);
+      }
+
+      if (action === 'delete_service' && payload.assetId && payload.serviceId) {
+        const idx = existingAssets.findIndex((a) => a && a.id === payload.assetId);
+        if (idx < 0) return sendJson(res, 404, { ok: false, error: 'Asset not found' });
+        const prev = existingAssets[idx];
+        const updated = {
+          ...prev,
+          serviceHistory: (Array.isArray(prev.serviceHistory) ? prev.serviceHistory : []).filter((s) => s.id !== payload.serviceId),
+          updatedAt: nowIso
+        };
+        const nextAssets = existingAssets.map((a, i) => (i === idx ? updated : a));
+        writeStore({ ...store, assets: nextAssets });
+        broadcastLeadEvent('assets_updated', { action: 'delete_service', assetId: updated.id });
+        return respondWithAssets(nextAssets);
+      }
+
+      if (action === 'delete' && payload.assetId) {
+        const target = existingAssets.find((a) => a && a.id === payload.assetId);
+        if (target && String(target.assetType).toUpperCase() === 'DIGITAL' && !isTopAdmin) {
+          return sendJson(res, 403, { ok: false, error: 'Only President or Super Admin can delete digital assets.' });
+        }
+        const nextAssets = existingAssets.filter((a) => a && a.id !== payload.assetId);
+        writeStore({ ...store, assets: nextAssets });
+        broadcastLeadEvent('assets_updated', { action: 'delete', assetId: payload.assetId });
+        return respondWithAssets(nextAssets);
+      }
+
+      return sendJson(res, 400, { ok: false, error: 'Invalid assets action' });
     } catch (err) {
       return sendJson(res, 400, { ok: false, error: err.message });
     }

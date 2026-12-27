@@ -264,23 +264,69 @@ export const DatabaseService = {
     return apiPost('/api/notifications', { action: 'mark_all_read', userId });
   },
 
-  // ASSETS
-  getAssets: async () => {
-    const raw = loadStoredData('jci_db_assets', []);
+  // ASSETS (Encrypted Digital Vault + Tangible Holding & Service History synced to VPS)
+  getAssets: async (viewer = null) => {
+    const params = new URLSearchParams();
+    if (viewer?.id) params.set('viewerId', viewer.id);
+    if (viewer?.role) params.set('viewerRole', viewer.role);
+    const qs = params.toString();
+    const res = await apiGet(`/api/assets${qs ? `?${qs}` : ''}`);
+    if (res.ok && Array.isArray(res.data?.assets)) {
+      const clean = res.data.assets.filter(a => a && !LEGACY_ASSET_IDS.has(a.id));
+      saveStoredData('jci_assets', clean);
+      saveStoredData('jci_db_assets', clean);
+      return clean;
+    }
+    const raw = loadStoredData('jci_assets', loadStoredData('jci_db_assets', []));
     return Array.isArray(raw) ? raw.filter(a => a && !LEGACY_ASSET_IDS.has(a.id)) : [];
   },
-  saveAsset: async (asset, currentList) => {
-    const updated = [asset, ...currentList.filter(a => a.id !== asset.id)];
+  assetAction: async (payload, viewer = null) => {
+    const res = await apiPost('/api/assets', {
+      viewerId: viewer?.id || '',
+      viewerRole: viewer?.role || '',
+      viewerName: viewer?.fullName || 'Officer',
+      ...payload
+    });
+    if (res.ok && Array.isArray(res.data?.assets)) {
+      saveStoredData('jci_assets', res.data.assets);
+      saveStoredData('jci_db_assets', res.data.assets);
+    }
+    return res;
+  },
+  saveAsset: async (asset, currentList, viewer = null) => {
+    const res = await apiPost('/api/assets', {
+      action: 'save',
+      asset,
+      viewerId: viewer?.id || '',
+      viewerRole: viewer?.role || '',
+      viewerName: viewer?.fullName || 'Officer'
+    });
+    if (res.ok && Array.isArray(res.data?.assets)) {
+      saveStoredData('jci_assets', res.data.assets);
+      saveStoredData('jci_db_assets', res.data.assets);
+      return res.data.assets;
+    }
+    const updated = [asset, ...(Array.isArray(currentList) ? currentList : []).filter(a => a.id !== asset.id)];
     saveStoredData('jci_db_assets', updated);
     return updated;
   },
-  updateAsset: async (updatedAsset, currentList) => {
-    const updated = currentList.map(a => a.id === updatedAsset.id ? { ...a, ...updatedAsset } : a);
-    saveStoredData('jci_db_assets', updated);
-    return updated;
+  updateAsset: async (updatedAsset, currentList, viewer = null) => {
+    return DatabaseService.saveAsset(updatedAsset, currentList, viewer);
   },
-  deleteAsset: async (assetId, currentList) => {
-    const updated = currentList.filter(a => a.id !== assetId);
+  deleteAsset: async (assetId, currentList, viewer = null) => {
+    const res = await apiPost('/api/assets', {
+      action: 'delete',
+      assetId,
+      viewerId: viewer?.id || '',
+      viewerRole: viewer?.role || '',
+      viewerName: viewer?.fullName || 'Officer'
+    });
+    if (res.ok && Array.isArray(res.data?.assets)) {
+      saveStoredData('jci_assets', res.data.assets);
+      saveStoredData('jci_db_assets', res.data.assets);
+      return res.data.assets;
+    }
+    const updated = (Array.isArray(currentList) ? currentList : []).filter(a => a.id !== assetId);
     saveStoredData('jci_db_assets', updated);
     return updated;
   },
