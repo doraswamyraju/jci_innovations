@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import JciLogo from './JciLogo';
 import MemberOnboardingModal from './MemberOnboardingModal';
+import LoPresidentSignupModal from './LoPresidentSignupModal';
+import { getStoredChapters } from '../utils/chapters';
 import { signInWithGoogle } from '../config/firebase';
 import { saveStoredData } from '../utils/storage';
 import { DatabaseService } from '../services/databaseService';
@@ -36,6 +38,7 @@ export default function AuthModal({ siteSettings, initialMode = 'login', onClose
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [pendingSubmittedUser, setPendingSubmittedUser] = useState(null);
   const [onboardingUser, setOnboardingUser] = useState(null);
+  const [showLoPresidentSignup, setShowLoPresidentSignup] = useState(false);
 
   // Sign up fields
   const [signupForm, setSignupForm] = useState({
@@ -64,6 +67,10 @@ export default function AuthModal({ siteSettings, initialMode = 'login', onClose
     if (foundUser) {
       if (isMemberSuspended(foundUser)) {
         setErrorMsg('This chapter account has been suspended. Please contact the Chapter President.');
+        return;
+      }
+      if (foundUser.role === 'president' && foundUser.approvalStatus === 'PENDING_APPROVAL') {
+        setErrorMsg(`Your LO President request for ${foundUser.chapter || 'your LO'} is awaiting Super Admin verification. You will be able to sign in once approved.`);
         return;
       }
       onLoginSuccess(foundUser);
@@ -152,6 +159,20 @@ export default function AuthModal({ siteSettings, initialMode = 'login', onClose
       source: 'Multi-Step Self-Signup'
     });
   };
+
+  if (showLoPresidentSignup) {
+    return (
+      <LoPresidentSignupModal
+        chapters={getStoredChapters()}
+        onClose={onClose}
+        onGoToLogin={(registeredEmail) => {
+          setEmail(registeredEmail || '');
+          setShowLoPresidentSignup(false);
+          setAuthMode('login');
+        }}
+      />
+    );
+  }
 
   if (onboardingUser) {
     return (
@@ -590,6 +611,50 @@ export default function AuthModal({ siteSettings, initialMode = 'login', onClose
               </button>
             </form>
           )}
+
+          {/* Other Tirupati LO President Signup CTA */}
+          <div
+            style={{
+              marginTop: '4px',
+              padding: '11px 14px',
+              background: '#f8fafc',
+              border: '1px dashed #94a3b8',
+              borderRadius: '12px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px',
+              flexWrap: 'wrap'
+            }}
+          >
+            <div style={{ fontSize: '0.76rem', color: '#334155', lineHeight: 1.35 }}>
+              <strong>Other Tirupati LO President?</strong>
+              <div style={{ color: '#64748b', fontSize: '0.71rem' }}>
+                Launch your own isolated LO workspace.
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowLoPresidentSignup(true)}
+              style={{
+                background: '#0b1f44',
+                color: '#fbbf24',
+                border: 'none',
+                borderRadius: '8px',
+                padding: '7px 12px',
+                fontSize: '0.74rem',
+                fontWeight: '800',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              <Building2 size={13} />
+              <span>Register Your LO</span>
+            </button>
+          </div>
             </>
           )}
         </div>

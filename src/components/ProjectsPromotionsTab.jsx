@@ -18,6 +18,13 @@ import {
 } from 'lucide-react';
 import { readAndCompressImageFile } from '../utils/siteSettings';
 import { isMemberSuspended } from '../utils/memberData';
+import {
+  DEFAULT_CHAPTERS,
+  VISIBILITY_SCOPES,
+  slugifyChapterId,
+  resolveChapterId,
+  getVisibilityScopeBadge
+} from '../utils/chapters';
 
 const TIRUPATI_CHAPTERS = [
   'JCI Tirupati Innovations',
@@ -39,6 +46,7 @@ const PROJECT_CATEGORIES = [
 
 export default function ProjectsPromotionsTab({
   projects = [],
+  chapters = DEFAULT_CHAPTERS,
   currentUser,
   members = [],
   canCreateProject = false,
@@ -52,6 +60,11 @@ export default function ProjectsPromotionsTab({
   const [editingProject, setEditingProject] = useState(null);
   const [saving, setSaving] = useState(false);
 
+  const approvedChapters = useMemo(
+    () => (Array.isArray(chapters) && chapters.length > 0 ? chapters : DEFAULT_CHAPTERS).filter((c) => c && c.status !== 'SUSPENDED' && c.status !== 'REJECTED'),
+    [chapters]
+  );
+
   const defaultChapter = currentUser?.homeChapter || currentUser?.chapter || 'JCI Tirupati Innovations';
 
   const buildEmptyForm = () => ({
@@ -59,6 +72,8 @@ export default function ProjectsPromotionsTab({
     chapter: defaultChapter,
     customChapter: '',
     category: 'COMMUNITY',
+    visibilityScope: 'ALL_TIRUPATI_LOS',
+    targetChapterIds: [],
     date: new Date().toISOString().slice(0, 10),
     time: '09:00 AM - 01:00 PM',
     venue: 'Tirupati',
@@ -108,6 +123,8 @@ export default function ProjectsPromotionsTab({
       chapter: isKnownChapter ? proj.chapter : 'Other Tirupati / Zone XXVI LO',
       customChapter: isKnownChapter ? '' : (proj.chapter || ''),
       category: proj.category || 'COMMUNITY',
+      visibilityScope: proj.visibilityScope || 'ALL_TIRUPATI_LOS',
+      targetChapterIds: Array.isArray(proj.targetChapterIds) ? proj.targetChapterIds : [],
       date: proj.date || '',
       time: proj.time || '',
       venue: proj.venue || '',
@@ -146,11 +163,16 @@ export default function ProjectsPromotionsTab({
         ? (form.customChapter.trim() || defaultChapter)
         : form.chapter;
 
+    const hostChapterId = slugifyChapterId(resolvedChapter);
     const projectRecord = {
       ...(editingProject || {}),
       id: editingProject?.id || `proj-${Date.now()}`,
       title: form.title.trim(),
       chapter: resolvedChapter,
+      chapterId: hostChapterId,
+      hostChapterId,
+      visibilityScope: form.visibilityScope || 'ALL_TIRUPATI_LOS',
+      targetChapterIds: form.visibilityScope === 'SELECTED_LOS' ? form.targetChapterIds : [],
       affiliationType: resolvedChapter === 'JCI Tirupati Innovations' ? 'HOST_LO' : 'OTHER_LO',
       category: form.category,
       date: form.date,
@@ -364,6 +386,25 @@ export default function ProjectsPromotionsTab({
                   <h3 style={{ margin: 0, fontSize: '1.06rem', fontWeight: '800', color: '#0b1f44' }}>
                     {proj.title}
                   </h3>
+                  {(() => {
+                    const scopeBadge = getVisibilityScopeBadge(proj);
+                    return (
+                      <span
+                        style={{
+                          alignSelf: 'flex-start',
+                          background: scopeBadge.bg,
+                          color: scopeBadge.color,
+                          border: `1px solid ${scopeBadge.border}`,
+                          fontSize: '0.67rem',
+                          fontWeight: '800',
+                          padding: '2px 8px',
+                          borderRadius: '999px'
+                        }}
+                      >
+                        {scopeBadge.label}
+                      </span>
+                    );
+                  })()}
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', fontSize: '0.79rem', color: '#475569' }}>
                     {proj.date && (
@@ -703,6 +744,80 @@ export default function ProjectsPromotionsTab({
                   placeholder="Describe the initiative, impact goal, chief guests, and how Jaycees across Tirupati can participate..."
                   style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem' }}
                 />
+              </div>
+
+              {/* Share With / LO Visibility Scope */}
+              <div style={{ background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: '12px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div style={{ fontSize: '0.75rem', fontWeight: '800', color: '#0c4a6e' }}>
+                  Who Can See &amp; Receive This Program?
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '6px' }}>
+                  {VISIBILITY_SCOPES.map((sc) => {
+                    const active = form.visibilityScope === sc.id;
+                    return (
+                      <button
+                        key={sc.id}
+                        type="button"
+                        onClick={() => setForm((prev) => ({ ...prev, visibilityScope: sc.id }))}
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: '9px',
+                          border: active ? '2px solid #005696' : '1px solid #cbd5e1',
+                          background: active ? '#e0f2fe' : '#ffffff',
+                          color: active ? '#005696' : '#334155',
+                          fontSize: '0.74rem',
+                          fontWeight: '800',
+                          cursor: 'pointer',
+                          textAlign: 'left'
+                        }}
+                      >
+                        <div>{sc.label}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+                {form.visibilityScope === 'SELECTED_LOS' && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '4px' }}>
+                    {approvedChapters
+                      .filter((c) => c.id !== slugifyChapterId(form.chapter === 'Other Tirupati / Zone XXVI LO' ? form.customChapter : form.chapter))
+                      .map((c) => {
+                        const checked = form.targetChapterIds.includes(c.id);
+                        return (
+                          <label
+                            key={c.id}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                              padding: '4px 10px',
+                              borderRadius: '999px',
+                              background: checked ? '#005696' : '#ffffff',
+                              color: checked ? '#ffffff' : '#334155',
+                              border: `1px solid ${checked ? '#005696' : '#cbd5e1'}`,
+                              fontSize: '0.72rem',
+                              fontWeight: '700',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setForm((prev) => ({
+                                  ...prev,
+                                  targetChapterIds: checked
+                                    ? prev.targetChapterIds.filter((id) => id !== c.id)
+                                    : [...prev.targetChapterIds, c.id]
+                                }))
+                              }
+                              style={{ display: 'none' }}
+                            />
+                            <span>{c.name}</span>
+                          </label>
+                        );
+                      })}
+                  </div>
+                )}
               </div>
 
               {/* Calendar & Notification Options */}

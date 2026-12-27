@@ -264,11 +264,32 @@ export const DatabaseService = {
     return apiPost('/api/notifications', { action: 'mark_all_read', userId });
   },
 
-  // ASSETS (Encrypted Digital Vault + Tangible Holding & Service History synced to VPS)
-  getAssets: async (viewer = null) => {
+  // MULTI-LO CHAPTERS REGISTRY & LO PRESIDENT SIGNUP
+  getChapters: async (viewer = null) => {
     const params = new URLSearchParams();
     if (viewer?.id) params.set('viewerId', viewer.id);
     if (viewer?.role) params.set('viewerRole', viewer.role);
+    const qs = params.toString();
+    return apiGet(`/api/chapters${qs ? `?${qs}` : ''}`);
+  },
+  registerLoPresident: async (payload) => {
+    return apiPost('/api/chapters', { action: 'register_lo', ...payload });
+  },
+  manageChapter: async (payload, viewer = null) => {
+    return apiPost('/api/chapters', {
+      viewerId: viewer?.id || '',
+      viewerRole: viewer?.role || '',
+      viewerChapterId: viewer?.chapterId || '',
+      ...payload
+    });
+  },
+
+  // ASSETS (Encrypted Digital Vault + Tangible Holding & Service History synced to VPS)
+  getAssets: async (viewer = null, chapterId = '') => {
+    const params = new URLSearchParams();
+    if (viewer?.id) params.set('viewerId', viewer.id);
+    if (viewer?.role) params.set('viewerRole', viewer.role);
+    if (chapterId) params.set('chapterId', chapterId);
     const qs = params.toString();
     const res = await apiGet(`/api/assets${qs ? `?${qs}` : ''}`);
     if (res.ok && Array.isArray(res.data?.assets)) {
@@ -285,6 +306,7 @@ export const DatabaseService = {
       viewerId: viewer?.id || '',
       viewerRole: viewer?.role || '',
       viewerName: viewer?.fullName || 'Officer',
+      viewerChapterId: viewer?.chapterId || '',
       ...payload
     });
     if (res.ok && Array.isArray(res.data?.assets)) {
@@ -299,7 +321,8 @@ export const DatabaseService = {
       asset,
       viewerId: viewer?.id || '',
       viewerRole: viewer?.role || '',
-      viewerName: viewer?.fullName || 'Officer'
+      viewerName: viewer?.fullName || 'Officer',
+      viewerChapterId: viewer?.chapterId || ''
     });
     if (res.ok && Array.isArray(res.data?.assets)) {
       saveStoredData('jci_assets', res.data.assets);
@@ -319,7 +342,8 @@ export const DatabaseService = {
       assetId,
       viewerId: viewer?.id || '',
       viewerRole: viewer?.role || '',
-      viewerName: viewer?.fullName || 'Officer'
+      viewerName: viewer?.fullName || 'Officer',
+      viewerChapterId: viewer?.chapterId || ''
     });
     if (res.ok && Array.isArray(res.data?.assets)) {
       saveStoredData('jci_assets', res.data.assets);
@@ -362,8 +386,12 @@ export const DatabaseService = {
   },
 
   // CALENDAR (VPS Cloud Sync + Push & Email Dispatch)
-  getCalendar: async () => {
-    const res = await apiGet('/api/calendar');
+  getCalendar: async (viewer = null, chapterId = '') => {
+    const params = new URLSearchParams();
+    if (chapterId) params.set('chapterId', chapterId);
+    if (viewer?.role) params.set('viewerRole', viewer.role);
+    const qs = params.toString();
+    const res = await apiGet(`/api/calendar${qs ? `?${qs}` : ''}`);
     if (res.ok && Array.isArray(res.data?.events)) {
       const clean = res.data.events.filter(c => c && !LEGACY_CALENDAR_IDS.has(c.id));
       saveStoredData('jci_calendar', clean);
@@ -446,8 +474,12 @@ export const DatabaseService = {
   },
 
   // TIRUPATI CHAPTER PROJECTS & PARTNER LO PROMOTIONS
-  getProjects: async () => {
-    const res = await apiGet('/api/projects');
+  getProjects: async (viewer = null, chapterId = '') => {
+    const params = new URLSearchParams();
+    if (chapterId) params.set('chapterId', chapterId);
+    if (viewer?.role) params.set('viewerRole', viewer.role);
+    const qs = params.toString();
+    const res = await apiGet(`/api/projects${qs ? `?${qs}` : ''}`);
     if (res.ok && Array.isArray(res.data?.projects)) {
       saveStoredData('jci_projects', res.data.projects);
       return res.data.projects;

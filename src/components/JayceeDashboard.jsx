@@ -58,6 +58,16 @@ import ExchangeQrModal from './ExchangeQrModal';
 import MemberFeePaymentModal from './MemberFeePaymentModal';
 import ChapterAssetsTab from './ChapterAssetsTab';
 import DogFeedersAdminTab from './DogFeedersAdminTab';
+import SuperAdminChaptersTab from './SuperAdminChaptersTab';
+import {
+  DEFAULT_CHAPTER_ID,
+  DEFAULT_CHAPTERS,
+  resolveChapterId,
+  getChapterNameById,
+  getStoredChapters,
+  fetchChaptersFromServer,
+  isItemVisibleToChapter
+} from '../utils/chapters';
 import { loadStoredData, saveStoredData, exportToCSV, formatINR } from '../utils/storage';
 import { DatabaseService } from '../services/databaseService';
 import {
@@ -230,6 +240,8 @@ export default function JayceeDashboard({
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkResultSummary, setBulkResultSummary] = useState(null);
   const [dogFeedersData, setDogFeedersData] = useState(null);
+  const [chaptersList, setChaptersList] = useState(() => getStoredChapters());
+  const [superAdminChapterScope, setSuperAdminChapterScope] = useState('ALL');
 
   // Dynamic state with LocalStorage & Cloud DB sync (no hardcoded dummy data)
   const [leadsList, setLeadsList] = useState(() => {
@@ -307,10 +319,26 @@ export default function JayceeDashboard({
     return list;
   });
 
-  // Chapter Roster excludes platform Super Admin from the Admin Panel
-  const chapterMembersList = usersList.filter(user => user.role !== 'super_admin');
+  // Chapter Roster excludes platform Super Admin and scopes strictly by LO
+  const isViewerSuperAdmin = currentUser?.role === 'super_admin';
+  const effectiveChapterScope = isViewerSuperAdmin
+    ? superAdminChapterScope
+    : resolveChapterId(currentUser);
+  const activeChapterName =
+    effectiveChapterScope === 'ALL'
+      ? 'All Tirupati LOs'
+      : getChapterNameById(effectiveChapterScope, chaptersList);
+
+  const chapterMembersList = usersList.filter((user) => {
+    if (!user || user.role === 'super_admin') return false;
+    if (effectiveChapterScope === 'ALL') return true;
+    return resolveChapterId(user) === effectiveChapterScope;
+  });
   const pendingApprovalMembers = chapterMembersList.filter(user => user.approvalStatus === 'PENDING_APPROVAL');
-  const allProductSubmissions = getProductSubmissionsList(usersList, 'ALL');
+  const allProductSubmissions = getProductSubmissionsList(
+    effectiveChapterScope === 'ALL' ? usersList : chapterMembersList,
+    'ALL'
+  );
   const pendingProductSubmissions = allProductSubmissions.filter(item => item.approvalStatus === 'PENDING_APPROVAL');
   const [inviteBanner, setInviteBanner] = useState(null); // { fullName, email, setupUrl, message, delivered }
 
@@ -448,13 +476,16 @@ export default function JayceeDashboard({
         setContactsList(res.contacts);
       }
     });
-    DatabaseService.getAssets(currentUser).then((serverAssets) => {
+    DatabaseService.getAssets(currentUser, effectiveChapterScope).then((serverAssets) => {
       if (Array.isArray(serverAssets)) {
         setAssetsList(serverAssets.filter(a => a && !LEGACY_DUMMY_ASSET_IDS.has(a.id)));
       }
     });
     DatabaseService.getDogFeeders(currentUser).then((res) => {
       if (res?.ok) setDogFeedersData(res.data);
+    });
+    fetchChaptersFromServer(currentUser).then((list) => {
+      if (Array.isArray(list) && list.length > 0) setChaptersList(list);
     });
     if (currentUser?.id) {
       DatabaseService.getNotifications(currentUser.id).then((notifs) => {
@@ -631,7 +662,7 @@ export default function JayceeDashboard({
           }
         });
         eventSource.addEventListener('assets_updated', () => {
-          DatabaseService.getAssets(currentUser).then((serverAssets) => {
+          DatabaseService.getAssets(currentUser, effectiveChapterScope).then((serverAssets) => {
             if (Array.isArray(serverAssets)) {
               setAssetsList(serverAssets.filter(a => a && !LEGACY_DUMMY_ASSET_IDS.has(a.id)));
             }
@@ -640,6 +671,11 @@ export default function JayceeDashboard({
         eventSource.addEventListener('dog_feeders_updated', () => {
           DatabaseService.getDogFeeders(currentUser).then((res) => {
             if (res?.ok) setDogFeedersData(res.data);
+          });
+        });
+        eventSource.addEventListener('chapters_updated', () => {
+          fetchChaptersFromServer(currentUser).then((list) => {
+            if (Array.isArray(list) && list.length > 0) setChaptersList(list);
           });
         });
       } catch {
@@ -673,7 +709,7 @@ export default function JayceeDashboard({
       const [users, leads, assets, accounts, cal, sched, projs] = await Promise.all([
         DatabaseService.getUsers(),
         DatabaseService.getLeads(),
-        DatabaseService.getAssets(currentUser),
+        DatabaseService.getAssets(currentUser, effectiveChapterScope),
         DatabaseService.getAccounts(),
         DatabaseService.getCalendar(),
         DatabaseService.getSchedule(),
@@ -1541,10 +1577,32 @@ export default function JayceeDashboard({
     0
   );
 
-  // Scoped Leads for current user (Admins see all chapter leads; Members see only their own real leads)
+  // Scoped Leads for current user (Super Admin sees active scope; President sees own LO; Members see only their own real leads)
+  const scopedLeadsByChapter =
+    effectiveChapterScope === 'ALL'
+      ? leadsList
+      : leadsList.filter((l) => resolveChapterId(l) === effectiveChapterScope);
   const visibleLeads = (isSuperAdmin || isPresident)
-    ? leadsList
-    : leadsList.filter(l => l.assignedToId === currentUser.id);
+    ? scopedLeadsByChapter
+    : scopedLeadsByChapter.filter(l => l.assignedToId === currentUser.id);
+
+  // Scoped Projects, Calendar Events & Assets by LO
+  const visibleProjectsList = (Array.isArray(projectsList) ? projectsList : []).filter((p) =>
+    effectiveChapterScope === 'ALL'
+      ? true
+      : isItemVisibleToChapter(p, effectiveChapterScope, false)
+  );
+  const visibleCalendarList = (Array.isArray(calendarList) ? calendarList : []).filter((e) =>
+    effectiveChapterScope === 'ALL'
+      ? true
+      : isItemVisibleToChapter(e, effectiveChapterScope, false)
+  );
+  const visibleAssetsList = (Array.isArray(assetsList) ? assetsList : []).filter((a) =>
+    effectiveChapterScope === 'ALL'
+      ? true
+      : resolveChapterId(a) === effectiveChapterScope
+  );
+  const pendingChaptersCount = chaptersList.filter((c) => c && c.status === 'PENDING_APPROVAL').length;
 
   // Dynamic real notifications computed from actual app state (no dummy hardcoded alerts)
   const rawNotifications = [];
@@ -2980,6 +3038,41 @@ END:VCARD`;
                 Super Admin Setup
               </div>
               <button
+                onClick={() => { setActiveTab('chapters'); setMobileSidebarOpen(false); }}
+                className="sidebar-nav-item"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '10px 13px',
+                  borderRadius: '11px',
+                  border: activeTab === 'chapters' ? '1px solid rgba(251, 191, 36, 0.45)' : '1px solid transparent',
+                  borderLeft: activeTab === 'chapters' ? '3px solid #fbbf24' : '3px solid transparent',
+                  background: activeTab === 'chapters' ? 'rgba(245, 158, 11, 0.18)' : 'transparent',
+                  color: activeTab === 'chapters' ? '#fef08a' : '#cbd5e1',
+                  fontWeight: activeTab === 'chapters' ? '700' : '500',
+                  fontSize: '0.84rem',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  marginBottom: '4px'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <Building2 size={17} color={activeTab === 'chapters' ? '#fbbf24' : '#94a3b8'} />
+                  <span>Tirupati LOs &amp; Presidents</span>
+                </div>
+                <span style={{
+                  background: pendingChaptersCount > 0 ? '#f59e0b' : (activeTab === 'chapters' ? '#fbbf24' : 'rgba(255, 255, 255, 0.1)'),
+                  color: pendingChaptersCount > 0 || activeTab === 'chapters' ? '#06122c' : '#cbd5e1',
+                  fontSize: '0.68rem',
+                  fontWeight: '800',
+                  padding: '2px 8px',
+                  borderRadius: '999px'
+                }}>
+                  {pendingChaptersCount > 0 ? `${pendingChaptersCount} New` : chaptersList.length}
+                </span>
+              </button>
+              <button
                 onClick={() => { setActiveTab('member-types'); setMobileSidebarOpen(false); }}
                 className="sidebar-nav-item"
                 style={{
@@ -3106,10 +3199,39 @@ END:VCARD`;
                 {activeTab === 'users' && 'Chapter Officers & Members Management'}
                 {activeTab === 'product-approvals' && 'Product & Service Approvals Queue'}
                 {activeTab === 'documents' && 'Member Documents & Resources Vault'}
+                {activeTab === 'chapters' && 'Tirupati LOs & Presidents Management'}
                 {activeTab === 'member-types' && 'Member Types & Inner Portfolios Setup'}
               </h1>
-              <div style={{ fontSize: '0.73rem', color: '#64748b', fontWeight: '500' }}>
-                JCI Tirupati Innovations • Zone XXVI (26)
+              <div style={{ fontSize: '0.73rem', color: '#64748b', fontWeight: '500', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span>{activeChapterName} • Zone XXVI (26)</span>
+                {isSuperAdmin && (
+                  <select
+                    value={superAdminChapterScope}
+                    onChange={(e) => {
+                      const nextCid = e.target.value;
+                      setSuperAdminChapterScope(nextCid);
+                      showToast(`Switched workspace view: ${nextCid === 'ALL' ? 'All Tirupati LOs' : getChapterNameById(nextCid, chaptersList)}`);
+                    }}
+                    aria-label="Switch LO workspace"
+                    style={{
+                      background: '#f0f9ff',
+                      color: '#005696',
+                      border: '1px solid #bae6fd',
+                      borderRadius: '999px',
+                      padding: '2px 10px',
+                      fontSize: '0.71rem',
+                      fontWeight: '800',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <option value="ALL">All Tirupati LOs ({chaptersList.length})</option>
+                    {chaptersList.map((ch) => (
+                      <option key={ch.id} value={ch.id}>
+                        {ch.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
             </div>
           </div>
@@ -6165,7 +6287,8 @@ END:VCARD`;
              =================================================================== */}
           {activeTab === 'projects' && (
             <ProjectsPromotionsTab
-              projects={projectsList}
+              projects={visibleProjectsList}
+              chapters={chaptersList}
               currentUser={currentUser}
               members={chapterMembersList}
               canCreateProject={canCreateProject}
@@ -6181,7 +6304,7 @@ END:VCARD`;
              =================================================================== */}
           {activeTab === 'calendar' && (
             <MonthlyCalendarView
-              events={calendarList}
+              events={visibleCalendarList}
               canCreate={canCreateCalendarEvent}
               canManageEvent={(ev) => canManagePrograms || (isPartnerLeader && ev.createdById === currentUser.id)}
               currentUserId={currentUser.id}
@@ -6205,12 +6328,26 @@ END:VCARD`;
              =================================================================== */}
           {activeTab === 'assets' && (
             <ChapterAssetsTab
-              assets={assetsList}
-              members={usersList}
+              assets={visibleAssetsList}
+              members={chapterMembersList}
               currentUser={currentUser}
               canManageAssets={canManageAssets}
               isTopAdmin={isSuperAdmin || isPresident}
               onAssetsChange={(nextAssets) => setAssetsList(nextAssets)}
+              showToast={showToast}
+            />
+          )}
+
+          {activeTab === 'chapters' && isSuperAdmin && (
+            <SuperAdminChaptersTab
+              chapters={chaptersList}
+              currentUser={currentUser}
+              onChaptersChange={(next) => setChaptersList(next)}
+              onSwitchChapter={(cid) => {
+                setSuperAdminChapterScope(cid);
+                setActiveTab('users');
+                showToast(`Switched into ${getChapterNameById(cid, chaptersList)}`);
+              }}
               showToast={showToast}
             />
           )}
@@ -10881,8 +11018,9 @@ END:VCARD`;
           mode={programModalState.mode}
           initialEvent={programModalState.event}
           prefillDate={programModalState.prefillDate}
+          chapters={chaptersList}
           currentUser={currentUser}
-          members={chapterMembersList}
+          members={isSuperAdmin ? usersList.filter(u => u && u.role !== 'super_admin') : chapterMembersList}
           onClose={() => setProgramModalState(null)}
           onSubmit={handleProgramModalSubmit}
         />

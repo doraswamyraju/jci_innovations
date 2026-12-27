@@ -121,11 +121,163 @@ function getAdminRecipients(usersList = [], excludeUserId = '') {
   );
 }
 
+const DEFAULT_CHAPTER_ID = 'jci-tirupati-innovations';
+const DEFAULT_CHAPTERS = [
+  {
+    id: 'jci-tirupati-innovations',
+    name: 'JCI Tirupati Innovations',
+    shortName: 'Innovations',
+    zone: 'Zone XXVI (26)',
+    city: 'Tirupati',
+    isHost: true,
+    status: 'APPROVED',
+    tagline: 'Flagship Digital Business & Community Chapter',
+    contactPhone: '7997991101',
+    contactEmail: 'jcitirupatiinnovations@gmail.com',
+    logoUrl: '',
+    paymentQR: null,
+    createdAt: '2026-01-01T00:00:00.000Z'
+  },
+  {
+    id: 'jci-tirupati',
+    name: 'JCI Tirupati',
+    shortName: 'Tirupati',
+    zone: 'Zone XXVI (26)',
+    city: 'Tirupati',
+    isHost: false,
+    status: 'APPROVED',
+    tagline: 'Tirupati Local Organization',
+    contactPhone: '',
+    contactEmail: '',
+    logoUrl: '',
+    paymentQR: null,
+    createdAt: '2026-01-01T00:00:00.000Z'
+  },
+  {
+    id: 'jci-tirupati-odyssey',
+    name: 'JCI Tirupati Odyssey',
+    shortName: 'Odyssey',
+    zone: 'Zone XXVI (26)',
+    city: 'Tirupati',
+    isHost: false,
+    status: 'APPROVED',
+    tagline: 'Tirupati Local Organization',
+    contactPhone: '',
+    contactEmail: '',
+    logoUrl: '',
+    paymentQR: null,
+    createdAt: '2026-01-01T00:00:00.000Z'
+  },
+  {
+    id: 'jci-tirupati-power',
+    name: 'JCI Tirupati Power',
+    shortName: 'Power',
+    zone: 'Zone XXVI (26)',
+    city: 'Tirupati',
+    isHost: false,
+    status: 'APPROVED',
+    tagline: 'Tirupati Local Organization',
+    contactPhone: '',
+    contactEmail: '',
+    logoUrl: '',
+    paymentQR: null,
+    createdAt: '2026-01-01T00:00:00.000Z'
+  },
+  {
+    id: 'jci-tirupati-smart-city',
+    name: 'JCI Tirupati Smart City',
+    shortName: 'Smart City',
+    zone: 'Zone XXVI (26)',
+    city: 'Tirupati',
+    isHost: false,
+    status: 'APPROVED',
+    tagline: 'Tirupati Local Organization',
+    contactPhone: '',
+    contactEmail: '',
+    logoUrl: '',
+    paymentQR: null,
+    createdAt: '2026-01-01T00:00:00.000Z'
+  }
+];
+
+function slugifyChapterId(name = '') {
+  const clean = String(name || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return clean || DEFAULT_CHAPTER_ID;
+}
+
+function resolveChapterIdServer(record) {
+  if (!record || typeof record !== 'object') return DEFAULT_CHAPTER_ID;
+  if (record.chapterId && String(record.chapterId).trim()) {
+    return slugifyChapterId(record.chapterId);
+  }
+  if (record.hostChapterId && String(record.hostChapterId).trim()) {
+    return slugifyChapterId(record.hostChapterId);
+  }
+  const chName = record.homeChapter || record.chapter || '';
+  if (chName && String(chName).trim()) {
+    return slugifyChapterId(chName);
+  }
+  return DEFAULT_CHAPTER_ID;
+}
+
+function ensureChaptersList(rawChapters) {
+  const list = Array.isArray(rawChapters) && rawChapters.length > 0 ? [...rawChapters] : [];
+  const existingIds = new Set(list.filter(Boolean).map((c) => c.id));
+  for (const def of DEFAULT_CHAPTERS) {
+    if (!existingIds.has(def.id)) {
+      list.push({ ...def });
+    }
+  }
+  return list;
+}
+
+function isItemVisibleToChapterServer(item, viewerChapterId = '', isSuperAdmin = false) {
+  if (isSuperAdmin || !viewerChapterId || viewerChapterId === 'ALL') return true;
+  if (!item || typeof item !== 'object') return false;
+  const scope = String(item.visibilityScope || 'ALL_TIRUPATI_LOS').toUpperCase();
+  const hostId = resolveChapterIdServer({ chapterId: item.hostChapterId || item.chapterId, chapter: item.chapter });
+  const targetId = slugifyChapterId(viewerChapterId);
+  if (hostId === targetId) return true;
+  if (scope === 'ALL_TIRUPATI_LOS') return true;
+  if (scope === 'SELECTED_LOS') {
+    const targets = Array.isArray(item.targetChapterIds) ? item.targetChapterIds.map((x) => slugifyChapterId(x)) : [];
+    return targets.includes(targetId);
+  }
+  return false;
+}
+
+function buildChapterStats(chapterId, store) {
+  const users = Array.isArray(store.users) ? store.users : [];
+  const chapterUsers = users.filter((u) => u && u.role !== 'super_admin' && resolveChapterIdServer(u) === chapterId);
+  const assets = Array.isArray(store.assets) ? store.assets : [];
+  const events = Array.isArray(store.calendarEvents) ? store.calendarEvents : [];
+  const projects = Array.isArray(store.projects) ? store.projects : [];
+  const leads = Array.isArray(store.leads) ? store.leads : [];
+  return {
+    memberCount: chapterUsers.length,
+    approvedMembers: chapterUsers.filter((u) => (u.approvalStatus || 'APPROVED') === 'APPROVED').length,
+    pendingMembers: chapterUsers.filter((u) => u.approvalStatus === 'PENDING_APPROVAL').length,
+    presidentName:
+      chapterUsers.find((u) => u.role === 'president')?.fullName || '',
+    presidentEmail:
+      chapterUsers.find((u) => u.role === 'president')?.email || '',
+    assetCount: assets.filter((a) => a && resolveChapterIdServer(a) === chapterId).length,
+    eventCount: events.filter((e) => e && resolveChapterIdServer(e) === chapterId).length,
+    projectCount: projects.filter((p) => p && resolveChapterIdServer(p) === chapterId).length,
+    leadCount: leads.filter((l) => l && resolveChapterIdServer(l) === chapterId).length
+  };
+}
+
 const DEFAULT_STORE = {
   siteSettings: null,
   users: null,
   deletedUserKeys: [],
   memberTypes: null,
+  chapters: DEFAULT_CHAPTERS,
   connectFeed: [],
   leads: [],
   contacts: [],
@@ -163,6 +315,7 @@ function readStore() {
       ...DEFAULT_STORE,
       ...parsed,
       deletedUserKeys: Array.isArray(parsed.deletedUserKeys) ? parsed.deletedUserKeys : [],
+      chapters: ensureChaptersList(parsed.chapters),
       connectFeed: Array.isArray(parsed.connectFeed) ? parsed.connectFeed : [],
       leads: Array.isArray(parsed.leads) ? parsed.leads : [],
       contacts: Array.isArray(parsed.contacts) ? parsed.contacts : [],
@@ -395,7 +548,18 @@ function resolveNotificationRecipients(usersList = [], notifyUserIds = []) {
 }
 
 async function dispatchProgramNotifications(store, { item, notifyUserIds, sendPush = true, sendEmail = true, kind = 'EVENT' }) {
-  const recipients = resolveNotificationRecipients(store.users || [], notifyUserIds);
+  let recipients = resolveNotificationRecipients(store.users || [], notifyUserIds);
+  // Enforce LO audience scoping so MY_LO / SELECTED_LOS events never spam unrelated chapters
+  const scope = String(item?.visibilityScope || 'ALL_TIRUPATI_LOS').toUpperCase();
+  const hostId = resolveChapterIdServer({ chapterId: item?.hostChapterId || item?.chapterId, chapter: item?.chapter });
+  const targetSet = new Set(
+    [hostId, ...(Array.isArray(item?.targetChapterIds) ? item.targetChapterIds.map((x) => slugifyChapterId(x)) : [])]
+  );
+  if (scope === 'MY_LO') {
+    recipients = recipients.filter((u) => resolveChapterIdServer(u) === hostId);
+  } else if (scope === 'SELECTED_LOS') {
+    recipients = recipients.filter((u) => targetSet.has(resolveChapterIdServer(u)));
+  }
   let nextNotifications = Array.isArray(store.notifications) ? store.notifications : [];
   let pushCount = 0;
   const recipientUserIds = [];
@@ -599,12 +763,301 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  // Multi-LO Chapters Registry & LO President Signup / Super Admin Governance (/api/chapters)
+  if (req.method === 'GET' && reqPath === '/api/chapters') {
+    const store = readStore();
+    const urlObj = new URL(req.url || '/', 'http://localhost');
+    const viewerRole = String(urlObj.searchParams.get('viewerRole') || '').toLowerCase();
+    const isSuper = viewerRole === 'super_admin';
+    const allChapters = ensureChaptersList(store.chapters).map((ch) => ({
+      ...ch,
+      stats: buildChapterStats(ch.id, store)
+    }));
+    const visible = isSuper
+      ? allChapters
+      : allChapters.filter((ch) => ch.status === 'APPROVED');
+    return sendJson(res, 200, { ok: true, chapters: visible });
+  }
+
+  if (req.method === 'POST' && reqPath === '/api/chapters') {
+    try {
+      const payload = await readJsonBody(req);
+      const store = readStore();
+      const action = String(payload.action || '').trim();
+      const viewerRole = String(payload.viewerRole || '').toLowerCase();
+      const viewerChapterId = slugifyChapterId(payload.viewerChapterId || '');
+      const isSuper = viewerRole === 'super_admin';
+      const nowIso = new Date().toISOString();
+      let nextChapters = ensureChaptersList(store.chapters);
+      let nextUsers = Array.isArray(store.users) ? [...store.users] : [];
+      let nextNotifications = Array.isArray(store.notifications) ? [...store.notifications] : [];
+
+      const respondChapters = (extra = {}) =>
+        sendJson(res, 200, {
+          ok: true,
+          chapters: nextChapters.map((ch) => ({
+            ...ch,
+            stats: buildChapterStats(ch.id, { ...store, users: nextUsers, chapters: nextChapters })
+          })),
+          ...extra
+        });
+
+      if (action === 'register_lo') {
+        const chapterName = String(payload.chapterName || '').trim();
+        const presidentName = String(payload.presidentName || '').trim();
+        const presidentEmail = String(payload.presidentEmail || '').trim().toLowerCase();
+        const presidentPhone = String(payload.presidentPhone || '').trim();
+        const password = String(payload.password || '').trim();
+        if (!chapterName || !presidentName || !presidentEmail || !password) {
+          return sendJson(res, 400, {
+            ok: false,
+            error: 'Chapter name, president name, email, and password are required.'
+          });
+        }
+
+        const existingUser = nextUsers.find((u) => u && String(u.email || '').trim().toLowerCase() === presidentEmail);
+        if (existingUser) {
+          return sendJson(res, 409, {
+            ok: false,
+            error: 'An account with this email already exists. Please Sign In or use another email.'
+          });
+        }
+
+        const chapterId = payload.chapterId && payload.chapterId !== '__custom__'
+          ? slugifyChapterId(payload.chapterId)
+          : slugifyChapterId(chapterName);
+
+        const existingChIdx = nextChapters.findIndex((c) => c && c.id === chapterId);
+        const existingCh = existingChIdx >= 0 ? nextChapters[existingChIdx] : null;
+        if (existingCh && existingCh.isHost) {
+          return sendJson(res, 400, {
+            ok: false,
+            error: 'JCI Tirupati Innovations is the host LO. Use normal member signup instead.'
+          });
+        }
+
+        const chapterRecord = {
+          ...(existingCh || {}),
+          id: chapterId,
+          name: existingCh?.name || chapterName,
+          shortName: existingCh?.shortName || chapterName.replace(/^JCI\s+Tirupati\s*/i, '').trim() || chapterName,
+          zone: String(payload.zone || existingCh?.zone || 'Zone XXVI (26)').trim(),
+          city: String(payload.city || existingCh?.city || 'Tirupati').trim(),
+          isHost: false,
+          status: existingCh?.status === 'APPROVED' && existingCh?.hasVerifiedPresident ? 'APPROVED' : 'PENDING_APPROVAL',
+          tagline: String(payload.tagline || existingCh?.tagline || 'Tirupati Local Organization').trim(),
+          contactPhone: presidentPhone || existingCh?.contactPhone || '',
+          contactEmail: presidentEmail || existingCh?.contactEmail || '',
+          logoUrl: payload.logoUrl || existingCh?.logoUrl || '',
+          pendingPresidentEmail: presidentEmail,
+          pendingPresidentName: presidentName,
+          jciIdProof: payload.jciIdProof || null,
+          updatedAt: nowIso,
+          createdAt: existingCh?.createdAt || nowIso
+        };
+
+        if (existingChIdx >= 0) {
+          nextChapters = nextChapters.map((c, i) => (i === existingChIdx ? chapterRecord : c));
+        } else {
+          nextChapters = [chapterRecord, ...nextChapters];
+        }
+
+        const presidentUser = {
+          id: `user-pres-${Date.now()}`,
+          fullName: presidentName.startsWith('Jc.') ? presidentName : `Jc. ${presidentName}`,
+          email: presidentEmail,
+          phone: presidentPhone,
+          password,
+          role: 'president',
+          roleTitle: `LO President — ${chapterRecord.name}`,
+          designation: 'Chapter President',
+          chapter: chapterRecord.name,
+          homeChapter: chapterRecord.name,
+          chapterId: chapterRecord.id,
+          affiliationType: 'PARTNER_LO',
+          status: 'Pending',
+          approvalStatus: 'PENDING_APPROVAL',
+          accountStatus: 'PENDING_APPROVAL',
+          jciIdProof: payload.jciIdProof || null,
+          businessName: String(payload.businessName || '').trim(),
+          businessCategory: String(payload.businessCategory || 'Technology & Software').trim(),
+          avatar: payload.avatar || '',
+          membershipId: String(payload.membershipId || `JCI-${chapterRecord.shortName.slice(0, 3).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`),
+          products: [],
+          createdAt: nowIso,
+          source: 'LO President Self-Signup'
+        };
+        nextUsers = [presidentUser, ...nextUsers];
+
+        // Notify all super_admin accounts
+        const superAdmins = nextUsers.filter((u) => u && u.role === 'super_admin');
+        let notifState = { ...store, notifications: nextNotifications };
+        for (const admin of superAdmins) {
+          const r = appendNotification(notifState, {
+            userId: admin.id,
+            eventType: 'LO_SIGNUP_REQUEST',
+            title: `New LO President Signup: ${chapterRecord.name}`,
+            desc: `${presidentUser.fullName} (${presidentEmail}) requested LO Admin access. Review & approve in Tirupati LOs.`,
+            targetTab: 'chapters'
+          });
+          notifState = { ...notifState, notifications: r.nextNotifications };
+        }
+        nextNotifications = notifState.notifications;
+
+        writeStore({ ...store, chapters: nextChapters, users: nextUsers, notifications: nextNotifications });
+        broadcastLeadEvent('chapters_updated', { action: 'register_lo', chapterId: chapterRecord.id });
+        broadcastLeadEvent('member_updated', { action: 'upsert', userId: presidentUser.id });
+        return sendJson(res, 200, {
+          ok: true,
+          chapter: chapterRecord,
+          message: `Application submitted! Once Super Admin approves ${chapterRecord.name}, you can sign in and manage your LO workspace.`
+        });
+      }
+
+      if (action === 'create_lo') {
+        if (!isSuper) return sendJson(res, 403, { ok: false, error: 'Only Super Admin can create LOs directly.' });
+        const name = String(payload.name || '').trim();
+        if (!name) return sendJson(res, 400, { ok: false, error: 'LO name is required.' });
+        const id = slugifyChapterId(name);
+        if (nextChapters.some((c) => c.id === id)) {
+          return sendJson(res, 409, { ok: false, error: 'A chapter with this name already exists.' });
+        }
+        const created = {
+          id,
+          name,
+          shortName: String(payload.shortName || name.replace(/^JCI\s+Tirupati\s*/i, '').trim() || name).trim(),
+          zone: String(payload.zone || 'Zone XXVI (26)').trim(),
+          city: String(payload.city || 'Tirupati').trim(),
+          isHost: false,
+          status: 'APPROVED',
+          tagline: String(payload.tagline || 'Tirupati Local Organization').trim(),
+          contactPhone: String(payload.contactPhone || '').trim(),
+          contactEmail: String(payload.contactEmail || '').trim(),
+          logoUrl: String(payload.logoUrl || '').trim(),
+          paymentQR: null,
+          createdAt: nowIso
+        };
+        nextChapters = [...nextChapters, created];
+        writeStore({ ...store, chapters: nextChapters });
+        broadcastLeadEvent('chapters_updated', { action: 'create_lo', chapterId: id });
+        return respondChapters({ chapter: created });
+      }
+
+      if (action === 'approve_lo' && payload.chapterId) {
+        if (!isSuper) return sendJson(res, 403, { ok: false, error: 'Only Super Admin can approve LOs.' });
+        const cid = slugifyChapterId(payload.chapterId);
+        nextChapters = nextChapters.map((c) =>
+          c.id === cid ? { ...c, status: 'APPROVED', hasVerifiedPresident: true, approvedAt: nowIso, updatedAt: nowIso } : c
+        );
+        // Approve pending president account(s) for this LO
+        let approvedPresIds = [];
+        nextUsers = nextUsers.map((u) => {
+          if (u && resolveChapterIdServer(u) === cid && u.role === 'president' && u.approvalStatus === 'PENDING_APPROVAL') {
+            approvedPresIds.push(u.id);
+            return {
+              ...u,
+              status: 'Active',
+              approvalStatus: 'APPROVED',
+              accountStatus: 'ACTIVE',
+              approvedAt: nowIso
+            };
+          }
+          return u;
+        });
+        let notifState = { ...store, notifications: nextNotifications };
+        for (const pid of approvedPresIds) {
+          const r = appendNotification(notifState, {
+            userId: pid,
+            eventType: 'LO_APPROVED',
+            title: 'Your LO Workspace Is Now Live!',
+            desc: 'Super Admin approved your LO President account. You can now manage your members, officers, assets, and programs.',
+            targetTab: 'users'
+          });
+          notifState = { ...notifState, notifications: r.nextNotifications };
+        }
+        nextNotifications = notifState.notifications;
+        writeStore({ ...store, chapters: nextChapters, users: nextUsers, notifications: nextNotifications });
+        broadcastLeadEvent('chapters_updated', { action: 'approve_lo', chapterId: cid });
+        broadcastLeadEvent('member_updated', { action: 'bulk_approve', chapterId: cid });
+        return respondChapters();
+      }
+
+      if (action === 'reject_lo' && payload.chapterId) {
+        if (!isSuper) return sendJson(res, 403, { ok: false, error: 'Only Super Admin can reject LOs.' });
+        const cid = slugifyChapterId(payload.chapterId);
+        const target = nextChapters.find((c) => c.id === cid);
+        if (target?.isHost) return sendJson(res, 400, { ok: false, error: 'Host LO cannot be rejected.' });
+        nextChapters = nextChapters.map((c) => (c.id === cid ? { ...c, status: 'REJECTED', updatedAt: nowIso } : c));
+        nextUsers = nextUsers.map((u) =>
+          u && resolveChapterIdServer(u) === cid && u.role === 'president' && u.approvalStatus === 'PENDING_APPROVAL'
+            ? { ...u, status: 'Suspended', accountStatus: 'SUSPENDED', approvalStatus: 'REJECTED' }
+            : u
+        );
+        writeStore({ ...store, chapters: nextChapters, users: nextUsers });
+        broadcastLeadEvent('chapters_updated', { action: 'reject_lo', chapterId: cid });
+        return respondChapters();
+      }
+
+      if ((action === 'suspend_lo' || action === 'activate_lo') && payload.chapterId) {
+        if (!isSuper) return sendJson(res, 403, { ok: false, error: 'Only Super Admin can suspend/activate LOs.' });
+        const cid = slugifyChapterId(payload.chapterId);
+        const target = nextChapters.find((c) => c.id === cid);
+        if (target?.isHost && action === 'suspend_lo') {
+          return sendJson(res, 400, { ok: false, error: 'Host LO cannot be suspended.' });
+        }
+        const nextStatus = action === 'suspend_lo' ? 'SUSPENDED' : 'APPROVED';
+        nextChapters = nextChapters.map((c) => (c.id === cid ? { ...c, status: nextStatus, updatedAt: nowIso } : c));
+        writeStore({ ...store, chapters: nextChapters });
+        broadcastLeadEvent('chapters_updated', { action, chapterId: cid });
+        return respondChapters();
+      }
+
+      if (action === 'update_lo' && payload.chapterId) {
+        const cid = slugifyChapterId(payload.chapterId);
+        const canEdit = isSuper || (viewerRole === 'president' && viewerChapterId === cid);
+        if (!canEdit) return sendJson(res, 403, { ok: false, error: 'Not authorized to update this LO.' });
+        const patch = payload.patch || {};
+        nextChapters = nextChapters.map((c) =>
+          c.id === cid
+            ? {
+                ...c,
+                name: patch.name !== undefined ? String(patch.name).trim() || c.name : c.name,
+                shortName: patch.shortName !== undefined ? String(patch.shortName).trim() : c.shortName,
+                tagline: patch.tagline !== undefined ? String(patch.tagline).trim() : c.tagline,
+                city: patch.city !== undefined ? String(patch.city).trim() : c.city,
+                zone: patch.zone !== undefined ? String(patch.zone).trim() : c.zone,
+                contactPhone: patch.contactPhone !== undefined ? String(patch.contactPhone).trim() : c.contactPhone,
+                contactEmail: patch.contactEmail !== undefined ? String(patch.contactEmail).trim() : c.contactEmail,
+                logoUrl: patch.logoUrl !== undefined ? patch.logoUrl : c.logoUrl,
+                paymentQR: patch.paymentQR !== undefined ? patch.paymentQR : c.paymentQR,
+                updatedAt: nowIso
+              }
+            : c
+        );
+        writeStore({ ...store, chapters: nextChapters });
+        broadcastLeadEvent('chapters_updated', { action: 'update_lo', chapterId: cid });
+        return respondChapters();
+      }
+
+      return sendJson(res, 400, { ok: false, error: 'Invalid chapter action' });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
   // Chapter Members & Pending Onboarding Roster
   if (req.method === 'GET' && reqPath === '/api/members') {
     const store = readStore();
+    const urlObj = new URL(req.url || '/', 'http://localhost');
+    const chapterIdFilter = urlObj.searchParams.get('chapterId') || '';
+    const rawUsers = Array.isArray(store.users) ? store.users : store.users;
+    const users =
+      Array.isArray(rawUsers) && chapterIdFilter && chapterIdFilter !== 'ALL'
+        ? rawUsers.filter((u) => u && (u.role === 'super_admin' || resolveChapterIdServer(u) === slugifyChapterId(chapterIdFilter)))
+        : rawUsers;
     return sendJson(res, 200, {
       ok: true,
-      users: store.users,
+      users,
       deletedUserKeys: store.deletedUserKeys || []
     });
   }
@@ -624,6 +1077,9 @@ const server = http.createServer(async (req, res) => {
         );
         const existingRec = idx >= 0 ? existingList[idx] : null;
         const mergedRecord = existingRec ? { ...existingRec, ...incoming } : { ...incoming };
+        if (mergedRecord.role !== 'super_admin') {
+          mergedRecord.chapterId = resolveChapterIdServer(mergedRecord);
+        }
         const hasExplicitStatus = Object.prototype.hasOwnProperty.call(incoming, 'status');
         const hasExplicitAccountStatus = Object.prototype.hasOwnProperty.call(incoming, 'accountStatus');
         if (hasExplicitStatus && !hasExplicitAccountStatus) {
@@ -894,10 +1350,15 @@ const server = http.createServer(async (req, res) => {
     const store = readStore();
     const urlObj = new URL(req.url || '/', 'http://localhost');
     const userId = urlObj.searchParams.get('userId');
+    const chapterIdFilter = urlObj.searchParams.get('chapterId') || '';
     const allLeads = Array.isArray(store.leads) ? store.leads : [];
-    const leads = userId
+    let leads = userId
       ? allLeads.filter((l) => l.assignedToId === userId || l.referredByUserId === userId)
       : allLeads;
+    if (chapterIdFilter && chapterIdFilter !== 'ALL') {
+      const targetCid = slugifyChapterId(chapterIdFilter);
+      leads = leads.filter((l) => resolveChapterIdServer(l) === targetCid);
+    }
     return sendJson(res, 200, { ok: true, leads });
   }
 
@@ -1180,7 +1641,16 @@ const server = http.createServer(async (req, res) => {
   // Chapter Calendar & Program Announcements API (Persistent + Push + Email)
   if (req.method === 'GET' && reqPath === '/api/calendar') {
     const store = readStore();
-    return sendJson(res, 200, { ok: true, events: store.calendarEvents || [] });
+    const urlObj = new URL(req.url || '/', 'http://localhost');
+    const chapterIdFilter = urlObj.searchParams.get('chapterId') || '';
+    const viewerRole = String(urlObj.searchParams.get('viewerRole') || '').toLowerCase();
+    const isSuper = viewerRole === 'super_admin';
+    const rawEvents = Array.isArray(store.calendarEvents) ? store.calendarEvents : [];
+    const events =
+      chapterIdFilter && chapterIdFilter !== 'ALL'
+        ? rawEvents.filter((e) => isItemVisibleToChapterServer(e, chapterIdFilter, isSuper))
+        : rawEvents;
+    return sendJson(res, 200, { ok: true, events });
   }
 
   if (req.method === 'POST' && reqPath === '/api/calendar') {
@@ -1196,15 +1666,27 @@ const server = http.createServer(async (req, res) => {
         const incoming = payload.event;
         const eventId = incoming.id || `cal-${Date.now()}`;
         const existingRec = existingEvents.find((e) => e.id === eventId);
+        const resolvedChapterName = incoming.chapter || 'JCI Tirupati Innovations';
+        const resolvedHostChapterId = slugifyChapterId(incoming.hostChapterId || incoming.chapterId || resolvedChapterName);
+        const resolvedScope = ['MY_LO', 'ALL_TIRUPATI_LOS', 'SELECTED_LOS'].includes(String(incoming.visibilityScope || '').toUpperCase())
+          ? String(incoming.visibilityScope).toUpperCase()
+          : 'ALL_TIRUPATI_LOS';
+        const resolvedTargets = Array.isArray(incoming.targetChapterIds)
+          ? incoming.targetChapterIds.map((x) => slugifyChapterId(x)).filter(Boolean)
+          : [];
         savedEvent = {
           ...(existingRec || {}),
           ...incoming,
           id: eventId,
           category: incoming.category || incoming.type || 'GBM',
           type: incoming.type || incoming.category || 'GBM',
-          chapter: incoming.chapter || 'JCI Tirupati Innovations',
+          chapter: resolvedChapterName,
+          chapterId: resolvedHostChapterId,
+          hostChapterId: resolvedHostChapterId,
+          visibilityScope: resolvedScope,
+          targetChapterIds: resolvedTargets,
           rsvpStatus: incoming.rsvpStatus || 'RSVP OPEN',
-          publishToPublic: incoming.publishToPublic !== false,
+          publishToPublic: resolvedScope === 'MY_LO' ? false : incoming.publishToPublic !== false,
           updatedAt: new Date().toISOString(),
           createdAt: existingRec?.createdAt || incoming.createdAt || new Date().toISOString()
         };
@@ -1280,7 +1762,16 @@ const server = http.createServer(async (req, res) => {
   // Tirupati Chapter Projects & Partner LO Promotions API
   if (req.method === 'GET' && reqPath === '/api/projects') {
     const store = readStore();
-    return sendJson(res, 200, { ok: true, projects: store.projects || [] });
+    const urlObj = new URL(req.url || '/', 'http://localhost');
+    const chapterIdFilter = urlObj.searchParams.get('chapterId') || '';
+    const viewerRole = String(urlObj.searchParams.get('viewerRole') || '').toLowerCase();
+    const isSuper = viewerRole === 'super_admin';
+    const rawProjects = Array.isArray(store.projects) ? store.projects : [];
+    const projects =
+      chapterIdFilter && chapterIdFilter !== 'ALL'
+        ? rawProjects.filter((p) => isItemVisibleToChapterServer(p, chapterIdFilter, isSuper))
+        : rawProjects;
+    return sendJson(res, 200, { ok: true, projects });
   }
 
   if (req.method === 'POST' && reqPath === '/api/projects') {
@@ -1298,11 +1789,23 @@ const server = http.createServer(async (req, res) => {
         const incoming = payload.project;
         const projectId = incoming.id || `proj-${Date.now()}`;
         const existingRec = existingProjects.find((p) => p.id === projectId);
+        const projChapterName = incoming.chapter || 'JCI Tirupati Innovations';
+        const projHostId = slugifyChapterId(incoming.hostChapterId || incoming.chapterId || projChapterName);
+        const projScope = ['MY_LO', 'ALL_TIRUPATI_LOS', 'SELECTED_LOS'].includes(String(incoming.visibilityScope || '').toUpperCase())
+          ? String(incoming.visibilityScope).toUpperCase()
+          : 'ALL_TIRUPATI_LOS';
+        const projTargets = Array.isArray(incoming.targetChapterIds)
+          ? incoming.targetChapterIds.map((x) => slugifyChapterId(x)).filter(Boolean)
+          : [];
         savedProject = {
           ...(existingRec || {}),
           ...incoming,
           id: projectId,
-          chapter: incoming.chapter || 'JCI Tirupati Innovations',
+          chapter: projChapterName,
+          chapterId: projHostId,
+          hostChapterId: projHostId,
+          visibilityScope: projScope,
+          targetChapterIds: projTargets,
           category: incoming.category || 'COMMUNITY',
           status: incoming.status || 'PUBLISHED',
           updatedAt: new Date().toISOString(),
@@ -1322,6 +1825,10 @@ const server = http.createServer(async (req, res) => {
             category: savedProject.affiliationType === 'OTHER_LO' ? 'PARTNER_LO' : (savedProject.category || 'PROJECT'),
             type: savedProject.affiliationType === 'OTHER_LO' ? 'PARTNER_LO' : (savedProject.category || 'PROJECT'),
             chapter: savedProject.chapter,
+            chapterId: projHostId,
+            hostChapterId: projHostId,
+            visibilityScope: projScope,
+            targetChapterIds: projTargets,
             date: savedProject.date,
             time: savedProject.time || '09:00 AM onwards',
             venue: savedProject.venue || 'Tirupati',
@@ -1330,8 +1837,8 @@ const server = http.createServer(async (req, res) => {
             organizerName: savedProject.createdByName || '',
             contactPhone: savedProject.contactPhone || '',
             registrationUrl: savedProject.registrationUrl || '',
-            rsvpStatus: 'OPEN FOR ALL',
-            publishToPublic: true,
+            rsvpStatus: projScope === 'MY_LO' ? 'LO MEMBERS ONLY' : 'OPEN FOR ALL',
+            publishToPublic: projScope !== 'MY_LO',
             createdById: savedProject.createdById || ''
           };
           const existsInCal = nextCalendar.some((c) => c.id === calId);
@@ -2056,20 +2563,26 @@ function decryptVaultSecret(payload) {
   }
 }
 
-function canViewerAccessDigitalSecret(asset, viewerId = '', viewerRole = '') {
+function canViewerAccessDigitalSecret(asset, viewerId = '', viewerRole = '', viewerChapterId = '') {
   const role = String(viewerRole || '').toLowerCase();
-  if (role === 'super_admin' || role === 'president' || role === 'admin') return true;
+  if (role === 'super_admin') return true;
+  const assetCid = resolveChapterIdServer(asset);
+  const viewerCid = viewerChapterId ? slugifyChapterId(viewerChapterId) : DEFAULT_CHAPTER_ID;
+  if ((role === 'president' || role === 'admin') && viewerCid === assetCid) {
+    return true;
+  }
   if (viewerId && Array.isArray(asset?.allowedViewerIds) && asset.allowedViewerIds.includes(viewerId)) {
     return true;
   }
   return false;
 }
 
-function sanitizeAssetForViewer(asset, viewerId = '', viewerRole = '') {
+function sanitizeAssetForViewer(asset, viewerId = '', viewerRole = '', viewerChapterId = '') {
   if (!asset || typeof asset !== 'object') return asset;
   const assetType = String(asset.assetType || 'TANGIBLE').toUpperCase() === 'DIGITAL' ? 'DIGITAL' : 'TANGIBLE';
   const base = {
     ...asset,
+    chapterId: resolveChapterIdServer(asset),
     assetType,
     holdingHistory: Array.isArray(asset.holdingHistory) ? asset.holdingHistory : [],
     serviceHistory: Array.isArray(asset.serviceHistory) ? asset.serviceHistory : [],
@@ -2082,7 +2595,7 @@ function sanitizeAssetForViewer(asset, viewerId = '', viewerRole = '') {
   delete base.backupCodes;
 
   if (assetType === 'DIGITAL') {
-    const allowed = canViewerAccessDigitalSecret(asset, viewerId, viewerRole);
+    const allowed = canViewerAccessDigitalSecret(asset, viewerId, viewerRole, viewerChapterId);
     return {
       ...base,
       hasPassword: Boolean(asset.passwordEnc),
@@ -2102,8 +2615,16 @@ function sanitizeAssetForViewer(asset, viewerId = '', viewerRole = '') {
     const urlObj = new URL(req.url || '/', 'http://localhost');
     const viewerId = urlObj.searchParams.get('viewerId') || '';
     const viewerRole = urlObj.searchParams.get('viewerRole') || '';
+    const chapterIdFilter = urlObj.searchParams.get('chapterId') || '';
+    const isSuper = String(viewerRole).toLowerCase() === 'super_admin';
     const allAssets = Array.isArray(store.assets) ? store.assets : [];
-    const assets = allAssets.map((a) => sanitizeAssetForViewer(a, viewerId, viewerRole));
+    const scoped =
+      chapterIdFilter && chapterIdFilter !== 'ALL'
+        ? allAssets.filter((a) => a && resolveChapterIdServer(a) === slugifyChapterId(chapterIdFilter))
+        : isSuper
+        ? allAssets
+        : allAssets.filter((a) => a && resolveChapterIdServer(a) === DEFAULT_CHAPTER_ID);
+    const assets = scoped.map((a) => sanitizeAssetForViewer(a, viewerId, viewerRole, chapterIdFilter));
     return sendJson(res, 200, { ok: true, assets });
   }
 
@@ -2115,23 +2636,30 @@ function sanitizeAssetForViewer(asset, viewerId = '', viewerRole = '') {
       const viewerId = String(payload.viewerId || '').trim();
       const viewerRole = String(payload.viewerRole || '').trim();
       const viewerName = String(payload.viewerName || 'Officer').trim();
+      const viewerChapterId = payload.viewerChapterId ? slugifyChapterId(payload.viewerChapterId) : DEFAULT_CHAPTER_ID;
+      const isSuper = viewerRole.toLowerCase() === 'super_admin';
       const isTopAdmin = ['super_admin', 'president', 'admin'].includes(viewerRole.toLowerCase());
       const existingAssets = Array.isArray(store.assets) ? store.assets : [];
       const nowIso = new Date().toISOString();
       const todayStr = nowIso.slice(0, 10);
 
-      const respondWithAssets = (nextAssets, extra = {}) =>
-        sendJson(res, 200, {
+      const respondWithAssets = (nextAssets, extra = {}) => {
+        const filtered =
+          !isSuper && viewerChapterId
+            ? nextAssets.filter((a) => a && resolveChapterIdServer(a) === viewerChapterId)
+            : nextAssets;
+        return sendJson(res, 200, {
           ok: true,
-          assets: nextAssets.map((a) => sanitizeAssetForViewer(a, viewerId, viewerRole)),
+          assets: filtered.map((a) => sanitizeAssetForViewer(a, viewerId, viewerRole, viewerChapterId)),
           ...extra
         });
+      };
 
       if (action === 'reveal_secret' && payload.assetId) {
         const idx = existingAssets.findIndex((a) => a && a.id === payload.assetId);
         if (idx < 0) return sendJson(res, 404, { ok: false, error: 'Asset not found' });
         const target = existingAssets[idx];
-        if (!canViewerAccessDigitalSecret(target, viewerId, viewerRole)) {
+        if (!canViewerAccessDigitalSecret(target, viewerId, viewerRole, viewerChapterId)) {
           return sendJson(res, 403, { ok: false, error: 'Access denied. Ask Chapter President to grant access for this asset.' });
         }
         const entry = {
@@ -2153,7 +2681,7 @@ function sanitizeAssetForViewer(asset, viewerId = '', viewerRole = '') {
           recoveryEmail: target.recoveryEmail || '',
           recoveryPhone: target.recoveryPhone || '',
           backupNotes: target.backupNotes || '',
-          asset: sanitizeAssetForViewer(updated, viewerId, viewerRole)
+          asset: sanitizeAssetForViewer(updated, viewerId, viewerRole, viewerChapterId)
         });
       }
 
@@ -2164,8 +2692,11 @@ function sanitizeAssetForViewer(asset, viewerId = '', viewerRole = '') {
         const existingIdx = existingAssets.findIndex((a) => a && a.id === assetId);
         const prev = existingIdx >= 0 ? existingAssets[existingIdx] : null;
 
-        if (isDigital && prev && !isTopAdmin && !canViewerAccessDigitalSecret(prev, viewerId, viewerRole)) {
+        if (isDigital && prev && !isTopAdmin && !canViewerAccessDigitalSecret(prev, viewerId, viewerRole, viewerChapterId)) {
           return sendJson(res, 403, { ok: false, error: 'Only President/Super Admin or authorized holders can update this digital asset.' });
+        }
+        if (prev && !isSuper && viewerChapterId && resolveChapterIdServer(prev) !== viewerChapterId) {
+          return sendJson(res, 403, { ok: false, error: 'You cannot modify another LO’s asset.' });
         }
 
         const tangibleCount = existingAssets.filter((a) => String(a?.assetType || 'TANGIBLE').toUpperCase() !== 'DIGITAL').length;
@@ -2222,6 +2753,7 @@ function sanitizeAssetForViewer(asset, viewerId = '', viewerRole = '') {
         const record = {
           ...(prev || {}),
           id: assetId,
+          chapterId: resolveChapterIdServer(prev || incoming || { chapterId: viewerChapterId }),
           assetTag: autoTag,
           assetType: isDigital ? 'DIGITAL' : 'TANGIBLE',
           name: String(incoming.name || 'Chapter Asset').trim(),
@@ -2267,7 +2799,7 @@ function sanitizeAssetForViewer(asset, viewerId = '', viewerRole = '') {
             : [record, ...existingAssets];
         writeStore({ ...store, assets: nextAssets });
         broadcastLeadEvent('assets_updated', { action: 'save', assetId: record.id, assetType: record.assetType });
-        return respondWithAssets(nextAssets, { asset: sanitizeAssetForViewer(record, viewerId, viewerRole) });
+        return respondWithAssets(nextAssets, { asset: sanitizeAssetForViewer(record, viewerId, viewerRole, viewerChapterId) });
       }
 
       if (action === 'update_access' && payload.assetId) {
@@ -2277,6 +2809,9 @@ function sanitizeAssetForViewer(asset, viewerId = '', viewerRole = '') {
         const idx = existingAssets.findIndex((a) => a && a.id === payload.assetId);
         if (idx < 0) return sendJson(res, 404, { ok: false, error: 'Asset not found' });
         const prev = existingAssets[idx];
+        if (!isSuper && viewerChapterId && resolveChapterIdServer(prev) !== viewerChapterId) {
+          return sendJson(res, 403, { ok: false, error: 'You cannot modify another LO’s asset permissions.' });
+        }
         const allowedViewerIds = Array.isArray(payload.allowedViewerIds) ? payload.allowedViewerIds : [];
         const entry = {
           id: `aud-${Date.now()}`,

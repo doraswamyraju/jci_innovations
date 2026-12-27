@@ -5,6 +5,7 @@ import PartnerBenefits from './PartnerBenefits';
 import FlagshipProjectsSection from './FlagshipProjectsSection';
 import MonthlyCalendarView from './MonthlyCalendarView';
 import { getSiteSettings } from '../utils/siteSettings';
+import { getVisibilityScopeBadge } from '../utils/chapters';
 
 export default function ActivitiesPage({
   siteSettings,
@@ -20,7 +21,9 @@ export default function ActivitiesPage({
     Array.isArray(calendarEvents) && calendarEvents.length > 0
       ? calendarEvents.filter((e) => e && e.publishToPublic !== false)
       : fallbackEvents;
-  const publishedProjects = Array.isArray(projects) ? projects : [];
+  const publishedProjects = Array.isArray(projects)
+    ? projects.filter((p) => p && String(p.visibilityScope || 'ALL_TIRUPATI_LOS').toUpperCase() !== 'MY_LO')
+    : [];
   return (
     <div style={{ minHeight: '100vh', background: '#f8fafc' }}>
       {/* Hero Banner */}
@@ -189,6 +192,14 @@ export default function ActivitiesPage({
                       <h3 style={{ fontSize: '1.15rem', fontWeight: '800', color: '#0b1f44', margin: 0 }}>
                         {proj.title}
                       </h3>
+                      {(() => {
+                        const badge = getVisibilityScopeBadge(proj);
+                        return (
+                          <span style={{ alignSelf: 'flex-start', background: badge.bg, color: badge.color, border: `1px solid ${badge.border}`, fontSize: '0.67rem', fontWeight: '800', padding: '2px 8px', borderRadius: '999px' }}>
+                            {badge.label}
+                          </span>
+                        );
+                      })()}
 
                       {proj.venue && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', color: '#64748b' }}>
