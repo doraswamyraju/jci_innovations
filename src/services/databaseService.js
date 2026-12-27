@@ -514,6 +514,25 @@ export const DatabaseService = {
     });
   },
 
+  // DOG FEEDERS FOR TIRUPATI — PERMANENT COMMUNITY PROJECT
+  getDogFeeders: async (viewer = null) => {
+    const params = new URLSearchParams();
+    if (viewer?.id) params.set('viewerId', viewer.id);
+    if (viewer?.role) params.set('viewerRole', viewer.role);
+    const qs = params.toString();
+    return apiGet(`/api/dog-feeders${qs ? `?${qs}` : ''}`);
+  },
+  submitDogFeederRequest: async (payload) => {
+    return apiPost('/api/dog-feeders/public-submit', payload);
+  },
+  manageDogFeeders: async (payload, viewer = null) => {
+    return apiPost('/api/dog-feeders/manage', {
+      viewerId: viewer?.id || '',
+      viewerRole: viewer?.role || '',
+      ...payload
+    });
+  },
+
   // BUSINESS CARD SCANNER & RECIPROCAL CONTACT EXCHANGE ROLODEX
   getContacts: async (userId = '', scope = '') => {
     const params = new URLSearchParams();

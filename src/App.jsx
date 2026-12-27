@@ -20,6 +20,8 @@ import ActivitiesPage from './components/ActivitiesPage';
 import ContactPage from './components/ContactPage';
 import AccountSetupPage from './components/AccountSetupPage';
 import ContactExchangePage from './components/ContactExchangePage';
+import PermanentProjectsSection from './components/PermanentProjectsSection';
+import DogFeedersPage from './components/DogFeedersPage';
 
 import JayceeRegistrationModal from './components/JayceeRegistrationModal';
 import AdminApprovalQueueModal from './components/AdminApprovalQueueModal';
@@ -91,6 +93,9 @@ function parseHashRoute() {
         token: params.get('token') || ''
       }
     };
+  }
+  if (hashPath === '#projects/dog-feeders' || hashPath === '#/projects/dog-feeders' || hashPath === '#dog-feeders' || hashPath === '#/dog-feeders') {
+    return { view: 'dog-feeders', profileId: null, productSlug: null, query: {} };
   }
   if (hashPath.startsWith('#exchange/') || hashPath.startsWith('#/exchange/')) {
     const memberId = decodeURIComponent(hashPath.replace(/^#\/?exchange\//, '').split('/')[0] || '');
@@ -689,6 +694,11 @@ export default function App() {
           onBackHome={() => handleNavigatePage('home')}
           onNavigateMembers={handleNavigateMembers}
         />
+      ) : routeState.view === 'dog-feeders' ? (
+        <DogFeedersPage
+          siteSettings={siteSettings}
+          onBackHome={() => handleNavigatePage('home')}
+        />
       ) : routeState.view === 'exchange' ? (
         <ContactExchangePage
           memberId={routeState.profileId}
@@ -762,6 +772,10 @@ export default function App() {
           <FlagshipProjectsSection
             onOpenMembers={handleNavigateMembers}
             onOpenBusinessNetwork={() => handleNavigatePage('business-network')}
+          />
+
+          <PermanentProjectsSection
+            onOpenDogFeeders={() => handleNavigatePage('projects/dog-feeders')}
           />
 
           <EventsSection

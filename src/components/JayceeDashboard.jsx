@@ -57,6 +57,7 @@ import CardScannerTab from './CardScannerTab';
 import ExchangeQrModal from './ExchangeQrModal';
 import MemberFeePaymentModal from './MemberFeePaymentModal';
 import ChapterAssetsTab from './ChapterAssetsTab';
+import DogFeedersAdminTab from './DogFeedersAdminTab';
 import { loadStoredData, saveStoredData, exportToCSV, formatINR } from '../utils/storage';
 import { DatabaseService } from '../services/databaseService';
 import {
@@ -228,6 +229,7 @@ export default function JayceeDashboard({
   const [bulkActionModal, setBulkActionModal] = useState(null); // null | { action, targetIds, note, dueAmount, dueDate, sendEmail }
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkResultSummary, setBulkResultSummary] = useState(null);
+  const [dogFeedersData, setDogFeedersData] = useState(null);
 
   // Dynamic state with LocalStorage & Cloud DB sync (no hardcoded dummy data)
   const [leadsList, setLeadsList] = useState(() => {
@@ -451,6 +453,9 @@ export default function JayceeDashboard({
         setAssetsList(serverAssets.filter(a => a && !LEGACY_DUMMY_ASSET_IDS.has(a.id)));
       }
     });
+    DatabaseService.getDogFeeders(currentUser).then((res) => {
+      if (res?.ok) setDogFeedersData(res.data);
+    });
     if (currentUser?.id) {
       DatabaseService.getNotifications(currentUser.id).then((notifs) => {
         if (Array.isArray(notifs)) setServerNotifications(notifs);
@@ -630,6 +635,11 @@ export default function JayceeDashboard({
             if (Array.isArray(serverAssets)) {
               setAssetsList(serverAssets.filter(a => a && !LEGACY_DUMMY_ASSET_IDS.has(a.id)));
             }
+          });
+        });
+        eventSource.addEventListener('dog_feeders_updated', () => {
+          DatabaseService.getDogFeeders(currentUser).then((res) => {
+            if (res?.ok) setDogFeedersData(res.data);
           });
         });
       } catch {
@@ -2847,6 +2857,44 @@ END:VCARD`;
             </button>
           )}
 
+          {(canManageChapter || dogFeedersData?.canManage) && (
+            <button
+              onClick={() => { setActiveTab('dog-feeders'); setMobileSidebarOpen(false); }}
+              className="sidebar-nav-item"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '10px 13px',
+                borderRadius: '11px',
+                border: activeTab === 'dog-feeders' ? '1px solid rgba(52, 211, 153, 0.45)' : '1px solid transparent',
+                borderLeft: activeTab === 'dog-feeders' ? '3px solid #34d399' : '3px solid transparent',
+                background: activeTab === 'dog-feeders' ? 'rgba(16, 185, 129, 0.18)' : 'transparent',
+                color: activeTab === 'dog-feeders' ? '#a7f3d0' : '#cbd5e1',
+                fontWeight: activeTab === 'dog-feeders' ? '700' : '500',
+                fontSize: '0.84rem',
+                cursor: 'pointer',
+                textAlign: 'left'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <Heart size={17} color={activeTab === 'dog-feeders' ? '#34d399' : '#94a3b8'} />
+                <span>Dog Feeders Project</span>
+              </div>
+              {(() => {
+                const pendingCnt =
+                  ((dogFeedersData?.donors || []).filter(d => d.status === 'PENDING').length) +
+                  ((dogFeedersData?.suggestedLocations || []).filter(s => s.status === 'PENDING').length) +
+                  ((dogFeedersData?.volunteers || []).filter(v => v.status === 'PENDING').length);
+                return pendingCnt > 0 ? (
+                  <span style={{ background: '#f59e0b', color: '#06122c', fontSize: '0.66rem', fontWeight: '800', padding: '2px 7px', borderRadius: '999px' }}>
+                    {pendingCnt}
+                  </span>
+                ) : null;
+              })()}
+            </button>
+          )}
+
           {canManageChapter && (
             <button
               onClick={() => { setActiveTab('product-approvals'); setMobileSidebarOpen(false); }}
@@ -3051,6 +3099,7 @@ END:VCARD`;
                 {activeTab === 'projects' && 'Tirupati Projects & Partner LO Promotions'}
                 {activeTab === 'calendar' && 'Chapter Calendar & Scheduled Alerts'}
                 {activeTab === 'assets' && 'Chapter Assets & Inventory Register'}
+                {activeTab === 'dog-feeders' && 'Dog Feeders for Tirupati — Project Control'}
                 {activeTab === 'accounts' && 'Treasury Ledger & Dual-Signoff Accounts'}
                 {activeTab === 'handover' && 'Presidential Succession & Cabinet Appointments'}
                 {activeTab === 'showcase' && 'Business of the Day Showcase Scheduler'}
@@ -6162,6 +6211,22 @@ END:VCARD`;
               canManageAssets={canManageAssets}
               isTopAdmin={isSuperAdmin || isPresident}
               onAssetsChange={(nextAssets) => setAssetsList(nextAssets)}
+              showToast={showToast}
+            />
+          )}
+
+          {activeTab === 'dog-feeders' && (canManageChapter || dogFeedersData?.canManage) && (
+            <DogFeedersAdminTab
+              data={dogFeedersData}
+              members={usersList}
+              currentUser={currentUser}
+              isTopAdmin={isSuperAdmin || isPresident}
+              onRefresh={() => {
+                DatabaseService.getDogFeeders(currentUser).then((res) => {
+                  if (res?.ok) setDogFeedersData(res.data);
+                });
+              }}
+              onDataChange={(nextData) => setDogFeedersData(nextData)}
               showToast={showToast}
             />
           )}

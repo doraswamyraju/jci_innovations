@@ -130,6 +130,18 @@ const DEFAULT_STORE = {
   leads: [],
   contacts: [],
   assets: [],
+  dogFeeders: {
+    locations: [],
+    donors: [],
+    volunteers: [],
+    suggestedLocations: [],
+    settings: {
+      managerIds: [],
+      unitCostINR: 1500,
+      feedBagCostINR: 800,
+      contactPhone: '7997991101'
+    }
+  },
   calendarEvents: [],
   projects: [],
   notifications: [],
@@ -155,6 +167,20 @@ function readStore() {
       leads: Array.isArray(parsed.leads) ? parsed.leads : [],
       contacts: Array.isArray(parsed.contacts) ? parsed.contacts : [],
       assets: Array.isArray(parsed.assets) ? parsed.assets : [],
+      dogFeeders: parsed.dogFeeders && typeof parsed.dogFeeders === 'object'
+        ? {
+            locations: Array.isArray(parsed.dogFeeders.locations) ? parsed.dogFeeders.locations : [],
+            donors: Array.isArray(parsed.dogFeeders.donors) ? parsed.dogFeeders.donors : [],
+            volunteers: Array.isArray(parsed.dogFeeders.volunteers) ? parsed.dogFeeders.volunteers : [],
+            suggestedLocations: Array.isArray(parsed.dogFeeders.suggestedLocations) ? parsed.dogFeeders.suggestedLocations : [],
+            settings: {
+              managerIds: Array.isArray(parsed.dogFeeders.settings?.managerIds) ? parsed.dogFeeders.settings.managerIds : [],
+              unitCostINR: Number(parsed.dogFeeders.settings?.unitCostINR) || 1500,
+              feedBagCostINR: Number(parsed.dogFeeders.settings?.feedBagCostINR) || 800,
+              contactPhone: String(parsed.dogFeeders.settings?.contactPhone || '7997991101')
+            }
+          }
+        : DEFAULT_STORE.dogFeeders,
       calendarEvents: mergedCalendar,
       projects: Array.isArray(parsed.projects) ? parsed.projects : [],
       notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
@@ -2359,6 +2385,354 @@ function sanitizeAssetForViewer(asset, viewerId = '', viewerRole = '') {
       }
 
       return sendJson(res, 400, { ok: false, error: 'Invalid assets action' });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  // ---- Dog Feeders for Tirupati — Permanent Community Project APIs ----
+  if (req.method === 'GET' && reqPath === '/api/dog-feeders') {
+    const store = readStore();
+    const urlObj = new URL(req.url || '/', 'http://localhost');
+    const viewerId = urlObj.searchParams.get('viewerId') || '';
+    const viewerRole = String(urlObj.searchParams.get('viewerRole') || '').toLowerCase();
+    const df = store.dogFeeders || DEFAULT_STORE.dogFeeders;
+    const managerIds = Array.isArray(df.settings?.managerIds) ? df.settings.managerIds : [];
+    const isTopAdmin = ['super_admin', 'president', 'admin'].includes(viewerRole);
+    const canManage = isTopAdmin || (Boolean(viewerId) && managerIds.includes(viewerId));
+
+    const approvedDonorsPublic = (df.donors || [])
+      .filter((d) => d && d.status === 'APPROVED')
+      .map((d) => ({
+        id: d.id,
+        name: d.anonymous ? 'Anonymous Well-Wisher' : d.name,
+        contributionType: d.contributionType,
+        quantity: d.quantity || 1,
+        amountINR: Number(d.amountINR) || 0,
+        message: d.message || '',
+        createdAt: d.createdAt
+      }));
+
+    const stats = {
+      activeLocations: (df.locations || []).filter((l) => l && l.status === 'ACTIVE').length,
+      totalLocations: (df.locations || []).length,
+      plannedLocations: (df.locations || []).filter((l) => l && l.status === 'PLANNED').length,
+      needsRefillCount: (df.locations || []).filter((l) => l && l.status === 'NEEDS_REFILL').length,
+      approvedDonors: approvedDonorsPublic.length,
+      approvedVolunteers: (df.volunteers || []).filter((v) => v && v.status === 'APPROVED').length
+    };
+
+    if (canManage) {
+      return sendJson(res, 200, {
+        ok: true,
+        canManage: true,
+        isTopAdmin,
+        stats,
+        locations: df.locations || [],
+        donors: df.donors || [],
+        publicDonors: approvedDonorsPublic,
+        volunteers: df.volunteers || [],
+        suggestedLocations: df.suggestedLocations || [],
+        settings: df.settings || DEFAULT_STORE.dogFeeders.settings
+      });
+    }
+
+    return sendJson(res, 200, {
+      ok: true,
+      canManage: false,
+      isTopAdmin: false,
+      stats,
+      locations: df.locations || [],
+      donors: approvedDonorsPublic,
+      publicDonors: approvedDonorsPublic,
+      settings: {
+        unitCostINR: df.settings?.unitCostINR || 1500,
+        feedBagCostINR: df.settings?.feedBagCostINR || 800,
+        contactPhone: df.settings?.contactPhone || '7997991101'
+      }
+    });
+  }
+
+  if (req.method === 'POST' && reqPath === '/api/dog-feeders/public-submit') {
+    try {
+      const payload = await readJsonBody(req);
+      const store = readStore();
+      const df = store.dogFeeders || DEFAULT_STORE.dogFeeders;
+      const action = String(payload.action || '').trim();
+      const nowIso = new Date().toISOString();
+      const allUsers = Array.isArray(store.users) ? store.users : [];
+      const managerIds = Array.isArray(df.settings?.managerIds) ? df.settings.managerIds : [];
+      const notifyTargets = [
+        ...getAdminRecipients(allUsers),
+        ...allUsers.filter((u) => u && managerIds.includes(u.id))
+      ].filter((u, idx, arr) => u && u.id && arr.findIndex((x) => x.id === u.id) === idx);
+
+      let notifState = { ...store, notifications: store.notifications };
+      const nextDf = {
+        ...df,
+        locations: [...(df.locations || [])],
+        donors: [...(df.donors || [])],
+        volunteers: [...(df.volunteers || [])],
+        suggestedLocations: [...(df.suggestedLocations || [])]
+      };
+
+      let savedRecord = null;
+      if (action === 'donate') {
+        if (!payload.name || (!payload.phone && !payload.email)) {
+          return sendJson(res, 400, { ok: false, error: 'Please provide your Name and Phone or Email.' });
+        }
+        savedRecord = {
+          id: `dfd-${Date.now()}`,
+          name: String(payload.name).trim(),
+          email: String(payload.email || '').trim(),
+          phone: String(payload.phone || '').trim(),
+          contributionType: String(payload.contributionType || 'FEEDER').toUpperCase(),
+          quantity: Number(payload.quantity) || 1,
+          amountINR: Number(payload.amountINR) || 0,
+          anonymous: Boolean(payload.anonymous),
+          utr: String(payload.utr || '').trim(),
+          receiptImage: String(payload.receiptImage || '').trim(),
+          message: String(payload.message || '').trim(),
+          status: 'PENDING',
+          createdAt: nowIso
+        };
+        nextDf.donors.unshift(savedRecord);
+        notifyTargets.forEach((adm) => {
+          const r = appendNotification(notifState, {
+            userId: adm.id,
+            eventType: 'DOG_FEEDER_DONOR',
+            title: `🐾 New Feeder Donor: ${savedRecord.name}`,
+            desc: `${savedRecord.contributionType} contribution (${savedRecord.amountINR > 0 ? `₹${savedRecord.amountINR}` : `Qty ${savedRecord.quantity}`}) awaiting approval.`,
+            targetTab: 'dog-feeders'
+          });
+          notifState = { ...notifState, notifications: r.nextNotifications };
+        });
+      } else if (action === 'suggest_location') {
+        if (!payload.areaName || (!payload.phone && !payload.email)) {
+          return sendJson(res, 400, { ok: false, error: 'Please provide Area / Landmark and Phone or Email.' });
+        }
+        savedRecord = {
+          id: `dfs-${Date.now()}`,
+          areaName: String(payload.areaName).trim(),
+          landmark: String(payload.landmark || '').trim(),
+          lat: Number(payload.lat) || 13.6288,
+          lng: Number(payload.lng) || 79.4192,
+          dogCount: String(payload.dogCount || '').trim(),
+          submitterName: String(payload.name || 'Tirupati Resident').trim(),
+          phone: String(payload.phone || '').trim(),
+          email: String(payload.email || '').trim(),
+          notes: String(payload.notes || '').trim(),
+          photoUrl: String(payload.photoUrl || '').trim(),
+          status: 'PENDING',
+          createdAt: nowIso
+        };
+        nextDf.suggestedLocations.unshift(savedRecord);
+        notifyTargets.forEach((adm) => {
+          const r = appendNotification(notifState, {
+            userId: adm.id,
+            eventType: 'DOG_FEEDER_LOCATION',
+            title: `📍 Feeder Location Suggested: ${savedRecord.areaName}`,
+            desc: `Submitted by ${savedRecord.submitterName} — review & add to map.`,
+            targetTab: 'dog-feeders'
+          });
+          notifState = { ...notifState, notifications: r.nextNotifications };
+        });
+      } else if (action === 'volunteer') {
+        if (!payload.name || (!payload.phone && !payload.email)) {
+          return sendJson(res, 400, { ok: false, error: 'Please provide your Name and Phone or Email.' });
+        }
+        savedRecord = {
+          id: `dfv-${Date.now()}`,
+          name: String(payload.name).trim(),
+          email: String(payload.email || '').trim(),
+          phone: String(payload.phone || '').trim(),
+          area: String(payload.area || 'Tirupati').trim(),
+          role: String(payload.role || 'Refilling & Water').trim(),
+          availability: String(payload.availability || '').trim(),
+          notes: String(payload.notes || '').trim(),
+          status: 'PENDING',
+          createdAt: nowIso
+        };
+        nextDf.volunteers.unshift(savedRecord);
+        notifyTargets.forEach((adm) => {
+          const r = appendNotification(notifState, {
+            userId: adm.id,
+            eventType: 'DOG_FEEDER_VOLUNTEER',
+            title: `🤝 New Feeder Volunteer: ${savedRecord.name}`,
+            desc: `${savedRecord.role} • ${savedRecord.area}`,
+            targetTab: 'dog-feeders'
+          });
+          notifState = { ...notifState, notifications: r.nextNotifications };
+        });
+      } else if (action === 'report_refill' && payload.locationId) {
+        nextDf.locations = nextDf.locations.map((loc) =>
+          loc && loc.id === payload.locationId ? { ...loc, status: 'NEEDS_REFILL', lastReportedAt: nowIso } : loc
+        );
+        const locObj = nextDf.locations.find((l) => l.id === payload.locationId);
+        notifyTargets.forEach((adm) => {
+          const r = appendNotification(notifState, {
+            userId: adm.id,
+            eventType: 'DOG_FEEDER_REFILL',
+            title: `🥣 Refill Needed: ${locObj?.areaName || locObj?.unitCode || 'Feeder'}`,
+            desc: 'A visitor reported this feeder needs food/water refill.',
+            targetTab: 'dog-feeders'
+          });
+          notifState = { ...notifState, notifications: r.nextNotifications };
+        });
+      } else {
+        return sendJson(res, 400, { ok: false, error: 'Invalid submission action.' });
+      }
+
+      writeStore({ ...store, dogFeeders: nextDf, notifications: notifState.notifications });
+      broadcastLeadEvent('dog_feeders_updated', { action });
+      return sendJson(res, 200, { ok: true, record: savedRecord });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  if (req.method === 'POST' && reqPath === '/api/dog-feeders/manage') {
+    try {
+      const payload = await readJsonBody(req);
+      const store = readStore();
+      const df = store.dogFeeders || DEFAULT_STORE.dogFeeders;
+      const viewerId = String(payload.viewerId || '').trim();
+      const viewerRole = String(payload.viewerRole || '').toLowerCase();
+      const managerIds = Array.isArray(df.settings?.managerIds) ? df.settings.managerIds : [];
+      const isTopAdmin = ['super_admin', 'president', 'admin'].includes(viewerRole);
+      const canManage = isTopAdmin || (Boolean(viewerId) && managerIds.includes(viewerId));
+      if (!canManage) {
+        return sendJson(res, 403, { ok: false, error: 'Access denied. Ask Chapter President to delegate Dog Feeders management.' });
+      }
+
+      const action = String(payload.action || '').trim();
+      const nowIso = new Date().toISOString();
+      const nextDf = {
+        ...df,
+        locations: [...(df.locations || [])],
+        donors: [...(df.donors || [])],
+        volunteers: [...(df.volunteers || [])],
+        suggestedLocations: [...(df.suggestedLocations || [])],
+        settings: { ...(df.settings || DEFAULT_STORE.dogFeeders.settings) }
+      };
+
+      if (action === 'save_location' && payload.location) {
+        const l = payload.location;
+        const id = l.id || `dfl-${Date.now()}`;
+        const idx = nextDf.locations.findIndex((x) => x.id === id);
+        const unitCode = (idx >= 0 && nextDf.locations[idx].unitCode) || l.unitCode || `DF-TPT-${String(nextDf.locations.length + 1).padStart(3, '0')}`;
+        const rec = {
+          ...(idx >= 0 ? nextDf.locations[idx] : {}),
+          id,
+          unitCode,
+          areaName: String(l.areaName || 'Tirupati Location').trim(),
+          landmark: String(l.landmark || '').trim(),
+          lat: Number(l.lat) || 13.6288,
+          lng: Number(l.lng) || 79.4192,
+          unitType: String(l.unitType || 'FOOD_AND_WATER'),
+          status: String(l.status || 'ACTIVE'),
+          sponsorName: String(l.sponsorName || '').trim(),
+          assignedVolunteer: String(l.assignedVolunteer || '').trim(),
+          installedDate: String(l.installedDate || nowIso.slice(0, 10)),
+          lastRefilledAt: String(l.lastRefilledAt || (idx >= 0 ? nextDf.locations[idx].lastRefilledAt : '') || nowIso.slice(0, 10)),
+          photoUrl: String(l.photoUrl || '').trim(),
+          notes: String(l.notes || '').trim(),
+          updatedAt: nowIso
+        };
+        nextDf.locations = idx >= 0
+          ? nextDf.locations.map((x, i) => (i === idx ? rec : x))
+          : [rec, ...nextDf.locations];
+      } else if (action === 'mark_refilled' && payload.locationId) {
+        nextDf.locations = nextDf.locations.map((l) =>
+          l.id === payload.locationId ? { ...l, status: 'ACTIVE', lastRefilledAt: nowIso.slice(0, 10), updatedAt: nowIso } : l
+        );
+      } else if (action === 'delete_location' && payload.locationId) {
+        nextDf.locations = nextDf.locations.filter((l) => l.id !== payload.locationId);
+      } else if (action === 'save_donor' && payload.donor) {
+        const d = payload.donor;
+        const id = d.id || `dfd-${Date.now()}`;
+        const rec = {
+          id,
+          name: String(d.name || 'Donor').trim(),
+          email: String(d.email || '').trim(),
+          phone: String(d.phone || '').trim(),
+          contributionType: String(d.contributionType || 'FEEDER').toUpperCase(),
+          quantity: Number(d.quantity) || 1,
+          amountINR: Number(d.amountINR) || 0,
+          anonymous: Boolean(d.anonymous),
+          utr: String(d.utr || '').trim(),
+          receiptImage: String(d.receiptImage || '').trim(),
+          message: String(d.message || '').trim(),
+          status: String(d.status || 'APPROVED'),
+          createdAt: d.createdAt || nowIso
+        };
+        nextDf.donors = [rec, ...nextDf.donors.filter((x) => x.id !== id)];
+      } else if (action === 'donor_status' && payload.donorId) {
+        nextDf.donors = nextDf.donors.map((d) =>
+          d.id === payload.donorId ? { ...d, status: payload.status === 'APPROVED' ? 'APPROVED' : 'REJECTED' } : d
+        );
+      } else if (action === 'delete_donor' && payload.donorId) {
+        nextDf.donors = nextDf.donors.filter((d) => d.id !== payload.donorId);
+      } else if (action === 'approve_suggestion' && payload.suggestionId) {
+        const sug = nextDf.suggestedLocations.find((s) => s.id === payload.suggestionId);
+        if (sug) {
+          const newLoc = {
+            id: `dfl-${Date.now()}`,
+            unitCode: `DF-TPT-${String(nextDf.locations.length + 1).padStart(3, '0')}`,
+            areaName: sug.areaName,
+            landmark: sug.landmark || '',
+            lat: Number(sug.lat) || 13.6288,
+            lng: Number(sug.lng) || 79.4192,
+            unitType: 'FOOD_AND_WATER',
+            status: payload.installStatus || 'PLANNED',
+            sponsorName: '',
+            assignedVolunteer: '',
+            installedDate: nowIso.slice(0, 10),
+            lastRefilledAt: '',
+            photoUrl: sug.photoUrl || '',
+            notes: `Suggested by ${sug.submitterName}${sug.dogCount ? ` • Est. ${sug.dogCount} dogs` : ''}. ${sug.notes || ''}`.trim(),
+            updatedAt: nowIso
+          };
+          nextDf.locations.unshift(newLoc);
+          nextDf.suggestedLocations = nextDf.suggestedLocations.map((s) =>
+            s.id === payload.suggestionId ? { ...s, status: 'APPROVED' } : s
+          );
+        }
+      } else if (action === 'delete_suggestion' && payload.suggestionId) {
+        nextDf.suggestedLocations = nextDf.suggestedLocations.filter((s) => s.id !== payload.suggestionId);
+      } else if (action === 'volunteer_status' && payload.volunteerId) {
+        nextDf.volunteers = nextDf.volunteers.map((v) =>
+          v.id === payload.volunteerId ? { ...v, status: payload.status === 'APPROVED' ? 'APPROVED' : 'REJECTED' } : v
+        );
+      } else if (action === 'delete_volunteer' && payload.volunteerId) {
+        nextDf.volunteers = nextDf.volunteers.filter((v) => v.id !== payload.volunteerId);
+      } else if (action === 'update_settings') {
+        if (!isTopAdmin) {
+          return sendJson(res, 403, { ok: false, error: 'Only President or Super Admin can delegate project permissions.' });
+        }
+        nextDf.settings = {
+          ...nextDf.settings,
+          managerIds: Array.isArray(payload.managerIds) ? payload.managerIds : nextDf.settings.managerIds,
+          unitCostINR: Number(payload.unitCostINR) || nextDf.settings.unitCostINR || 1500,
+          feedBagCostINR: Number(payload.feedBagCostINR) || nextDf.settings.feedBagCostINR || 800,
+          contactPhone: String(payload.contactPhone || nextDf.settings.contactPhone || '7997991101')
+        };
+      } else {
+        return sendJson(res, 400, { ok: false, error: 'Invalid manage action.' });
+      }
+
+      writeStore({ ...store, dogFeeders: nextDf });
+      broadcastLeadEvent('dog_feeders_updated', { action });
+      return sendJson(res, 200, {
+        ok: true,
+        canManage: true,
+        isTopAdmin,
+        locations: nextDf.locations,
+        donors: nextDf.donors,
+        volunteers: nextDf.volunteers,
+        suggestedLocations: nextDf.suggestedLocations,
+        settings: nextDf.settings
+      });
     } catch (err) {
       return sendJson(res, 400, { ok: false, error: err.message });
     }
