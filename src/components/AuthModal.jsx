@@ -23,6 +23,7 @@ import { signInWithGoogle } from '../config/firebase';
 import { saveStoredData } from '../utils/storage';
 import { DatabaseService } from '../services/databaseService';
 import { findMemberByEmail, getAllMembersRaw, upsertStoredMember, fetchMembersFromServer, isMemberSuspended } from '../utils/memberData';
+import { apiPost } from '../services/vpsApi';
 
 export default function AuthModal({ siteSettings, initialMode = 'login', onClose, onLoginSuccess }) {
   const [authMode, setAuthMode] = useState(initialMode === 'signup' ? 'signup' : 'login'); // 'login' | 'signup'
@@ -52,17 +53,22 @@ export default function AuthModal({ siteSettings, initialMode = 'login', onClose
     businessCategory: 'Technology & Software'
   });
 
-  // Handle standard Email & Password Login against live Admin-managed directory
+  // Handle standard Email & Password Login (server-verified first so Super Admin password is never exposed)
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
 
-    await fetchMembersFromServer();
     const trimmedEmail = email.trim().toLowerCase();
-    const liveUsers = getAllMembersRaw();
-    const foundUser = liveUsers.find(
-      u => u.email?.toLowerCase() === trimmedEmail && u.password === password
-    );
+    const serverAuth = await apiPost('/api/auth/login', { email: trimmedEmail, password });
+    let foundUser = serverAuth?.ok && serverAuth?.data?.user ? serverAuth.data.user : null;
+
+    if (!foundUser) {
+      await fetchMembersFromServer();
+      const liveUsers = getAllMembersRaw();
+      foundUser = liveUsers.find(
+        u => u.email?.toLowerCase() === trimmedEmail && u.password && u.password === password
+      );
+    }
 
     if (foundUser) {
       if (isMemberSuspended(foundUser)) {

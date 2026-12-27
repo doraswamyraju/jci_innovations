@@ -121,6 +121,63 @@ function getAdminRecipients(usersList = [], excludeUserId = '') {
   );
 }
 
+const SINGLE_SUPER_ADMIN_EMAIL = String(process.env.SUPER_ADMIN_EMAIL || 'rajugariventures@gmail.com')
+  .trim()
+  .toLowerCase();
+
+function enforceSingleSuperAdminInUsers(rawUsers) {
+  if (!Array.isArray(rawUsers)) return rawUsers;
+  const envPass = String(process.env.SUPER_ADMIN_PASSWORD || '').trim();
+  let foundTarget = false;
+  const next = rawUsers.map((u) => {
+    if (!u || typeof u !== 'object') return u;
+    const emailLower = String(u.email || '').trim().toLowerCase();
+    if (emailLower === SINGLE_SUPER_ADMIN_EMAIL) {
+      foundTarget = true;
+      return {
+        ...u,
+        role: 'super_admin',
+        roleTitle: 'Super Admin — Platform Controller',
+        designation: u.designation && /super admin/i.test(u.designation)
+          ? u.designation
+          : 'Platform Super Admin (All LOs)',
+        status: 'Active',
+        approvalStatus: 'APPROVED',
+        accountStatus: 'ACTIVE',
+        ...(envPass ? { password: envPass } : {})
+      };
+    }
+    if (u.role === 'super_admin') {
+      return {
+        ...u,
+        role: 'member',
+        roleTitle: 'Member - Entrepreneur'
+      };
+    }
+    return u;
+  });
+
+  if (!foundTarget) {
+    next.unshift({
+      id: 'user-superadmin-primary',
+      role: 'super_admin',
+      roleTitle: 'Super Admin — Platform Controller',
+      fullName: 'Jc. Doraswamy Raju Meesala',
+      membershipId: 'JCI-SA-001',
+      designation: 'Platform Super Admin (All LOs)',
+      chapter: 'JCI Tirupati Innovations',
+      chapterId: 'jci-tirupati-innovations',
+      email: SINGLE_SUPER_ADMIN_EMAIL,
+      password: envPass || '',
+      status: 'Active',
+      approvalStatus: 'APPROVED',
+      accountStatus: 'ACTIVE',
+      products: []
+    });
+  }
+  return next;
+}
+
 const DEFAULT_CHAPTER_ID = 'jci-tirupati-innovations';
 const DEFAULT_CHAPTERS = [
   {
@@ -315,6 +372,7 @@ function readStore() {
       ...DEFAULT_STORE,
       ...parsed,
       deletedUserKeys: Array.isArray(parsed.deletedUserKeys) ? parsed.deletedUserKeys : [],
+      users: Array.isArray(parsed.users) ? enforceSingleSuperAdminInUsers(parsed.users) : parsed.users,
       chapters: ensureChaptersList(parsed.chapters),
       connectFeed: Array.isArray(parsed.connectFeed) ? parsed.connectFeed : [],
       leads: Array.isArray(parsed.leads) ? parsed.leads : [],
@@ -1045,16 +1103,61 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  // Server-side login endpoint (verifies Super Admin password via env var without exposing it in /api/members)
+  if (req.method === 'POST' && reqPath === '/api/auth/login') {
+    try {
+      const payload = await readJsonBody(req);
+      const emailLower = String(payload.email || '').trim().toLowerCase();
+      const pass = String(payload.password || '');
+      const store = readStore();
+      const users = Array.isArray(store.users) ? store.users : [];
+      const found = users.find((u) => u && String(u.email || '').trim().toLowerCase() === emailLower);
+      if (!found) {
+        return sendJson(res, 401, { ok: false, error: 'Invalid email or password.' });
+      }
+      const isPrimarySuper = emailLower === SINGLE_SUPER_ADMIN_EMAIL;
+      const expectedPass = isPrimarySuper
+        ? String(process.env.SUPER_ADMIN_PASSWORD || found.password || '').trim()
+        : String(found.password || '');
+      if (!expectedPass || pass !== expectedPass) {
+        return sendJson(res, 401, { ok: false, error: 'Invalid email or password.' });
+      }
+      const safeUser = { ...found };
+      delete safeUser.password;
+      if (isPrimarySuper) {
+        safeUser.role = 'super_admin';
+        safeUser.roleTitle = 'Super Admin — Platform Controller';
+        safeUser.status = 'Active';
+        safeUser.approvalStatus = 'APPROVED';
+        safeUser.accountStatus = 'ACTIVE';
+      }
+      return sendJson(res, 200, { ok: true, user: safeUser });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
   // Chapter Members & Pending Onboarding Roster
   if (req.method === 'GET' && reqPath === '/api/members') {
     const store = readStore();
     const urlObj = new URL(req.url || '/', 'http://localhost');
     const chapterIdFilter = urlObj.searchParams.get('chapterId') || '';
     const rawUsers = Array.isArray(store.users) ? store.users : store.users;
-    const users =
+    const filtered =
       Array.isArray(rawUsers) && chapterIdFilter && chapterIdFilter !== 'ALL'
         ? rawUsers.filter((u) => u && (u.role === 'super_admin' || resolveChapterIdServer(u) === slugifyChapterId(chapterIdFilter)))
         : rawUsers;
+    // Never expose the Super Admin password in GET /api/members
+    const users = Array.isArray(filtered)
+      ? filtered.map((u) => {
+          if (u && u.role === 'super_admin') {
+            const copy = { ...u };
+            delete copy.password;
+            return copy;
+          }
+          return u;
+        })
+      : filtered;
     return sendJson(res, 200, {
       ok: true,
       users,
@@ -1068,6 +1171,13 @@ const server = http.createServer(async (req, res) => {
       const store = readStore();
       const action = payload.action || 'replace';
 
+      if (action === 'delete' && payload.userId) {
+        const target = (Array.isArray(store.users) ? store.users : []).find((u) => u && u.id === payload.userId);
+        if (target && String(target.email || '').trim().toLowerCase() === SINGLE_SUPER_ADMIN_EMAIL) {
+          return sendJson(res, 403, { ok: false, error: 'The single Super Admin account cannot be deleted.' });
+        }
+      }
+
       if (action === 'upsert' && payload.member) {
         const incoming = payload.member;
         const emailLower = incoming.email?.trim().toLowerCase();
@@ -1077,6 +1187,26 @@ const server = http.createServer(async (req, res) => {
         );
         const existingRec = idx >= 0 ? existingList[idx] : null;
         const mergedRecord = existingRec ? { ...existingRec, ...incoming } : { ...incoming };
+        // Strictly enforce single Super Admin (only SINGLE_SUPER_ADMIN_EMAIL can hold super_admin)
+        const mergedEmailLower = String(mergedRecord.email || '').trim().toLowerCase();
+        if (mergedEmailLower === SINGLE_SUPER_ADMIN_EMAIL) {
+          mergedRecord.role = 'super_admin';
+          mergedRecord.roleTitle = 'Super Admin — Platform Controller';
+          mergedRecord.status = 'Active';
+          mergedRecord.approvalStatus = 'APPROVED';
+          mergedRecord.accountStatus = 'ACTIVE';
+          if (process.env.SUPER_ADMIN_PASSWORD && !mergedRecord.password) {
+            mergedRecord.password = String(process.env.SUPER_ADMIN_PASSWORD).trim();
+          }
+        } else if (mergedRecord.role === 'super_admin') {
+          mergedRecord.role = existingRec && existingRec.role !== 'super_admin' ? existingRec.role : 'member';
+          mergedRecord.roleTitle =
+            mergedRecord.role === 'president'
+              ? 'Admin - Current Year President'
+              : mergedRecord.role === 'officer'
+              ? 'Chapter Officer'
+              : 'Member - Entrepreneur';
+        }
         if (mergedRecord.role !== 'super_admin') {
           mergedRecord.chapterId = resolveChapterIdServer(mergedRecord);
         }

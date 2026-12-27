@@ -1468,17 +1468,17 @@ export default function JayceeDashboard({
     setUsersList(prev => {
       const updated = prev.map(u => {
         if (u.id === userId) {
+          if (u.role === 'super_admin') return u;
+          const safeRole = newRole === 'super_admin' ? u.role : newRole;
           const updatedUser = {
             ...u,
-            role: newRole,
+            role: safeRole,
             designation: newDesignation || u.designation,
-            roleTitle: newRole === 'super_admin'
-              ? 'Super Admin — All LOs'
-              : newRole === 'president'
+            roleTitle: safeRole === 'president'
               ? 'Admin - Current Year President'
-              : newRole === 'partner_leader'
+              : safeRole === 'partner_leader'
               ? `Partner LO Leader • ${u.homeChapter || u.chapter || 'Tirupati LO'}`
-              : newRole === 'officer'
+              : safeRole === 'officer'
               ? 'Chapter Officer'
               : 'Member - Entrepreneur'
           };
@@ -1496,11 +1496,7 @@ export default function JayceeDashboard({
       if (changed) DatabaseService.saveUser(changed, prev);
       return updated;
     });
-    showToast(
-      newRole === 'super_admin'
-        ? '✓ Promoted to Super Admin (All LOs Controller)!'
-        : '✓ Role & portfolio updated successfully!'
-    );
+    showToast('✓ Role & portfolio updated successfully!');
   };
 
   const handleToggleUserStatus = async (userId) => {
@@ -1570,7 +1566,6 @@ export default function JayceeDashboard({
     (currentUser.affiliationType === 'OTHER_LO' &&
       /president|secretary/i.test(`${currentUser.designation || ''} ${currentUser.roleTitle || ''}`));
   const canManageChapter = isSuperAdmin || isPresident;
-  const canAssignSuperAdmin = isSuperAdmin || (isPresident && resolveChapterId(currentUser) === DEFAULT_CHAPTER_ID);
   const canManagePrograms = isSuperAdmin || isPresident || isSecretary;
   const canCreateCalendarEvent = canManagePrograms || isPartnerLeader;
   const canCreateProject = canManagePrograms || isPartnerLeader;
@@ -7438,11 +7433,10 @@ END:VCARD`;
                   />
                 </div>
 
-                {/* Role Filter Pills */}
+                {/* Role Filter Pills (single platform Super Admin kept separate from chapter admins) */}
                 <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                   {[
                     { id: 'ALL', label: 'All Members' },
-                    ...(canAssignSuperAdmin ? [{ id: 'super_admin', label: 'Super Admins' }] : []),
                     { id: 'president', label: 'President (Admin)' },
                     { id: 'officer', label: 'Officers' },
                     { id: 'partner_leader', label: 'Tirupati Partner Leaders' },
@@ -7598,15 +7592,7 @@ END:VCARD`;
                     </tr>
                   </thead>
                   <tbody>
-                    {(canAssignSuperAdmin
-                      ? usersList.filter((u) => {
-                          if (!u) return false;
-                          if (u.role === 'super_admin') return true;
-                          if (effectiveChapterScope === 'ALL') return true;
-                          return resolveChapterId(u) === effectiveChapterScope;
-                        })
-                      : chapterMembersList
-                    )
+                    {chapterMembersList
                       .filter(user => {
                         const matches = 
                           user.fullName.toLowerCase().includes(userSearchQuery.toLowerCase()) ||
@@ -7815,7 +7801,6 @@ END:VCARD`;
                                       if (nextRole === 'partner_leader' && user.role !== 'partner_leader') nextDesig = 'LO President / Secretary';
                                       if (nextRole === 'member') nextDesig = 'Active Member / Entrepreneur';
                                       if (nextRole === 'president') nextDesig = 'Chapter President (2026)';
-                                      if (nextRole === 'super_admin') nextDesig = 'Super Admin — All LOs';
                                       handleUpdateUserRole(user.id, nextRole, nextDesig);
                                     }}
                                     style={{
@@ -7833,9 +7818,6 @@ END:VCARD`;
                                     <option value="officer">Chapter Officer</option>
                                     <option value="partner_leader">Partner LO Leader (Projects)</option>
                                     <option value="president">President (Admin)</option>
-                                    {canAssignSuperAdmin && (
-                                      <option value="super_admin">Super Admin (All LOs)</option>
-                                    )}
                                   </select>
 
                                   <button
@@ -9527,32 +9509,6 @@ END:VCARD`;
                 </div>
               )}
 
-              {canAssignSuperAdmin && (
-                <div>
-                  <label style={{ fontSize: '0.74rem', color: '#92400e', display: 'block', marginBottom: '4px', fontWeight: '800' }}>
-                    System Access Role
-                  </label>
-                  <select
-                    value={newUserForm.role || 'member'}
-                    onChange={(e) => {
-                      const nextRole = e.target.value;
-                      setNewUserForm({
-                        ...newUserForm,
-                        role: nextRole,
-                        designation: nextRole === 'super_admin' ? 'Super Admin — All LOs' : newUserForm.designation
-                      });
-                    }}
-                    style={{ width: '100%', border: '1px solid #fcd34d', background: '#fffbeb', borderRadius: '8px', padding: '8px 12px', fontSize: '0.84rem', fontWeight: '700', color: '#0b1f44' }}
-                  >
-                    <option value="member">General Member</option>
-                    <option value="officer">Chapter Officer</option>
-                    <option value="partner_leader">Partner LO Leader (Projects)</option>
-                    <option value="president">President (LO Admin)</option>
-                    <option value="super_admin">Super Admin (All LOs Controller)</option>
-                  </select>
-                </div>
-              )}
-
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <div>
                   <label style={{ fontSize: '0.74rem', color: '#64748b', display: 'block', marginBottom: '4px', fontWeight: '700' }}>
@@ -10458,41 +10414,6 @@ END:VCARD`;
                     </>
                   )}
                 </div>
-
-                {canAssignSuperAdmin && (
-                  <div style={{ marginBottom: '10px' }}>
-                    <label style={{ fontSize: '0.73rem', color: '#92400e', display: 'block', marginBottom: '4px', fontWeight: '800' }}>System Access Role</label>
-                    <select
-                      value={editingUser.role || 'member'}
-                      onChange={(e) => {
-                        const nextRole = e.target.value;
-                        const nextTitle =
-                          nextRole === 'super_admin'
-                            ? 'Super Admin — All LOs'
-                            : nextRole === 'president'
-                            ? 'Admin - Current Year President'
-                            : nextRole === 'partner_leader'
-                            ? `Partner LO Leader • ${editingUser.homeChapter || editingUser.chapter || 'Tirupati LO'}`
-                            : nextRole === 'officer'
-                            ? 'Chapter Officer'
-                            : 'Member - Entrepreneur';
-                        setEditingUser({
-                          ...editingUser,
-                          role: nextRole,
-                          roleTitle: nextTitle,
-                          designation: nextRole === 'super_admin' ? 'Super Admin — All LOs' : editingUser.designation
-                        });
-                      }}
-                      style={{ width: '100%', border: '1px solid #fcd34d', borderRadius: '8px', padding: '8px 11px', fontSize: '0.84rem', background: '#fffbeb', fontWeight: '700', color: '#0b1f44' }}
-                    >
-                      <option value="member">General Member</option>
-                      <option value="officer">Chapter Officer</option>
-                      <option value="partner_leader">Partner LO Leader (Projects)</option>
-                      <option value="president">President (LO Admin)</option>
-                      <option value="super_admin">Super Admin (All LOs Controller)</option>
-                    </select>
-                  </div>
-                )}
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px' }}>
                   <div>
