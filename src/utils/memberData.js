@@ -104,15 +104,14 @@ export function normalizeMembersList(rawUsers, deletedKeys = getDeletedUserKeys(
     const suspended = isMemberSuspended(user);
 
     mergedMap.set(user.id, {
-      ...(demoFallback || {}),
       ...user,
-      status: suspended ? 'Suspended' : (user.status || demoFallback?.status || 'Active'),
-      approvalStatus: user.approvalStatus || demoFallback?.approvalStatus || 'APPROVED',
+      status: suspended ? 'Suspended' : (user.status || 'Active'),
+      approvalStatus: user.approvalStatus || 'APPROVED',
       accountStatus: suspended
         ? 'SUSPENDED'
-        : (user.accountStatus || demoFallback?.accountStatus || 'ACTIVE'),
-      jciJourney: user.jciJourney || demoFallback?.jciJourney || buildDefaultJourney(user),
-      products: Array.isArray(user.products) ? user.products : demoFallback?.products || []
+        : (user.accountStatus || 'ACTIVE'),
+      jciJourney: user.jciJourney || buildDefaultJourney(user),
+      products: Array.isArray(user.products) ? user.products : []
     });
   }
 
@@ -199,13 +198,9 @@ export function getAllMembersRaw() {
     (u.email && deletedSet.has(String(u.email).trim().toLowerCase()));
 
   if (!Array.isArray(stored)) {
-    const initial = DEMO_USERS.filter((d) => !isDeleted(d)).map((demo) => ({
-      ...demo,
-      approvalStatus: demo.approvalStatus || 'APPROVED',
-      accountStatus: demo.accountStatus || 'ACTIVE'
-    }));
-    persistUsersSafeCache(initial);
-    return initial;
+    // Never seed dummy DEMO_USERS on fresh/incognito browsers.
+    // Wait for live /api/members fetch from the VPS backend instead.
+    return [];
   }
 
   const normalized = normalizeMembersList(stored, deletedKeys);

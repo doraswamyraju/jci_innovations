@@ -228,7 +228,19 @@ export default function SmtpSettingsCard({ defaultTestEmail = '', onToast }) {
             type="email"
             required
             value={form.user}
-            onChange={(e) => setForm({ ...form, user: e.target.value })}
+            onChange={(e) => {
+              const nextUser = e.target.value;
+              const isGmail = /@(gmail|googlemail)\.com$/i.test(nextUser.trim());
+              setForm((prev) => ({
+                ...prev,
+                user: nextUser,
+                host: isGmail && /hostinger/i.test(prev.host) ? 'smtp.gmail.com' : prev.host,
+                port: isGmail && /hostinger/i.test(prev.host) ? '465' : prev.port,
+                from: isGmail && (!prev.from || !prev.from.includes('@'))
+                  ? `"JCI Tirupati Innovations" <${nextUser.trim()}>`
+                  : prev.from
+              }));
+            }}
             placeholder="connect@jcitirupatiinnovations.com"
             style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '7px 10px', fontSize: '0.8rem' }}
           />

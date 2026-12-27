@@ -46,14 +46,30 @@ loadEnvFile(path.join(__dirname, '.env'));
 
 const PORT = Number(process.env.MAIL_SERVER_PORT || 4050);
 
+function normalizeSmtpPass(host, rawPass, user = '') {
+  const trimmed = String(rawPass || '').trim();
+  // Google displays 16-char App Passwords with spaces ("abcd efgh ijkl mnop")
+  if (/gmail\.com|googlemail\.com/i.test(`${host || ''} ${user || ''}`)) {
+    return trimmed.replace(/\s+/g, '');
+  }
+  return trimmed;
+}
+
+function normalizeFromHeader(rawFrom, user) {
+  const f = String(rawFrom || '').trim();
+  const u = String(user || '').trim();
+  if (!f) return u ? `"JCI Tirupati Innovations" <${u}>` : '';
+  if (f.includes('@')) return f;
+  return u ? `"${f.replace(/"/g, '')}" <${u}>` : f;
+}
+
 function getSmtpConfig(store = null) {
   const saved = store && store.smtpConfig && typeof store.smtpConfig === 'object' ? store.smtpConfig : null;
   const host = String(saved?.host || process.env.SMTP_HOST || '').trim();
   const port = Number(saved?.port || process.env.SMTP_PORT || 465);
   const user = String(saved?.user || process.env.SMTP_USER || '').trim();
   const pass = String(saved?.pass || process.env.SMTP_PASS || '').trim();
-  const rawFrom = String(saved?.from || process.env.SMTP_FROM || '').trim();
-  const from = rawFrom || (user ? `"JCI Tirupati Innovations" <${user}>` : '');
+  const from = normalizeFromHeader(saved?.from || process.env.SMTP_FROM || '', user);
   const source = saved?.host || saved?.user ? 'admin_settings' : process.env.SMTP_HOST || process.env.SMTP_USER ? 'env' : 'unconfigured';
   return {
     host,
@@ -67,13 +83,26 @@ function getSmtpConfig(store = null) {
   };
 }
 
-function normalizeSmtpPass(host, rawPass) {
-  const trimmed = String(rawPass || '').trim();
-  // Google displays 16-char App Passwords with spaces ("abcd efgh ijkl mnop")
-  if (/gmail\.com|googlemail\.com/i.test(String(host || ''))) {
-    return trimmed.replace(/\s+/g, '');
+function diagnoseSmtpError(err, cfg) {
+  const msg = String(err?.message || err || 'SMTP test failed');
+  const code = err?.responseCode || err?.code || '';
+  const isGmailUser = /@(gmail|googlemail)\.com$/i.test(String(cfg?.user || ''));
+  const isHostingerHost = /hostinger/i.test(String(cfg?.host || ''));
+  const isGmailHost = /gmail\.com|googlemail\.com/i.test(String(cfg?.host || ''));
+
+  if (isGmailUser && isHostingerHost) {
+    return `Host/Email mismatch: you are trying to authenticate Gmail address "${cfg.user}" against Hostinger server "${cfg.host}:${cfg.port}". Click the "Gmail (App Password)" preset (smtp.gmail.com), re-enter your 16-char Google App Password, click Save SMTP, then test again.`;
   }
-  return trimmed;
+  if (!isGmailUser && isGmailHost) {
+    return `Host/Email mismatch: "${cfg.user}" is not a Gmail address, so "${cfg.host}" rejected it. Click the "Hostinger SMTP" preset (smtp.hostinger.com), enter the mailbox password, and save.`;
+  }
+  if (code === 535 || /535|Invalid login|Authentication failed/i.test(msg)) {
+    if (isGmailHost || isGmailUser) {
+      return `Gmail rejected login for "${cfg.user}" on ${cfg.host}:${cfg.port} (535). Make sure 2-Step Verification is ON and paste a fresh 16-character Google App Password (NOT your regular Gmail password) in Admin SMTP Settings, then click Save SMTP.`;
+    }
+    return `Mail server rejected login for "${cfg.user}" on ${cfg.host}:${cfg.port} (535 Authentication failed). Double-check the exact mailbox email and password in your Hostinger hPanel → Emails, re-enter it in Admin SMTP Settings, click Save SMTP, then test again.`;
+  }
+  return `${msg} (tried ${cfg?.user || '?'} @ ${cfg?.host || '?'}:${cfg?.port || '?'})`;
 }
 
 async function createSmtpTransporter(store = null) {
@@ -86,9 +115,13 @@ async function createSmtpTransporter(store = null) {
     host: cfg.host,
     port: cfg.port,
     secure: cfg.port === 465,
+    requireTLS: cfg.port === 587,
     auth: {
       user: cfg.user,
-      pass: normalizeSmtpPass(cfg.host, cfg.pass)
+      pass: normalizeSmtpPass(cfg.host, cfg.pass, cfg.user)
+    },
+    tls: {
+      minVersion: 'TLSv1.2'
     },
     connectionTimeout: 15000,
     greetingTimeout: 15000
@@ -2051,16 +2084,21 @@ const server = http.createServer(async (req, res) => {
       const payload = await readJsonBody(req, 256 * 1024);
       const store = readStore();
       const prev = store.smtpConfig || {};
-      const nextHost = String(payload.host ?? prev.host ?? '').trim();
+      const nextUser = String(payload.user ?? prev.user ?? '').trim();
+      let nextHost = String(payload.host ?? prev.host ?? '').trim();
       const rawPass = payload.pass !== undefined && String(payload.pass).trim() !== ''
         ? String(payload.pass).trim()
         : String(prev.pass || process.env.SMTP_PASS || '').trim();
+      // Auto-heal accidental Gmail-on-Hostinger mismatch on save
+      if (/@(gmail|googlemail)\.com$/i.test(nextUser) && /hostinger/i.test(nextHost)) {
+        nextHost = 'smtp.gmail.com';
+      }
       const nextSmtp = {
         host: nextHost,
         port: Number(payload.port ?? prev.port ?? 465) || 465,
-        user: String(payload.user ?? prev.user ?? '').trim(),
-        pass: normalizeSmtpPass(nextHost, rawPass),
-        from: String(payload.from ?? prev.from ?? '').trim(),
+        user: nextUser,
+        pass: normalizeSmtpPass(nextHost, rawPass, nextUser),
+        from: normalizeFromHeader(payload.from ?? prev.from ?? '', nextUser),
         updatedAt: new Date().toISOString()
       };
       writeStore({ ...store, smtpConfig: nextSmtp });
@@ -2113,8 +2151,10 @@ const server = http.createServer(async (req, res) => {
         messageId: info.messageId || ''
       });
     } catch (err) {
+      const store = readStore();
+      const cfg = getSmtpConfig(store);
       console.error('SMTP test error:', err);
-      return sendJson(res, 500, { ok: false, error: err.message || 'SMTP test failed' });
+      return sendJson(res, 500, { ok: false, error: diagnoseSmtpError(err, cfg) });
     }
   }
 
