@@ -78,6 +78,9 @@ function parseHashRoute() {
   if (hashPath === '#contact' || hashPath === '#/contact') {
     return { view: 'contact', profileId: null, productSlug: null, query: {} };
   }
+  if (hashPath === '#login' || hashPath === '#/login') {
+    return { view: 'login', profileId: null, productSlug: null, query: {} };
+  }
   if (hashPath === '#setup-account' || hashPath === '#/setup-account') {
     return {
       view: 'setup-account',
@@ -230,6 +233,15 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (routeState.view === 'login') {
+      if (authenticatedUser && !isMemberSuspended(authenticatedUser)) {
+        openPortalDashboard('leads');
+      } else {
+        setAuthInitialMode('login');
+        setIsAuthOpen(true);
+      }
+      return;
+    }
     if (routeState.view === 'portal' && !authenticatedUser) {
       setIsJayceePortalOpen(false);
       setIsAuthOpen(true);
@@ -250,6 +262,13 @@ export default function App() {
             setAuthenticatedUser(null);
           }
           setIsJayceePortalOpen(false);
+          setIsAuthOpen(true);
+        }
+      } else if (next.view === 'login') {
+        if (loadStoredData('jci_auth_user', null)) {
+          setIsJayceePortalOpen(true);
+        } else {
+          setAuthInitialMode('login');
           setIsAuthOpen(true);
         }
       } else {

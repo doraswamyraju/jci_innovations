@@ -55,6 +55,7 @@ import confetti from 'canvas-confetti';
 import JciLogo from './JciLogo';
 import CardScannerTab from './CardScannerTab';
 import ExchangeQrModal from './ExchangeQrModal';
+import MemberFeePaymentModal from './MemberFeePaymentModal';
 import { loadStoredData, saveStoredData, exportToCSV, formatINR } from '../utils/storage';
 import { DatabaseService } from '../services/databaseService';
 import {
@@ -76,7 +77,9 @@ import {
   getAutoSpotlightForOffset,
   getIstDateKey,
   getProductApprovalStatus,
-  getProductSubmissionsList
+  getProductSubmissionsList,
+  getFeePaymentStatus,
+  computeProfileCompletion
 } from '../utils/memberData';
 import { MEMBER_SOCIAL_PLATFORMS, MemberSocialLinks } from './SocialLinksRow';
 import {
@@ -219,6 +222,11 @@ export default function JayceeDashboard({
     return Array.isArray(raw) ? raw : [];
   });
   const [showExchangeQrModal, setShowExchangeQrModal] = useState(false);
+  const [selectedMemberIds, setSelectedMemberIds] = useState([]);
+  const [showMemberFeeModal, setShowMemberFeeModal] = useState(false);
+  const [bulkActionModal, setBulkActionModal] = useState(null); // null | { action, targetIds, note, dueAmount, dueDate, sendEmail }
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkResultSummary, setBulkResultSummary] = useState(null);
 
   // Dynamic state with LocalStorage & Cloud DB sync (no hardcoded dummy data)
   const [leadsList, setLeadsList] = useState(() => {
@@ -550,6 +558,15 @@ export default function JayceeDashboard({
                   ? `✓ Your product "${parsed.productName || 'Offering'}" is now LIVE!`
                   : `⚠ Changes requested on "${parsed.productName || 'Offering'}". Check Products & Services.`
               );
+            }
+            if (parsed?.action === 'profile_reminder' && Array.isArray(parsed.memberIds) && parsed.memberIds.includes(currentUser?.id)) {
+              showToast('📋 Admin requested you to complete your profile in My Profile & Business.');
+            }
+            if (parsed?.action === 'payment_reminder' && Array.isArray(parsed.memberIds) && parsed.memberIds.includes(currentUser?.id)) {
+              showToast('💳 Membership fee payment reminder received. Tap the banner to pay & upload proof.');
+            }
+            if (parsed?.action === 'payment_proof_submitted' && ['super_admin', 'president', 'admin'].includes(currentUser?.role)) {
+              showToast(`💳 Payment proof uploaded by ${parsed.fullName || 'a member'} — review in Officers & Members.`);
             }
           } catch {
             // ignore parse error
@@ -1182,9 +1199,34 @@ export default function JayceeDashboard({
   };
 
   const handleSendMemberInvite = async (user, type = 'INVITE') => {
+    const res = await DatabaseService.memberNotifyAction({
+      action: 'invite',
+      memberIds: [user.id],
+      sendEmail: true
+    });
+    if (res?.ok && Array.isArray(res.data?.users)) {
+      const normalized = normalizeMembersList(res.data.users, getDeletedUserKeys());
+      setUsersList(normalized);
+      persistUsersSafeCache(normalized);
+      const urlInfo = (res.data.setupUrls || [])[0];
+      const sentOk = (res.data.emailsSent || 0) > 0;
+      const errNote = (res.data.emailErrors || [])[0]?.error;
+      setInviteBanner({
+        fullName: user.fullName,
+        email: user.email,
+        setupUrl: urlInfo?.setupUrl || buildAccountSetupUrl(user.email, user.inviteToken || generateInviteToken()),
+        delivered: sentOk,
+        message: sentOk
+          ? `Invitation email (with Continue with Google + Password option) sent to ${user.email}!`
+          : !res.data.smtpConfigured
+          ? 'SMTP not configured yet — copy the link below or send via WhatsApp (configure Gmail/Hostinger SMTP above to send emails).'
+          : (errNote ? `Email failed: ${errNote}` : 'Invite prepared — use link or WhatsApp below.')
+      });
+      showToast(sentOk ? `✉ Invite email sent to ${user.email}` : `✓ Invite link generated for ${user.fullName}`);
+      return;
+    }
     const inviteToken = user.inviteToken || generateInviteToken();
     const setupUrl = buildAccountSetupUrl(user.email, inviteToken);
-
     const updatedUsers = usersList.map((u) =>
       u.id === user.id
         ? {
@@ -1199,7 +1241,6 @@ export default function JayceeDashboard({
     );
     setUsersList(updatedUsers);
     persistUsersSafeCache(updatedUsers);
-
     const inviteRes = await sendMemberSetupInviteEmail({
       toEmail: user.email,
       fullName: user.fullName,
@@ -1208,7 +1249,6 @@ export default function JayceeDashboard({
       setupUrl,
       type
     });
-
     setInviteBanner({
       fullName: user.fullName,
       email: user.email,
@@ -1217,6 +1257,102 @@ export default function JayceeDashboard({
       message: inviteRes.message
     });
     showToast(inviteRes.delivered ? `✉ Setup email sent to ${user.email}` : `✓ Setup link generated for ${user.fullName}`);
+  };
+
+  const openBulkAction = (action, targetIds) => {
+    const cleanIds = (targetIds || []).filter(Boolean);
+    if (cleanIds.length === 0) {
+      showToast('Select at least one member first.');
+      return;
+    }
+    setBulkActionModal({
+      action,
+      targetIds: cleanIds,
+      sendEmail: true,
+      note:
+        action === 'profile_reminder'
+          ? 'Please take 2 minutes to upload your photo, business logo, and complete your profile details so your member website shines!'
+          : action === 'payment_reminder'
+          ? 'Friendly reminder to complete your JCI Tirupati Innovations membership fee payment and upload your screenshot / UTR.'
+          : '',
+      dueAmount: localSiteSettings?.membershipPaymentQR?.feeAmountINR || '₹ 6,500',
+      dueDate: ''
+    });
+  };
+
+  const handleConfirmBulkAction = async (e) => {
+    e.preventDefault();
+    if (!bulkActionModal) return;
+    setBulkBusy(true);
+    try {
+      const missingByMemberId = {};
+      bulkActionModal.targetIds.forEach((id) => {
+        const m = usersList.find((u) => u.id === id);
+        if (m) missingByMemberId[id] = computeProfileCompletion(m).missing;
+      });
+      const res = await DatabaseService.memberNotifyAction({
+        action: bulkActionModal.action,
+        memberIds: bulkActionModal.targetIds,
+        sendEmail: bulkActionModal.sendEmail,
+        customNote: bulkActionModal.note,
+        feeDueAmount: bulkActionModal.dueAmount,
+        feeDueDate: bulkActionModal.dueDate,
+        missingByMemberId
+      });
+      if (res?.ok && Array.isArray(res.data?.users)) {
+        const normalized = normalizeMembersList(res.data.users, getDeletedUserKeys());
+        setUsersList(normalized);
+        persistUsersSafeCache(normalized);
+        const selfFresh = normalized.find((u) => u.id === currentUser?.id);
+        if (selfFresh) {
+          setCurrentUser(selfFresh);
+          saveStoredData('jci_auth_user', selfFresh);
+          if (onUpdateCurrentUser) onUpdateCurrentUser(selfFresh);
+        }
+        setBulkResultSummary({
+          action: bulkActionModal.action,
+          processedCount: res.data.processedCount || bulkActionModal.targetIds.length,
+          emailsSent: res.data.emailsSent || 0,
+          smtpConfigured: Boolean(res.data.smtpConfigured),
+          emailErrors: Array.isArray(res.data.emailErrors) ? res.data.emailErrors : []
+        });
+        showToast(
+          `✓ Processed ${res.data.processedCount} member(s)` +
+            (bulkActionModal.sendEmail ? ` • ${res.data.emailsSent || 0} email(s) sent` : ' • In-app notifications sent')
+        );
+        setBulkActionModal(null);
+      } else {
+        showToast(res?.error || 'Could not complete bulk action.');
+      }
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleQuickFeeStatusChange = async (member, nextStatus) => {
+    const res = await DatabaseService.memberNotifyAction({
+      action: 'update_payment_status',
+      memberIds: [member.id],
+      feePaymentStatus: nextStatus,
+      feeDueAmount: member.feeDueAmount || localSiteSettings?.membershipPaymentQR?.feeAmountINR || '₹ 6,500',
+      sendEmail: false
+    });
+    if (res?.ok && Array.isArray(res.data?.users)) {
+      const normalized = normalizeMembersList(res.data.users, getDeletedUserKeys());
+      setUsersList(normalized);
+      persistUsersSafeCache(normalized);
+      if (member.id === currentUser?.id) {
+        const selfFresh = normalized.find((u) => u.id === member.id);
+        if (selfFresh) {
+          setCurrentUser(selfFresh);
+          saveStoredData('jci_auth_user', selfFresh);
+          if (onUpdateCurrentUser) onUpdateCurrentUser(selfFresh);
+        }
+      }
+      showToast(`✓ Fee status for ${member.fullName} updated to ${nextStatus.replace(/_/g, ' ')}.`);
+    } else {
+      showToast(res?.error || 'Could not update fee status.');
+    }
   };
 
   const handleApprovePendingMember = async (userId) => {
@@ -3387,6 +3523,117 @@ END:VCARD`;
           overflowY: 'auto',
           background: '#f8fafc'
         }} className="dashboard-main">
+          {/* Member Payment Reminder Banner */}
+          {getFeePaymentStatus(currentUser) === 'UNPAID' && (
+            <div style={{
+              background: 'linear-gradient(90deg, #fef2f2 0%, #fffbeb 100%)',
+              border: '1.5px solid #f87171',
+              borderRadius: '14px',
+              padding: '14px 18px',
+              marginBottom: '16px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '12px'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#991b1b', fontSize: '0.84rem', fontWeight: '600' }}>
+                <AlertCircle size={19} color="#dc2626" style={{ flexShrink: 0 }} />
+                <span>
+                  <strong>Membership Fee Payment Due ({currentUser.feeDueAmount || localSiteSettings?.membershipPaymentQR?.feeAmountINR || '₹ 6,500'}):</strong>{' '}
+                  {currentUser.feeDueDate ? `Due by ${currentUser.feeDueDate}. ` : ''}
+                  {currentUser.feeReminderNote || 'Please scan the chapter Payment QR and upload your receipt / UTR.'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMemberFeeModal(true)}
+                style={{
+                  background: '#dc2626',
+                  border: 'none',
+                  color: '#ffffff',
+                  padding: '8px 15px',
+                  borderRadius: '9px',
+                  fontSize: '0.78rem',
+                  fontWeight: '800',
+                  cursor: 'pointer'
+                }}
+              >
+                Pay Now &amp; Upload Proof
+              </button>
+            </div>
+          )}
+
+          {getFeePaymentStatus(currentUser) === 'PENDING_VERIFICATION' && (
+            <div style={{
+              background: '#fffbeb',
+              border: '1.5px solid #fbbf24',
+              borderRadius: '14px',
+              padding: '12px 18px',
+              marginBottom: '16px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '10px',
+              fontSize: '0.82rem',
+              color: '#92400e',
+              fontWeight: '600'
+            }}>
+              <span>
+                ⏳ <strong>Payment Proof Under Admin Review:</strong> Thank you! Your receipt/UTR has been submitted and will clear automatically once verified.
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowMemberFeeModal(true)}
+                style={{ background: '#ffffff', border: '1px solid #f59e0b', color: '#92400e', padding: '5px 11px', borderRadius: '8px', fontSize: '0.74rem', fontWeight: '700', cursor: 'pointer' }}
+              >
+                Update Proof
+              </button>
+            </div>
+          )}
+
+          {/* Member Profile Completion Reminder Banner */}
+          {(() => {
+            const completion = computeProfileCompletion(currentUser);
+            if (!currentUser.profileReminderActive || completion.missing.length === 0 || activeTab === 'profile') return null;
+            return (
+              <div style={{
+                background: 'linear-gradient(90deg, #eff6ff 0%, #e0f2fe 100%)',
+                border: '1.5px solid #38bdf8',
+                borderRadius: '14px',
+                padding: '13px 18px',
+                marginBottom: '16px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '12px'
+              }}>
+                <div style={{ color: '#0c4a6e', fontSize: '0.83rem', fontWeight: '600' }}>
+                  <strong>Complete Your Profile ({completion.percent}% done):</strong>{' '}
+                  Missing {completion.missing.slice(0, 4).join(', ')}{completion.missing.length > 4 ? ` +${completion.missing.length - 4} more` : ''}.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('profile')}
+                  style={{
+                    background: '#005696',
+                    border: 'none',
+                    color: '#ffffff',
+                    padding: '8px 14px',
+                    borderRadius: '9px',
+                    fontSize: '0.78rem',
+                    fontWeight: '700',
+                    cursor: 'pointer'
+                  }}
+                >
+                  Complete My Profile →
+                </button>
+              </div>
+            );
+          })()}
+
           {currentUser.approvalStatus === 'PENDING_APPROVAL' && (
             <div style={{
               background: 'linear-gradient(90deg, #fffbeb 0%, #fef3c7 100%)',
@@ -7172,6 +7419,105 @@ END:VCARD`;
                 </div>
               </div>
 
+              {/* Bulk Select & Actions Toolbar (Invites / Profile Reminders / Payment Reminders) */}
+              <div style={{
+                background: '#f8fafc',
+                border: '1px solid #cbd5e1',
+                borderRadius: '14px',
+                padding: '12px 16px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '10px'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '0.76rem' }}>
+                  <strong style={{ color: '#0f172a' }}>
+                    Selected: {selectedMemberIds.length} / {chapterMembersList.length}
+                  </strong>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMemberIds(chapterMembersList.filter(u => !isMemberSuspended(u)).map(u => u.id))}
+                    style={{ background: '#ffffff', border: '1px solid #cbd5e1', color: '#334155', padding: '4px 9px', borderRadius: '6px', fontSize: '0.72rem', fontWeight: '700', cursor: 'pointer' }}
+                  >
+                    All Active
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMemberIds(chapterMembersList.filter(u => computeProfileCompletion(u).percent < 100 && !isMemberSuspended(u)).map(u => u.id))}
+                    style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#0369a1', padding: '4px 9px', borderRadius: '6px', fontSize: '0.72rem', fontWeight: '700', cursor: 'pointer' }}
+                  >
+                    Incomplete Profile
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMemberIds(chapterMembersList.filter(u => getFeePaymentStatus(u) === 'UNPAID').map(u => u.id))}
+                    style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', padding: '4px 9px', borderRadius: '6px', fontSize: '0.72rem', fontWeight: '700', cursor: 'pointer' }}
+                  >
+                    Unpaid Fees
+                  </button>
+                  {selectedMemberIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMemberIds([])}
+                      style={{ background: 'transparent', border: 'none', color: '#64748b', padding: '4px 6px', fontSize: '0.72rem', fontWeight: '700', cursor: 'pointer' }}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => openBulkAction('invite', selectedMemberIds)}
+                    style={{ background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d', padding: '6px 11px', borderRadius: '8px', fontSize: '0.74rem', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                  >
+                    <Mail size={13} />
+                    <span>Invite Selected (Google + Email)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openBulkAction('profile_reminder', selectedMemberIds)}
+                    style={{ background: '#e0f2fe', color: '#0369a1', border: '1px solid #7dd3fc', padding: '6px 11px', borderRadius: '8px', fontSize: '0.74rem', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                  >
+                    <Bell size={13} />
+                    <span>Remind Profile</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openBulkAction('payment_reminder', selectedMemberIds)}
+                    style={{ background: '#fee2e2', color: '#b91c1c', border: '1px solid #fca5a5', padding: '6px 11px', borderRadius: '8px', fontSize: '0.74rem', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                  >
+                    <Coins size={13} />
+                    <span>Payment Reminder</span>
+                  </button>
+                </div>
+              </div>
+
+              {bulkResultSummary && (
+                <div style={{
+                  background: bulkResultSummary.emailErrors.length > 0 || !bulkResultSummary.smtpConfigured ? '#fffbeb' : '#ecfdf5',
+                  border: `1px solid ${bulkResultSummary.emailErrors.length > 0 || !bulkResultSummary.smtpConfigured ? '#fcd34d' : '#86efac'}`,
+                  borderRadius: '12px',
+                  padding: '10px 14px',
+                  fontSize: '0.78rem',
+                  color: '#0f172a',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '10px',
+                  flexWrap: 'wrap'
+                }}>
+                  <span>
+                    <strong>✓ Done:</strong> {bulkResultSummary.processedCount} member(s) notified in-app • <strong>{bulkResultSummary.emailsSent}</strong> email(s) sent.
+                    {!bulkResultSummary.smtpConfigured && ' (Configure Gmail/Hostinger SMTP above to enable email delivery.)'}
+                    {bulkResultSummary.emailErrors.length > 0 && ` • ${bulkResultSummary.emailErrors.length} email error(s): ${bulkResultSummary.emailErrors[0]?.error}`}
+                  </span>
+                  <button type="button" onClick={() => setBulkResultSummary(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontWeight: '800', color: '#64748b' }}>✕</button>
+                </div>
+              )}
+
               {/* Users Table */}
               <div style={{
                 background: '#ffffff',
@@ -7184,11 +7530,21 @@ END:VCARD`;
                 <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.82rem' }}>
                   <thead>
                     <tr style={{ borderBottom: '1px solid #e2e8f0', color: '#64748b' }}>
+                      <th style={{ padding: '12px 8px', width: '34px' }}>
+                        <input
+                          type="checkbox"
+                          checked={chapterMembersList.length > 0 && chapterMembersList.every(u => selectedMemberIds.includes(u.id))}
+                          onChange={(e) => {
+                            if (e.target.checked) setSelectedMemberIds(chapterMembersList.map(u => u.id));
+                            else setSelectedMemberIds([]);
+                          }}
+                        />
+                      </th>
                       <th style={{ padding: '12px 10px' }}>Jaycee Member</th>
                       <th style={{ padding: '12px 10px' }}>Contact & Login</th>
                       <th style={{ padding: '12px 10px' }}>Role</th>
                       <th style={{ padding: '12px 10px' }}>Portfolio / Designation</th>
-                      <th style={{ padding: '12px 10px' }}>Status</th>
+                      <th style={{ padding: '12px 10px' }}>Status &amp; Fee</th>
                       <th style={{ padding: '12px 10px' }}>Action & Governance</th>
                     </tr>
                   </thead>
@@ -7213,8 +7569,22 @@ END:VCARD`;
                         const isSuspendedRow = isMemberSuspended(user);
                         const canModifyThisUser = isSuperAdmin || (isPresident && !isSuperAdminRow);
 
+                        const profilePct = computeProfileCompletion(user);
+                        const feeStatus = getFeePaymentStatus(user);
+                        const isChecked = selectedMemberIds.includes(user.id);
+
                         return (
-                          <tr key={user.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                          <tr key={user.id} style={{ borderBottom: '1px solid #f1f5f9', background: isChecked ? '#eff6ff' : 'transparent' }}>
+                            <td style={{ padding: '14px 8px' }}>
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={(e) => {
+                                  if (e.target.checked) setSelectedMemberIds(prev => [...new Set([...prev, user.id])]);
+                                  else setSelectedMemberIds(prev => prev.filter(id => id !== user.id));
+                                }}
+                              />
+                            </td>
                             {/* Member info */}
                             <td style={{ padding: '14px 10px' }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -7242,6 +7612,9 @@ END:VCARD`;
                                   </div>
                                   <div style={{ fontSize: '0.7rem', color: '#64748b' }}>
                                     {user.membershipId} • {user.chapter}
+                                  </div>
+                                  <div style={{ fontSize: '0.67rem', fontWeight: '700', color: profilePct.percent === 100 ? '#059669' : '#0369a1', marginTop: '2px' }} title={profilePct.missing.length ? `Missing: ${profilePct.missing.join(', ')}` : 'Profile complete'}>
+                                    Profile: {profilePct.percent}%{profilePct.missing.length > 0 ? ` (${profilePct.missing.length} missing)` : ' ✓'}
                                   </div>
                                 </div>
                               </div>
@@ -7323,6 +7696,28 @@ END:VCARD`;
                                 }}>
                                   {user.approvalStatus === 'PENDING_APPROVAL' ? 'Pending Approval' : isSuspendedRow ? 'Suspended' : 'Active'}
                                 </span>
+                                {canModifyThisUser && (
+                                  <select
+                                    value={feeStatus}
+                                    onChange={(e) => handleQuickFeeStatusChange(user, e.target.value)}
+                                    title="Change membership fee payment status"
+                                    style={{
+                                      fontSize: '0.67rem',
+                                      fontWeight: '800',
+                                      padding: '2px 5px',
+                                      borderRadius: '6px',
+                                      cursor: 'pointer',
+                                      border: feeStatus === 'UNPAID' ? '1px solid #fca5a5' : feeStatus === 'PENDING_VERIFICATION' ? '1px solid #fcd34d' : '1px solid #86efac',
+                                      background: feeStatus === 'UNPAID' ? '#fef2f2' : feeStatus === 'PENDING_VERIFICATION' ? '#fffbeb' : feeStatus === 'EXEMPT' ? '#f1f5f9' : '#ecfdf5',
+                                      color: feeStatus === 'UNPAID' ? '#b91c1c' : feeStatus === 'PENDING_VERIFICATION' ? '#92400e' : feeStatus === 'EXEMPT' ? '#475569' : '#047857'
+                                    }}
+                                  >
+                                    <option value="PAID">Fee: Paid</option>
+                                    <option value="UNPAID">Fee: Unpaid (Remind)</option>
+                                    <option value="PENDING_VERIFICATION">Fee: Verify Proof</option>
+                                    <option value="EXEMPT">Fee: Exempt</option>
+                                  </select>
+                                )}
                               </div>
                             </td>
 
@@ -7397,10 +7792,52 @@ END:VCARD`;
                                       alignItems: 'center',
                                       gap: '3px'
                                     }}
-                                    title="Send / Resend Account Setup Email"
+                                    title="Send / Resend Login Invitation (Google + Password)"
                                   >
                                     <Mail size={12} />
                                     <span>Invite</span>
+                                  </button>
+
+                                  {profilePct.percent < 100 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openBulkAction('profile_reminder', [user.id])}
+                                      style={{
+                                        background: '#e0f2fe',
+                                        color: '#0369a1',
+                                        border: '1px solid #7dd3fc',
+                                        padding: '4px 7px',
+                                        borderRadius: '6px',
+                                        fontSize: '0.72rem',
+                                        fontWeight: '700',
+                                        cursor: 'pointer',
+                                        display: 'flex',
+                                        alignItems: 'center'
+                                      }}
+                                      title={`Remind to complete profile (${profilePct.missing.join(', ')})`}
+                                    >
+                                      <Bell size={12} />
+                                    </button>
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    onClick={() => openBulkAction('payment_reminder', [user.id])}
+                                    style={{
+                                      background: feeStatus === 'UNPAID' ? '#fee2e2' : '#f8fafc',
+                                      color: feeStatus === 'UNPAID' ? '#b91c1c' : '#475569',
+                                      border: `1px solid ${feeStatus === 'UNPAID' ? '#fca5a5' : '#cbd5e1'}`,
+                                      padding: '4px 7px',
+                                      borderRadius: '6px',
+                                      fontSize: '0.72rem',
+                                      fontWeight: '700',
+                                      cursor: 'pointer',
+                                      display: 'flex',
+                                      alignItems: 'center'
+                                    }}
+                                    title="Send Membership Fee Payment Reminder"
+                                  >
+                                    <Coins size={12} />
                                   </button>
 
                                   <button
@@ -10550,6 +10987,119 @@ END:VCARD`;
           onClose={() => setShowExchangeQrModal(false)}
           onOpenRolodex={() => setActiveTab('cards')}
         />
+      )}
+
+      {showMemberFeeModal && (
+        <MemberFeePaymentModal
+          currentUser={currentUser}
+          paymentQrConfig={localSiteSettings?.membershipPaymentQR || {}}
+          onClose={() => setShowMemberFeeModal(false)}
+          onSubmitted={(updatedMember, allUsers) => {
+            if (Array.isArray(allUsers)) {
+              const normalized = normalizeMembersList(allUsers, getDeletedUserKeys());
+              setUsersList(normalized);
+              persistUsersSafeCache(normalized);
+            }
+            if (updatedMember) {
+              setCurrentUser(updatedMember);
+              saveStoredData('jci_auth_user', updatedMember);
+              if (onUpdateCurrentUser) onUpdateCurrentUser(updatedMember);
+            }
+            showToast('✓ Payment proof submitted! Admin will verify and mark your fee as Paid.');
+          }}
+        />
+      )}
+
+      {bulkActionModal && (
+        <div
+          onClick={() => !bulkBusy && setBulkActionModal(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1350,
+            background: 'rgba(6, 18, 44, 0.72)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px'
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ background: '#ffffff', borderRadius: '18px', width: '100%', maxWidth: '480px', padding: '22px', boxShadow: '0 24px 50px rgba(0,0,0,0.3)' }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+              <h3 style={{ margin: 0, fontSize: '1.06rem', fontWeight: '800', color: '#0b1f44' }}>
+                {bulkActionModal.action === 'invite' && `Send Login Invitations (${bulkActionModal.targetIds.length})`}
+                {bulkActionModal.action === 'profile_reminder' && `Request Profile Completion (${bulkActionModal.targetIds.length})`}
+                {bulkActionModal.action === 'payment_reminder' && `Send Payment Reminder (${bulkActionModal.targetIds.length})`}
+              </h3>
+              <button type="button" onClick={() => !bulkBusy && setBulkActionModal(null)} style={{ background: '#f1f5f9', border: 'none', width: '30px', height: '30px', borderRadius: '50%', cursor: 'pointer' }}>
+                <X size={16} />
+              </button>
+            </div>
+            <p style={{ fontSize: '0.8rem', color: '#64748b', marginTop: 0 }}>
+              {bulkActionModal.action === 'invite' && 'Sends an invitation explaining BOTH "Continue with Google" and "Set Password", plus an in-app welcome alert.'}
+              {bulkActionModal.action === 'profile_reminder' && 'Activates the Complete Your Profile banner + Bell notification listing each member’s missing items.'}
+              {bulkActionModal.action === 'payment_reminder' && 'Marks selected members as Unpaid, shows the Payment QR reminder banner in their dashboard, and sends alerts.'}
+            </p>
+            <form onSubmit={handleConfirmBulkAction} style={{ display: 'flex', flexDirection: 'column', gap: '11px' }}>
+              {bulkActionModal.action === 'payment_reminder' && (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                  <div>
+                    <label style={{ fontSize: '0.72rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '3px' }}>Amount Due</label>
+                    <input
+                      type="text"
+                      value={bulkActionModal.dueAmount}
+                      onChange={(e) => setBulkActionModal({ ...bulkActionModal, dueAmount: e.target.value })}
+                      style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.72rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '3px' }}>Due Date (Optional)</label>
+                    <input
+                      type="date"
+                      value={bulkActionModal.dueDate}
+                      onChange={(e) => setBulkActionModal({ ...bulkActionModal, dueDate: e.target.value })}
+                      style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem' }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {bulkActionModal.action !== 'invite' && (
+                <div>
+                  <label style={{ fontSize: '0.72rem', fontWeight: '700', color: '#475569', display: 'block', marginBottom: '3px' }}>Custom Message</label>
+                  <textarea
+                    rows={3}
+                    value={bulkActionModal.note}
+                    onChange={(e) => setBulkActionModal({ ...bulkActionModal, note: e.target.value })}
+                    style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem' }}
+                  />
+                </div>
+              )}
+
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', fontWeight: '600', color: '#334155', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={bulkActionModal.sendEmail}
+                  onChange={(e) => setBulkActionModal({ ...bulkActionModal, sendEmail: e.target.checked })}
+                />
+                <span>Also send email via configured SMTP (Gmail / Hostinger)</span>
+              </label>
+
+              <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
+                <button type="button" onClick={() => setBulkActionModal(null)} disabled={bulkBusy} style={{ flex: 1, background: '#f1f5f9', border: 'none', color: '#475569', padding: '10px', borderRadius: '10px', fontSize: '0.82rem', fontWeight: '600', cursor: 'pointer' }}>
+                  Cancel
+                </button>
+                <button type="submit" disabled={bulkBusy} style={{ flex: 1.5, background: '#005696', border: 'none', color: '#ffffff', padding: '10px', borderRadius: '10px', fontSize: '0.84rem', fontWeight: '800', cursor: bulkBusy ? 'wait' : 'pointer' }}>
+                  {bulkBusy ? 'Sending...' : 'Send Now'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
       {/* Responsive & Sidebar Interaction Styles */}

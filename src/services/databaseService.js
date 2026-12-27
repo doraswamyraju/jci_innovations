@@ -460,6 +460,14 @@ export const DatabaseService = {
   saveMailConfig: async (config) => apiPost('/api/mail/config', config),
   sendTestMail: async (toEmail) => apiPost('/api/mail/test', { toEmail }),
 
+  // BULK / SINGLE INVITES, PROFILE REMINDERS, PAYMENT REMINDERS & FEE STATUS
+  memberNotifyAction: async (payload) => {
+    return apiPost('/api/members/notify-action', {
+      originUrl: typeof window !== 'undefined' ? window.location.origin : 'https://jcitirupatiinnovations.com',
+      ...payload
+    });
+  },
+
   // BUSINESS CARD SCANNER & RECIPROCAL CONTACT EXCHANGE ROLODEX
   getContacts: async (userId = '', scope = '') => {
     const params = new URLSearchParams();

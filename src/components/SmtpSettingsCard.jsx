@@ -127,6 +127,70 @@ export default function SmtpSettingsCard({ defaultTestEmail = '', onToast }) {
         </span>
       </div>
 
+      {/* Quick Provider Presets */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+        <span style={{ fontSize: '0.72rem', fontWeight: '700', color: '#64748b' }}>Quick Preset:</span>
+        <button
+          type="button"
+          onClick={() => setForm((prev) => ({
+            ...prev,
+            host: 'smtp.hostinger.com',
+            port: '465',
+            user: prev.user.includes('gmail.com') ? 'connect@jcitirupatiinnovations.com' : prev.user,
+            from: prev.from.includes('gmail.com') ? '"JCI Tirupati Innovations" <connect@jcitirupatiinnovations.com>' : prev.from
+          }))}
+          style={{
+            padding: '5px 11px',
+            borderRadius: '999px',
+            fontSize: '0.72rem',
+            fontWeight: '700',
+            cursor: 'pointer',
+            border: form.host.includes('hostinger') ? '1.5px solid #005696' : '1px solid #cbd5e1',
+            background: form.host.includes('hostinger') ? '#eff6ff' : '#ffffff',
+            color: form.host.includes('hostinger') ? '#005696' : '#475569'
+          }}
+        >
+          Hostinger SMTP
+        </button>
+        <button
+          type="button"
+          onClick={() => setForm((prev) => ({
+            ...prev,
+            host: 'smtp.gmail.com',
+            port: '465',
+            from: prev.user && prev.user.includes('gmail.com')
+              ? `"JCI Tirupati Innovations" <${prev.user}>`
+              : prev.from
+          }))}
+          style={{
+            padding: '5px 11px',
+            borderRadius: '999px',
+            fontSize: '0.72rem',
+            fontWeight: '700',
+            cursor: 'pointer',
+            border: form.host.includes('gmail') ? '1.5px solid #dc2626' : '1px solid #cbd5e1',
+            background: form.host.includes('gmail') ? '#fef2f2' : '#ffffff',
+            color: form.host.includes('gmail') ? '#b91c1c' : '#475569'
+          }}
+        >
+          Gmail (App Password)
+        </button>
+      </div>
+
+      {/gmail\.com|googlemail\.com/i.test(form.host) && (
+        <div style={{
+          background: '#fffbeb',
+          border: '1px solid #fde68a',
+          borderRadius: '10px',
+          padding: '10px 14px',
+          fontSize: '0.76rem',
+          color: '#92400e',
+          lineHeight: '1.5'
+        }}>
+          <strong>Gmail App Password Setup:</strong> Enable <strong>2-Step Verification</strong> on your Google Account → open <strong>Google Account → Security → App passwords</strong> → create one for <em>"Mail"</em> and paste the <strong>16-character App Password</strong> below (spaces are stripped automatically). Set <em>SMTP Mailbox</em> and <em>From Header</em> to that exact Gmail address.
+        </div>
+      )}
+
       <form onSubmit={handleSave} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: '10px', alignItems: 'end' }}>
         <div>
           <label style={{ fontSize: '0.7rem', fontWeight: '700', color: '#64748b', display: 'block', marginBottom: '3px' }}>
@@ -172,14 +236,18 @@ export default function SmtpSettingsCard({ defaultTestEmail = '', onToast }) {
 
         <div>
           <label style={{ fontSize: '0.7rem', fontWeight: '700', color: '#64748b', display: 'block', marginBottom: '3px' }}>
-            SMTP Password {status?.hasPassword ? '(Saved — leave blank to keep)' : '*'}
+            {/gmail\.com|googlemail\.com/i.test(form.host) ? 'Gmail App Password' : 'SMTP Password'} {status?.hasPassword ? '(Saved — leave blank to keep)' : '*'}
           </label>
           <input
             type="password"
             required={!status?.hasPassword}
             value={form.pass}
             onChange={(e) => setForm({ ...form, pass: e.target.value })}
-            placeholder={status?.hasPassword ? '••••••••••••' : 'Mailbox password'}
+            placeholder={
+              status?.hasPassword
+                ? '••••••••••••'
+                : (/gmail\.com|googlemail\.com/i.test(form.host) ? '16-char Google App Password' : 'Mailbox password')
+            }
             style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '7px 10px', fontSize: '0.8rem' }}
           />
         </div>

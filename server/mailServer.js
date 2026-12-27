@@ -66,6 +66,15 @@ function getSmtpConfig(store = null) {
   };
 }
 
+function normalizeSmtpPass(host, rawPass) {
+  const trimmed = String(rawPass || '').trim();
+  // Google displays 16-char App Passwords with spaces ("abcd efgh ijkl mnop")
+  if (/gmail\.com|googlemail\.com/i.test(String(host || ''))) {
+    return trimmed.replace(/\s+/g, '');
+  }
+  return trimmed;
+}
+
 async function createSmtpTransporter(store = null) {
   const cfg = getSmtpConfig(store);
   if (!cfg.configured) {
@@ -78,7 +87,7 @@ async function createSmtpTransporter(store = null) {
     secure: cfg.port === 465,
     auth: {
       user: cfg.user,
-      pass: cfg.pass
+      pass: normalizeSmtpPass(cfg.host, cfg.pass)
     },
     connectionTimeout: 15000,
     greetingTimeout: 15000
@@ -194,14 +203,15 @@ function sendJson(res, statusCode, payload) {
   res.end(JSON.stringify(payload));
 }
 
-function buildHtmlEmail({ fullName, designation, membershipId, setupUrl, type }) {
+function buildHtmlEmail({ fullName, designation, membershipId, setupUrl, type, toEmail }) {
   const isApproval = type === 'APPROVED';
+  const loginUrl = 'https://jcitirupatiinnovations.com/#login';
   const heading = isApproval
     ? 'Your JCI Tirupati Innovations Profile is Now Live!'
-    : 'Complete Your JCI Tirupati Innovations Account Setup';
+    : 'You Are Invited to JCI Tirupati Innovations Portal';
   const intro = isApproval
     ? `Congratulations ${fullName}! Your chapter membership profile has been verified and approved by the Chapter Administration. You are now visible in Our Members & Digital Business Network.`
-    : `Welcome ${fullName}! The JCI Tirupati Innovations Chapter Administration has created your member record (${designation || 'Active Member'} • ID: ${membershipId || 'JCI-TI'}). Click below to set your password and publish your Digital Card & Business profile.`;
+    : `Welcome ${fullName}! The JCI Tirupati Innovations Chapter Administration has prepared your member account (${designation || 'Active Member'} • ID: ${membershipId || 'JCI-TI'}). You can sign in instantly with Google or set a password below.`;
 
   return `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #f8fafc; padding: 24px;">
@@ -211,14 +221,78 @@ function buildHtmlEmail({ fullName, designation, membershipId, setupUrl, type })
       </div>
       <div style="background: #ffffff; padding: 24px; border: 1px solid #e2e8f0; border-radius: 0 0 16px 16px;">
         <p style="color: #334155; font-size: 15px; line-height: 1.6;">${intro}</p>
-        <div style="margin: 24px 0; text-align: center;">
-          <a href="${setupUrl}" style="display: inline-block; background: #f59e0b; color: #1a0e00; font-weight: bold; text-decoration: none; padding: 14px 28px; border-radius: 999px; font-size: 15px;">
-            ${isApproval ? 'View My Live Portal & Digital Card →' : 'Setup My Account & Password →'}
+
+        <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 12px; padding: 16px; margin: 20px 0; text-align: center;">
+          <div style="font-size: 12px; font-weight: bold; color: #0369a1; text-transform: uppercase; margin-bottom: 8px;">Option 1 • Fastest Way (Recommended)</div>
+          <a href="${setupUrl || loginUrl}" style="display: inline-block; background: #005696; color: #ffffff; font-weight: bold; text-decoration: none; padding: 12px 26px; border-radius: 999px; font-size: 14px;">
+            Continue with Google (${toEmail || 'your Gmail'}) →
+          </a>
+          <div style="font-size: 11px; color: #475569; margin-top: 8px;">Select your registered email address on the Google popup to sign in immediately.</div>
+        </div>
+
+        <div style="text-align: center; margin: 18px 0;">
+          <div style="font-size: 12px; font-weight: bold; color: #64748b; text-transform: uppercase; margin-bottom: 8px;">Option 2 • Email &amp; Password Setup</div>
+          <a href="${setupUrl}" style="display: inline-block; background: #f59e0b; color: #1a0e00; font-weight: bold; text-decoration: none; padding: 12px 26px; border-radius: 999px; font-size: 14px;">
+            ${isApproval ? 'Open My Live Portal & Digital Card →' : 'Set Password & Activate Account →'}
           </a>
         </div>
-        <p style="color: #64748b; font-size: 12px;">Direct link: <a href="${setupUrl}">${setupUrl}</a></p>
+
+        <p style="color: #64748b; font-size: 12px; margin-top: 18px;">Direct link: <a href="${setupUrl}">${setupUrl}</a><br/>Portal login: <a href="${loginUrl}">${loginUrl}</a></p>
         <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
         <p style="color: #94a3b8; font-size: 12px; margin: 0;">JCI Tirupati Innovations • 4th LO • Zone XXVI (26)</p>
+      </div>
+    </div>
+  `;
+}
+
+function buildProfileReminderEmailHtml({ fullName, missingFields = [], customNote = '' }) {
+  const profileUrl = 'https://jcitirupatiinnovations.com/#portal/profile';
+  const itemsHtml = missingFields.length > 0
+    ? `<ul style="margin: 10px 0; padding-left: 20px; color: #334155; font-size: 14px; line-height: 1.7;">${missingFields.map((f) => `<li>${f}</li>`).join('')}</ul>`
+    : '<p style="color: #334155; font-size: 14px;">Please review and update your personal details, photo, business logo, and offerings.</p>';
+  return `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #f8fafc; padding: 24px;">
+      <div style="background: linear-gradient(135deg, #0b1f44 0%, #0284c7 100%); color: #ffffff; padding: 22px 24px; border-radius: 16px 16px 0 0;">
+        <div style="font-size: 11px; font-weight: bold; color: #fbbf24; letter-spacing: 1px;">JCI TIRUPATI INNOVATIONS • PROFILE UPDATE REQUEST</div>
+        <h2 style="margin: 8px 0 0 0; font-size: 20px;">Please Complete Your Member Profile</h2>
+      </div>
+      <div style="background: #ffffff; padding: 24px; border: 1px solid #e2e8f0; border-radius: 0 0 16px 16px;">
+        <p style="color: #334155; font-size: 15px; line-height: 1.6; margin-top: 0;">Dear <strong>${fullName || 'Jaycee Member'}</strong>,</p>
+        <p style="color: #334155; font-size: 14px; line-height: 1.6;">${customNote || 'Kindly take 2 minutes to complete your profile so your dedicated digital website, visiting card, and business listing look great for fellow Jaycees.'}</p>
+        ${missingFields.length > 0 ? `<div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 14px 16px; margin: 16px 0;"><div style="font-size: 12px; font-weight: bold; color: #92400e; text-transform: uppercase;">Items Remaining:</div>${itemsHtml}</div>` : itemsHtml}
+        <div style="margin: 22px 0; text-align: center;">
+          <a href="${profileUrl}" style="display: inline-block; background: #005696; color: #ffffff; font-weight: bold; text-decoration: none; padding: 12px 26px; border-radius: 999px; font-size: 14px;">
+            Complete My Profile Now →
+          </a>
+        </div>
+        <p style="color: #94a3b8; font-size: 12px; margin: 0;">JCI Tirupati Innovations • Sign in with Google or your registered email.</p>
+      </div>
+    </div>
+  `;
+}
+
+function buildPaymentReminderEmailHtml({ fullName, amount, dueDate, upiId, customNote = '' }) {
+  const portalUrl = 'https://jcitirupatiinnovations.com/#portal/profile';
+  return `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #f8fafc; padding: 24px;">
+      <div style="background: linear-gradient(135deg, #7c2d12 0%, #b45309 100%); color: #ffffff; padding: 22px 24px; border-radius: 16px 16px 0 0;">
+        <div style="font-size: 11px; font-weight: bold; color: #fde68a; letter-spacing: 1px;">JCI TIRUPATI INNOVATIONS • MEMBERSHIP DUES REMINDER</div>
+        <h2 style="margin: 8px 0 0 0; font-size: 20px;">Membership Fee Payment Pending</h2>
+      </div>
+      <div style="background: #ffffff; padding: 24px; border: 1px solid #e2e8f0; border-radius: 0 0 16px 16px;">
+        <p style="color: #334155; font-size: 15px; line-height: 1.6; margin-top: 0;">Dear <strong>${fullName || 'Jaycee Member'}</strong>,</p>
+        <p style="color: #334155; font-size: 14px; line-height: 1.6;">${customNote || 'This is a friendly reminder to complete your JCI Tirupati Innovations membership fee payment and upload your payment screenshot / UTR inside your dashboard.'}</p>
+        <div style="background: #fffbeb; border: 1px solid #fcd34d; border-radius: 12px; padding: 14px 16px; margin: 16px 0; font-size: 14px; color: #78350f; line-height: 1.7;">
+          <div><strong>Amount Due:</strong> ${amount || 'As per chapter schedule'}</div>
+          ${dueDate ? `<div><strong>Due Date:</strong> ${dueDate}</div>` : ''}
+          ${upiId ? `<div><strong>Chapter UPI ID:</strong> ${upiId}</div>` : ''}
+        </div>
+        <div style="margin: 22px 0; text-align: center;">
+          <a href="${portalUrl}" style="display: inline-block; background: #f59e0b; color: #1a0e00; font-weight: bold; text-decoration: none; padding: 12px 26px; border-radius: 999px; font-size: 14px;">
+            Open Dashboard, Scan QR &amp; Upload Proof →
+          </a>
+        </div>
+        <p style="color: #94a3b8; font-size: 12px; margin: 0;">JCI Tirupati Innovations • Treasury &amp; Secretariat</p>
       </div>
     </div>
   `;
@@ -1311,13 +1385,15 @@ const server = http.createServer(async (req, res) => {
       const payload = await readJsonBody(req, 256 * 1024);
       const store = readStore();
       const prev = store.smtpConfig || {};
+      const nextHost = String(payload.host ?? prev.host ?? '').trim();
+      const rawPass = payload.pass !== undefined && String(payload.pass).trim() !== ''
+        ? String(payload.pass).trim()
+        : String(prev.pass || process.env.SMTP_PASS || '').trim();
       const nextSmtp = {
-        host: String(payload.host ?? prev.host ?? '').trim(),
+        host: nextHost,
         port: Number(payload.port ?? prev.port ?? 465) || 465,
         user: String(payload.user ?? prev.user ?? '').trim(),
-        pass: payload.pass !== undefined && String(payload.pass).trim() !== ''
-          ? String(payload.pass).trim()
-          : String(prev.pass || process.env.SMTP_PASS || '').trim(),
+        pass: normalizeSmtpPass(nextHost, rawPass),
         from: String(payload.from ?? prev.from ?? '').trim(),
         updatedAt: new Date().toISOString()
       };
@@ -1645,6 +1721,254 @@ const server = http.createServer(async (req, res) => {
           phone: recipient.phone || '',
           email: recipient.email || ''
         }
+      });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  // Bulk / Single Member Invites, Profile Completion Reminders, Payment Reminders & Fee Status Updates
+  if (req.method === 'POST' && reqPath === '/api/members/notify-action') {
+    try {
+      const payload = await readJsonBody(req);
+      const store = readStore();
+      const action = String(payload.action || '').trim();
+      const memberIds = Array.isArray(payload.memberIds) ? payload.memberIds : (payload.memberId ? [payload.memberId] : []);
+      const sendEmail = payload.sendEmail !== false;
+      const customNote = String(payload.customNote || '').trim();
+      const originUrl = String(payload.originUrl || 'https://jcitirupatiinnovations.com').replace(/\/$/, '');
+      const existingUsers = Array.isArray(store.users) ? store.users : [];
+      const cfg = getSmtpConfig(store);
+      const qrCfg = store.siteSettings?.membershipPaymentQR || {};
+      const nowIso = new Date().toISOString();
+
+      if (action === 'submit_payment_proof' && payload.memberId) {
+        const idx = existingUsers.findIndex((u) => u && u.id === payload.memberId);
+        if (idx < 0) return sendJson(res, 404, { ok: false, error: 'Member not found' });
+        const target = existingUsers[idx];
+        const proof = {
+          ...(target.paymentProof || {}),
+          ...(payload.paymentProof || {}),
+          submittedAt: nowIso
+        };
+        const updated = {
+          ...target,
+          paymentProof: proof,
+          feePaymentStatus: 'PENDING_VERIFICATION',
+          feeReminderActive: false
+        };
+        const nextUsers = existingUsers.map((u, i) => (i === idx ? updated : u));
+        let notifState = { ...store, notifications: store.notifications };
+        getAdminRecipients(nextUsers, target.id).forEach((adm) => {
+          const r = appendNotification(notifState, {
+            userId: adm.id,
+            eventType: 'PAYMENT_PROOF_SUBMITTED',
+            title: `💳 Fee Payment Proof: ${target.fullName}`,
+            desc: `${proof.feeAmount || qrCfg.feeAmountINR || 'Membership Fee'} • UTR: ${proof.utr || 'Receipt Attached'} — review in Officers & Members.`,
+            targetTab: 'users'
+          });
+          notifState = { ...notifState, notifications: r.nextNotifications };
+        });
+        writeStore({ ...store, users: nextUsers, notifications: notifState.notifications });
+        broadcastLeadEvent('member_updated', {
+          action: 'payment_proof_submitted',
+          memberId: target.id,
+          fullName: target.fullName
+        });
+        return sendJson(res, 200, { ok: true, users: nextUsers, member: updated });
+      }
+
+      if (memberIds.length === 0) {
+        return sendJson(res, 400, { ok: false, error: 'Select at least one member.' });
+      }
+
+      const idSet = new Set(memberIds);
+      const targets = existingUsers.filter((u) => u && idSet.has(u.id));
+      let nextUsers = [...existingUsers];
+      let notifState = { ...store, notifications: store.notifications };
+      let transporter = null;
+      if (sendEmail && cfg.configured && action !== 'update_payment_status') {
+        try {
+          const resT = await createSmtpTransporter(store);
+          transporter = resT.transporter;
+        } catch (err) {
+          console.warn('SMTP transporter init skipped:', err.message);
+        }
+      }
+
+      let emailsSent = 0;
+      const emailErrors = [];
+      const setupUrls = [];
+
+      for (const m of targets) {
+        if (action === 'invite') {
+          const token = m.inviteToken || `jci-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+          const setupUrl = `${originUrl}/#setup-account?email=${encodeURIComponent(m.email || '')}&token=${encodeURIComponent(token)}`;
+          setupUrls.push({ memberId: m.id, fullName: m.fullName, email: m.email, setupUrl });
+
+          nextUsers = nextUsers.map((u) =>
+            u.id === m.id
+              ? { ...u, inviteToken: token, accountStatus: u.accountStatus === 'ACTIVE' ? 'ACTIVE' : 'INVITED', lastInvitedAt: nowIso }
+              : u
+          );
+
+          const r = appendNotification(notifState, {
+            userId: m.id,
+            eventType: 'INVITE_SENT',
+            title: 'Welcome to JCI Tirupati Innovations Portal',
+            desc: 'Sign in anytime using Continue with Google or your registered email.',
+            targetTab: 'profile'
+          });
+          notifState = { ...notifState, notifications: r.nextNotifications };
+
+          if (transporter && m.email) {
+            try {
+              await transporter.sendMail({
+                from: cfg.from,
+                to: m.email,
+                subject: 'You Are Invited: Login to JCI Tirupati Innovations Portal',
+                html: buildHtmlEmail({
+                  toEmail: m.email,
+                  fullName: m.fullName,
+                  designation: m.designation,
+                  membershipId: m.membershipId,
+                  setupUrl,
+                  type: 'INVITE'
+                })
+              });
+              emailsSent++;
+            } catch (err) {
+              emailErrors.push({ email: m.email, error: err.message });
+            }
+          }
+        } else if (action === 'profile_reminder') {
+          const missingFields = (payload.missingByMemberId && Array.isArray(payload.missingByMemberId[m.id]))
+            ? payload.missingByMemberId[m.id]
+            : [];
+          nextUsers = nextUsers.map((u) =>
+            u.id === m.id
+              ? {
+                  ...u,
+                  profileReminderActive: true,
+                  profileReminderNote: customNote || 'Please complete your profile details, photo, business logo, and offerings.',
+                  profileReminderMissing: missingFields,
+                  profileReminderAt: nowIso
+                }
+              : u
+          );
+          const desc = missingFields.length > 0
+            ? `Missing: ${missingFields.slice(0, 4).join(', ')}${missingFields.length > 4 ? ` +${missingFields.length - 4} more` : ''}`
+            : (customNote || 'Tap to complete your personal & business profile.');
+          const r = appendNotification(notifState, {
+            userId: m.id,
+            eventType: 'PROFILE_REMINDER',
+            title: 'Action Needed: Complete Your Profile',
+            desc,
+            targetTab: 'profile'
+          });
+          notifState = { ...notifState, notifications: r.nextNotifications };
+
+          if (transporter && m.email) {
+            try {
+              await transporter.sendMail({
+                from: cfg.from,
+                to: m.email,
+                subject: 'Action Required: Complete Your JCI Tirupati Innovations Profile',
+                html: buildProfileReminderEmailHtml({ fullName: m.fullName, missingFields, customNote })
+              });
+              emailsSent++;
+            } catch (err) {
+              emailErrors.push({ email: m.email, error: err.message });
+            }
+          }
+        } else if (action === 'payment_reminder') {
+          const amount = String(payload.feeDueAmount || m.feeDueAmount || qrCfg.feeAmountINR || '₹ 6,500').trim();
+          const dueDate = String(payload.feeDueDate || m.feeDueDate || '').trim();
+          nextUsers = nextUsers.map((u) =>
+            u.id === m.id
+              ? {
+                  ...u,
+                  feePaymentStatus: 'UNPAID',
+                  feeDueAmount: amount,
+                  feeDueDate: dueDate,
+                  feeReminderActive: true,
+                  feeReminderNote: customNote || 'Please complete your membership fee payment and upload your receipt / UTR.',
+                  feeReminderAt: nowIso
+                }
+              : u
+          );
+          const r = appendNotification(notifState, {
+            userId: m.id,
+            eventType: 'PAYMENT_REMINDER',
+            title: `Payment Reminder: ${amount} Due`,
+            desc: `${dueDate ? `Due by ${dueDate} • ` : ''}${customNote || 'Scan the chapter Payment QR and upload your receipt / UTR.'}`,
+            targetTab: 'profile'
+          });
+          notifState = { ...notifState, notifications: r.nextNotifications };
+
+          if (transporter && m.email) {
+            try {
+              await transporter.sendMail({
+                from: cfg.from,
+                to: m.email,
+                subject: `Reminder: JCI Tirupati Innovations Membership Fee (${amount})`,
+                html: buildPaymentReminderEmailHtml({
+                  fullName: m.fullName,
+                  amount,
+                  dueDate,
+                  upiId: qrCfg.upiId || '',
+                  customNote
+                })
+              });
+              emailsSent++;
+            } catch (err) {
+              emailErrors.push({ email: m.email, error: err.message });
+            }
+          }
+        } else if (action === 'update_payment_status') {
+          const status = String(payload.feePaymentStatus || 'PAID').toUpperCase();
+          const clearReminder = status === 'PAID' || status === 'EXEMPT';
+          nextUsers = nextUsers.map((u) =>
+            u.id === m.id
+              ? {
+                  ...u,
+                  feePaymentStatus: status,
+                  feeDueAmount: payload.feeDueAmount !== undefined ? String(payload.feeDueAmount).trim() : (u.feeDueAmount || qrCfg.feeAmountINR || ''),
+                  feeDueDate: payload.feeDueDate !== undefined ? String(payload.feeDueDate).trim() : (u.feeDueDate || ''),
+                  feeReminderNote: payload.customNote !== undefined ? String(payload.customNote).trim() : (u.feeReminderNote || ''),
+                  feeReminderActive: !clearReminder && status === 'UNPAID' ? true : (clearReminder ? false : Boolean(u.feeReminderActive)),
+                  feePaidAt: status === 'PAID' ? nowIso : (u.feePaidAt || '')
+                }
+              : u
+          );
+          const r = appendNotification(notifState, {
+            userId: m.id,
+            eventType: status === 'PAID' ? 'PAYMENT_CONFIRMED' : 'PAYMENT_STATUS_UPDATED',
+            title: status === 'PAID' ? '✓ Membership Fee Confirmed' : `Fee Status Updated: ${status.replace(/_/g, ' ')}`,
+            desc: status === 'PAID'
+              ? 'Thank you! Your membership payment has been verified by Chapter Admin.'
+              : (customNote || 'Check your dashboard for payment status details.'),
+            targetTab: 'profile'
+          });
+          notifState = { ...notifState, notifications: r.nextNotifications };
+        }
+      }
+
+      writeStore({ ...store, users: nextUsers, notifications: notifState.notifications });
+      broadcastLeadEvent('member_updated', {
+        action,
+        memberIds,
+        count: targets.length
+      });
+
+      return sendJson(res, 200, {
+        ok: true,
+        users: nextUsers,
+        processedCount: targets.length,
+        smtpConfigured: cfg.configured,
+        emailsSent,
+        emailErrors,
+        setupUrls
       });
     } catch (err) {
       return sendJson(res, 400, { ok: false, error: err.message });

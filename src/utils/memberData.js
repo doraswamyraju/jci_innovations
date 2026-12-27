@@ -458,6 +458,54 @@ export function isProductPubliclyApproved(product) {
 }
 
 /**
+ * Membership Fee Payment Status helper.
+ * Existing approved members without an explicit status default to 'PAID'
+ * so reminders appear only when Admin marks a member 'UNPAID' (or pending review).
+ */
+export function getFeePaymentStatus(member) {
+  const raw = String(member?.feePaymentStatus || '').toUpperCase();
+  if (raw === 'UNPAID' || raw === 'DUE') return 'UNPAID';
+  if (raw === 'PENDING_VERIFICATION' || raw === 'PENDING') return 'PENDING_VERIFICATION';
+  if (raw === 'EXEMPT' || raw === 'WAIVED') return 'EXEMPT';
+  if (raw === 'PAID') return 'PAID';
+  return member?.affiliationType === 'OTHER_LO' ? 'EXEMPT' : 'PAID';
+}
+
+/**
+ * Computes profile completeness percentage and missing items list
+ * for Admin reminders and member completion banners.
+ */
+export function computeProfileCompletion(member = {}) {
+  const hasRealAvatar = Boolean(
+    member?.avatar &&
+    typeof member.avatar === 'string' &&
+    !member.avatar.includes('photo-1534528741775-53994a69daeb')
+  );
+  const hasSocial = Boolean(
+    member?.socialLinks &&
+    Object.values(member.socialLinks).some((v) => String(v || '').trim().length > 0)
+  );
+  const checks = [
+    { key: 'avatar', label: 'Profile Photo', done: hasRealAvatar },
+    { key: 'businessName', label: 'Business Name', done: Boolean(member?.businessName && String(member.businessName).trim()) },
+    { key: 'businessLogo', label: 'Business Logo', done: Boolean(member?.businessLogo) },
+    { key: 'businessBanner', label: 'Cover Banner', done: Boolean(member?.businessBanner) },
+    { key: 'birthday', label: 'Birthday', done: Boolean(member?.birthday && String(member.birthday).trim()) },
+    { key: 'aadhaar', label: 'Aadhaar KYC', done: Boolean(member?.aadhaarProof?.image) },
+    { key: 'social', label: 'Social Links', done: hasSocial },
+    { key: 'products', label: 'Products / Services', done: Array.isArray(member?.products) && member.products.length > 0 }
+  ];
+  const completedCount = checks.filter((c) => c.done).length;
+  const missing = checks.filter((c) => !c.done).map((c) => c.label);
+  return {
+    percent: Math.round((completedCount / checks.length) * 100),
+    completedCount,
+    totalCount: checks.length,
+    missing
+  };
+}
+
+/**
  * Flattens product/service submissions across all non-super-admin members
  * for the Admin Panel Product Approvals queue.
  */
