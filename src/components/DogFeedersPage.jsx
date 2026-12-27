@@ -200,6 +200,10 @@ export default function DogFeedersPage({ siteSettings, onBackHome }) {
     e.preventDefault();
     setErrorMsg('');
     setSuccessMsg('');
+    if (!suggestForm.photoUrl) {
+      setErrorMsg('Please upload a clear photo of the proposed spot before submitting.');
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await DatabaseService.submitDogFeederRequest({
@@ -587,6 +591,9 @@ export default function DogFeedersPage({ siteSettings, onBackHome }) {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '12px', marginTop: '20px' }}>
               {filteredLocations.map((loc) => (
                 <div key={loc.id} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '14px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {loc.photoUrl && (
+                    <img src={loc.photoUrl} alt={loc.areaName} style={{ width: '100%', height: '140px', objectFit: 'cover', borderRadius: '10px', marginBottom: '4px', border: '1px solid #e2e8f0' }} />
+                  )}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontSize: '0.68rem', fontWeight: '800', color: '#0369a1' }}>{loc.unitCode}</span>
                     <span style={{ fontSize: '0.66rem', fontWeight: '800', padding: '2px 8px', borderRadius: '999px', background: loc.status === 'ACTIVE' ? '#dcfce7' : loc.status === 'NEEDS_REFILL' ? '#fef3c7' : loc.status === 'PLANNED' ? '#e0f2fe' : '#fee2e2', color: loc.status === 'ACTIVE' ? '#166534' : loc.status === 'NEEDS_REFILL' ? '#92400e' : loc.status === 'PLANNED' ? '#0369a1' : '#b91c1c' }}>
@@ -791,11 +798,21 @@ export default function DogFeedersPage({ siteSettings, onBackHome }) {
                 <input type="email" placeholder="Your Email (Optional)" value={suggestForm.email} onChange={(e) => setSuggestForm({ ...suggestForm, email: e.target.value })} style={{ padding: '10px 12px', borderRadius: '10px', border: '1.5px solid #cbd5e1', fontSize: '0.86rem' }} />
               </div>
               <textarea rows={2} placeholder="Why this spot needs a feeder / wall permission info..." value={suggestForm.notes} onChange={(e) => setSuggestForm({ ...suggestForm, notes: e.target.value })} style={{ padding: '10px 12px', borderRadius: '10px', border: '1.5px solid #cbd5e1', fontSize: '0.86rem' }} />
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-                <label style={{ background: '#eff6ff', border: '1.5px dashed #38bdf8', color: '#0369a1', padding: '8px 14px', borderRadius: '10px', fontSize: '0.78rem', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                  <Upload size={14} /> {suggestForm.photoUrl ? 'Spot Photo Attached ✓' : 'Upload Spot Photo (Optional)'}
-                  <input type="file" accept="image/*" onChange={(e) => handleImagePick(e, 'spot')} style={{ display: 'none' }} />
-                </label>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', background: '#f8fafc', border: `1.5px dashed ${suggestForm.photoUrl ? '#10b981' : '#f59e0b'}`, borderRadius: '12px', padding: '12px 14px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                  <label style={{ background: suggestForm.photoUrl ? '#ecfdf5' : '#fffbeb', border: `1px solid ${suggestForm.photoUrl ? '#86efac' : '#fcd34d'}`, color: suggestForm.photoUrl ? '#065f46' : '#92400e', padding: '9px 14px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: '800', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <Upload size={14} /> {suggestForm.photoUrl ? 'Replace Spot Photo ✓' : 'Upload Spot Photo * (Mandatory)'}
+                    <input type="file" accept="image/*" capture="environment" onChange={(e) => handleImagePick(e, 'spot')} style={{ display: 'none' }} />
+                  </label>
+                  {suggestForm.photoUrl ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <img src={suggestForm.photoUrl} alt="Spot preview" style={{ width: '58px', height: '44px', objectFit: 'cover', borderRadius: '8px', border: '1px solid #86efac' }} />
+                      <button type="button" onClick={() => setSuggestForm((p) => ({ ...p, photoUrl: '' }))} style={{ background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: '6px', padding: '4px 8px', fontSize: '0.7rem', fontWeight: '700', cursor: 'pointer' }}>Remove</button>
+                    </div>
+                  ) : (
+                    <span style={{ fontSize: '0.74rem', color: '#92400e', fontWeight: '600' }}>Please snap or upload a clear photo of the wall / spot.</span>
+                  )}
+                </div>
                 <button type="submit" disabled={submitting} className="btn btn-primary" style={{ borderRadius: '10px', padding: '12px 26px' }}>
                   {submitting ? 'Submitting...' : 'Submit Suggested Location'}
                 </button>

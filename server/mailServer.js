@@ -2511,6 +2511,9 @@ function sanitizeAssetForViewer(asset, viewerId = '', viewerRole = '') {
         if (!payload.areaName || (!payload.phone && !payload.email)) {
           return sendJson(res, 400, { ok: false, error: 'Please provide Area / Landmark and Phone or Email.' });
         }
+        if (!payload.photoUrl || !String(payload.photoUrl).trim()) {
+          return sendJson(res, 400, { ok: false, error: 'A clear spot photo is mandatory when suggesting a feeder location.' });
+        }
         savedRecord = {
           id: `dfs-${Date.now()}`,
           areaName: String(payload.areaName).trim(),

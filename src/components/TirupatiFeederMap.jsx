@@ -103,7 +103,8 @@ export default function TirupatiFeederMap({
           });
           const gmapsUrl = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
           const popupHtml = `
-            <div style="font-family: Inter, system-ui, sans-serif; min-width: 190px;">
+            <div style="font-family: Inter, system-ui, sans-serif; min-width: 190px; max-width: 240px;">
+              ${loc.photoUrl ? `<img src="${loc.photoUrl}" alt="${loc.areaName || 'Feeder'}" style="width:100%; height:110px; object-fit:cover; border-radius:8px; margin-bottom:6px; display:block;" />` : ''}
               <div style="font-size: 10px; font-weight: 800; color: ${color}; text-transform: uppercase;">${loc.unitCode || 'FEEDER'} • ${String(loc.status || 'ACTIVE').replace(/_/g, ' ')}</div>
               <div style="font-size: 14px; font-weight: 800; color: #0f172a; margin: 2px 0;">${loc.areaName || 'Tirupati'}</div>
               ${loc.landmark ? `<div style="font-size: 11px; color: #475569; margin-bottom: 4px;">${loc.landmark}</div>` : ''}

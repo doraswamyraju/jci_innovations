@@ -11,10 +11,12 @@ import {
   Edit3,
   ExternalLink,
   MessageCircle,
-  RefreshCw
+  RefreshCw,
+  Upload
 } from 'lucide-react';
 import TirupatiFeederMap from './TirupatiFeederMap';
 import { DatabaseService } from '../services/databaseService';
+import { readAndCompressImageFile } from '../utils/siteSettings';
 
 export default function DogFeedersAdminTab({
   data,
@@ -37,6 +39,7 @@ export default function DogFeedersAdminTab({
     status: 'ACTIVE',
     sponsorName: '',
     assignedVolunteer: '',
+    photoUrl: '',
     notes: ''
   });
   const [showDonorModal, setShowDonorModal] = useState(false);
@@ -186,7 +189,7 @@ export default function DogFeedersAdminTab({
             <button
               type="button"
               onClick={() => {
-                setLocForm({ id: '', areaName: '', landmark: '', lat: 13.6288, lng: 79.4192, unitType: 'FOOD_AND_WATER', status: 'ACTIVE', sponsorName: '', assignedVolunteer: '', notes: '' });
+                setLocForm({ id: '', areaName: '', landmark: '', lat: 13.6288, lng: 79.4192, unitType: 'FOOD_AND_WATER', status: 'ACTIVE', sponsorName: '', assignedVolunteer: '', photoUrl: '', notes: '' });
                 setShowLocModal(true);
               }}
               style={{ background: '#005696', color: '#fff', border: 'none', padding: '8px 14px', borderRadius: '9px', fontSize: '0.8rem', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
@@ -200,6 +203,9 @@ export default function DogFeedersAdminTab({
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '12px' }}>
             {locations.map((loc) => (
               <div key={loc.id} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '14px', display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.78rem' }}>
+                {loc.photoUrl && (
+                  <img src={loc.photoUrl} alt={loc.areaName} style={{ width: '100%', height: '130px', objectFit: 'cover', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '2px' }} />
+                )}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <strong style={{ color: '#0369a1' }}>{loc.unitCode}</strong>
                   <span style={{ fontSize: '0.68rem', fontWeight: '800', padding: '2px 8px', borderRadius: '999px', background: loc.status === 'ACTIVE' ? '#dcfce7' : loc.status === 'NEEDS_REFILL' ? '#fef3c7' : '#e0f2fe', color: loc.status === 'ACTIVE' ? '#166534' : loc.status === 'NEEDS_REFILL' ? '#92400e' : '#0369a1' }}>
@@ -392,6 +398,34 @@ export default function DogFeedersAdminTab({
               </select>
               <input type="text" placeholder="Sponsor Name (optional)" value={locForm.sponsorName} onChange={(e) => setLocForm({ ...locForm, sponsorName: e.target.value })} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem' }} />
               <input type="text" placeholder="Assigned Volunteer" value={locForm.assignedVolunteer} onChange={(e) => setLocForm({ ...locForm, assignedVolunteer: e.target.value })} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem' }} />
+            </div>
+            <div style={{ background: '#f8fafc', border: '1.5px dashed #38bdf8', borderRadius: '10px', padding: '10px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+              <label style={{ background: '#eff6ff', border: '1px solid #bae6fd', color: '#0369a1', padding: '7px 12px', borderRadius: '8px', fontSize: '0.78rem', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <Upload size={14} /> {locForm.photoUrl ? 'Replace Spot Photo' : 'Upload Spot / Installed Unit Photo'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    try {
+                      const dataUrl = await readAndCompressImageFile(file, 900, false);
+                      setLocForm((p) => ({ ...p, photoUrl: dataUrl }));
+                    } catch (err) {
+                      showToast?.(err.message || 'Could not process photo.');
+                    }
+                  }}
+                  style={{ display: 'none' }}
+                />
+              </label>
+              {locForm.photoUrl && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <img src={locForm.photoUrl} alt="Spot preview" style={{ width: '58px', height: '42px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #cbd5e1' }} />
+                  <button type="button" onClick={() => setLocForm((p) => ({ ...p, photoUrl: '' }))} style={{ background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: '6px', padding: '4px 8px', fontSize: '0.7rem', fontWeight: '700', cursor: 'pointer' }}>Remove</button>
+                </div>
+              )}
             </div>
             <textarea rows={2} placeholder="Notes..." value={locForm.notes} onChange={(e) => setLocForm({ ...locForm, notes: e.target.value })} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem' }} />
             <button type="submit" style={{ background: '#005696', color: '#fff', border: 'none', padding: '10px', borderRadius: '10px', fontWeight: '800', cursor: 'pointer' }}>Save Feeder Pin</button>
