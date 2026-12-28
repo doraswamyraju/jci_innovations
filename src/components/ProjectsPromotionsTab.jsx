@@ -31,7 +31,6 @@ const TIRUPATI_CHAPTERS = [
   'JCI Tirupati',
   'JCI Tirupati Odyssey',
   'JCI Tirupati Power',
-  'JCI Tirupati Smart City',
   'Other Tirupati / Zone XXVI LO'
 ];
 

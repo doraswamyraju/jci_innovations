@@ -81,7 +81,11 @@ export default function AuthModal({ siteSettings, initialMode = 'login', onClose
       }
       onLoginSuccess(foundUser);
     } else {
-      setErrorMsg('Invalid email or password. If you received an Admin invite email, please complete your account setup link first.');
+      setErrorMsg(
+        serverAuth?.data?.error ||
+        serverAuth?.error ||
+        'Invalid email or password. If you received an Admin invite email, please complete your account setup link first.'
+      );
     }
   };
 

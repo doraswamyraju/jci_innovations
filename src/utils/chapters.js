@@ -60,20 +60,6 @@ export const DEFAULT_CHAPTERS = [
     contactEmail: '',
     logoUrl: '',
     paymentQR: null
-  },
-  {
-    id: 'jci-tirupati-smart-city',
-    name: 'JCI Tirupati Smart City',
-    shortName: 'Smart City',
-    zone: 'Zone XXVI (26)',
-    city: 'Tirupati',
-    isHost: false,
-    status: 'APPROVED',
-    tagline: 'Tirupati Local Organization',
-    contactPhone: '',
-    contactEmail: '',
-    logoUrl: '',
-    paymentQR: null
   }
 ];
 
@@ -143,7 +129,9 @@ export function getChapterNameById(chapterId, chaptersList = DEFAULT_CHAPTERS) {
 
 export function getStoredChapters() {
   const cached = loadStoredData(CHAPTERS_STORAGE_KEY, null);
-  if (Array.isArray(cached) && cached.length > 0) return cached;
+  if (Array.isArray(cached) && cached.length > 0) {
+    return cached.filter((c) => c && c.id !== 'jci-tirupati-smart-city');
+  }
   return DEFAULT_CHAPTERS;
 }
 

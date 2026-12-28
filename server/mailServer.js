@@ -272,21 +272,6 @@ const DEFAULT_CHAPTERS = [
     logoUrl: '',
     paymentQR: null,
     createdAt: '2026-01-01T00:00:00.000Z'
-  },
-  {
-    id: 'jci-tirupati-smart-city',
-    name: 'JCI Tirupati Smart City',
-    shortName: 'Smart City',
-    zone: 'Zone XXVI (26)',
-    city: 'Tirupati',
-    isHost: false,
-    status: 'APPROVED',
-    tagline: 'Tirupati Local Organization',
-    contactPhone: '',
-    contactEmail: '',
-    logoUrl: '',
-    paymentQR: null,
-    createdAt: '2026-01-01T00:00:00.000Z'
   }
 ];
 
@@ -315,7 +300,10 @@ function resolveChapterIdServer(record) {
 }
 
 function ensureChaptersList(rawChapters) {
-  const list = Array.isArray(rawChapters) && rawChapters.length > 0 ? [...rawChapters] : [];
+  const removedIds = new Set(['jci-tirupati-smart-city']);
+  const list = Array.isArray(rawChapters) && rawChapters.length > 0
+    ? rawChapters.filter((c) => c && !removedIds.has(c.id))
+    : [];
   const existingIds = new Set(list.filter(Boolean).map((c) => c.id));
   for (const def of DEFAULT_CHAPTERS) {
     if (!existingIds.has(def.id)) {
@@ -824,7 +812,16 @@ const server = http.createServer(async (req, res) => {
 
   // Health Check
   if (req.method === 'GET' && reqPath === '/api/health') {
-    return sendJson(res, 200, { ok: true, service: 'jci-innovations-api' });
+    const store = readStore();
+    const superUser = (Array.isArray(store.users) ? store.users : []).find(
+      (u) => u && String(u.email || '').trim().toLowerCase() === SINGLE_SUPER_ADMIN_EMAIL
+    );
+    return sendJson(res, 200, {
+      ok: true,
+      service: 'jci-innovations-api',
+      superAdminEmail: SINGLE_SUPER_ADMIN_EMAIL,
+      superAdminConfigured: Boolean(process.env.SUPER_ADMIN_PASSWORD || superUser?.password)
+    });
   }
 
   // Site Settings (Payment QR, Fee, UPI ID, B2B Mode)
@@ -1144,26 +1141,56 @@ const server = http.createServer(async (req, res) => {
       const pass = String(payload.password || '');
       const store = readStore();
       const users = Array.isArray(store.users) ? store.users : [];
-      const found = users.find((u) => u && String(u.email || '').trim().toLowerCase() === emailLower);
-      if (!found) {
-        return sendJson(res, 401, { ok: false, error: 'Invalid email or password.' });
-      }
       const isPrimarySuper = emailLower === SINGLE_SUPER_ADMIN_EMAIL;
-      const expectedPass = isPrimarySuper
-        ? String(process.env.SUPER_ADMIN_PASSWORD || found.password || '').trim()
-        : String(found.password || '');
-      if (!expectedPass || pass !== expectedPass) {
-        return sendJson(res, 401, { ok: false, error: 'Invalid email or password.' });
-      }
-      const safeUser = { ...found };
-      delete safeUser.password;
+      let found = users.find((u) => u && String(u.email || '').trim().toLowerCase() === emailLower);
+
       if (isPrimarySuper) {
+        const expectedPass = String(process.env.SUPER_ADMIN_PASSWORD || found?.password || '').trim();
+        if (!expectedPass) {
+          return sendJson(res, 401, {
+            ok: false,
+            error: 'Super Admin password is not configured on the VPS yet. Set SUPER_ADMIN_PASSWORD in /var/www/innovations/.env and restart jci-mail.'
+          });
+        }
+        if (pass !== expectedPass) {
+          return sendJson(res, 401, { ok: false, error: 'Invalid Super Admin password.' });
+        }
+        if (!found) {
+          found = {
+            id: 'user-superadmin-primary',
+            role: 'super_admin',
+            roleTitle: 'Super Admin — Platform Controller',
+            fullName: 'Jc. Doraswamy Raju Meesala',
+            membershipId: 'JCI-SA-001',
+            designation: 'Platform Super Admin (All LOs)',
+            chapter: 'JCI Tirupati Innovations',
+            chapterId: 'jci-tirupati-innovations',
+            email: SINGLE_SUPER_ADMIN_EMAIL,
+            status: 'Active',
+            approvalStatus: 'APPROVED',
+            accountStatus: 'ACTIVE',
+            products: []
+          };
+        }
+        const safeUser = { ...found };
+        delete safeUser.password;
         safeUser.role = 'super_admin';
         safeUser.roleTitle = 'Super Admin — Platform Controller';
         safeUser.status = 'Active';
         safeUser.approvalStatus = 'APPROVED';
         safeUser.accountStatus = 'ACTIVE';
+        return sendJson(res, 200, { ok: true, user: safeUser });
       }
+
+      if (!found) {
+        return sendJson(res, 401, { ok: false, error: 'Invalid email or password.' });
+      }
+      const expectedPass = String(found.password || '');
+      if (!expectedPass || pass !== expectedPass) {
+        return sendJson(res, 401, { ok: false, error: 'Invalid email or password.' });
+      }
+      const safeUser = { ...found };
+      delete safeUser.password;
       return sendJson(res, 200, { ok: true, user: safeUser });
     } catch (err) {
       return sendJson(res, 400, { ok: false, error: err.message });

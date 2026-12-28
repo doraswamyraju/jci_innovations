@@ -9482,7 +9482,6 @@ END:VCARD`;
                       <option value="JCI Tirupati">JCI Tirupati</option>
                       <option value="JCI Tirupati Odyssey">JCI Tirupati Odyssey</option>
                       <option value="JCI Tirupati Power">JCI Tirupati Power</option>
-                      <option value="JCI Tirupati Smart City">JCI Tirupati Smart City</option>
                       <option value="Other">Other Tirupati / Zone XXVI LO</option>
                     </select>
                   </div>
