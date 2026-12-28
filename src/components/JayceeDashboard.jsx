@@ -49,7 +49,8 @@ import {
   Upload,
   Eye,
   UserCheck,
-  ScanLine
+  ScanLine,
+  Camera
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import JciLogo from './JciLogo';
@@ -59,6 +60,7 @@ import MemberFeePaymentModal from './MemberFeePaymentModal';
 import ChapterAssetsTab from './ChapterAssetsTab';
 import DogFeedersAdminTab from './DogFeedersAdminTab';
 import SuperAdminChaptersTab from './SuperAdminChaptersTab';
+import SuperAdminDpFramesTab from './SuperAdminDpFramesTab';
 import {
   DEFAULT_CHAPTER_ID,
   DEFAULT_CHAPTERS,
@@ -241,6 +243,7 @@ export default function JayceeDashboard({
   const [bulkResultSummary, setBulkResultSummary] = useState(null);
   const [dogFeedersData, setDogFeedersData] = useState(null);
   const [chaptersList, setChaptersList] = useState(() => getStoredChapters());
+  const [dpFramesList, setDpFramesList] = useState([]);
   const [superAdminChapterScope, setSuperAdminChapterScope] = useState('ALL');
 
   // Dynamic state with LocalStorage & Cloud DB sync (no hardcoded dummy data)
@@ -484,6 +487,9 @@ export default function JayceeDashboard({
     fetchChaptersFromServer(currentUser).then((list) => {
       if (Array.isArray(list) && list.length > 0) setChaptersList(list);
     });
+    DatabaseService.getDpFrames(currentUser).then((res) => {
+      if (res?.ok && Array.isArray(res.data?.frames)) setDpFramesList(res.data.frames);
+    });
     if (currentUser?.id) {
       DatabaseService.getNotifications(currentUser.id).then((notifs) => {
         if (Array.isArray(notifs)) setServerNotifications(notifs);
@@ -673,6 +679,11 @@ export default function JayceeDashboard({
         eventSource.addEventListener('chapters_updated', () => {
           fetchChaptersFromServer(currentUser).then((list) => {
             if (Array.isArray(list) && list.length > 0) setChaptersList(list);
+          });
+        });
+        eventSource.addEventListener('dp_frames_updated', () => {
+          DatabaseService.getDpFrames(currentUser).then((res) => {
+            if (res?.ok && Array.isArray(res.data?.frames)) setDpFramesList(res.data.frames);
           });
         });
       } catch {
@@ -2694,6 +2705,7 @@ END:VCARD`;
               badge: contactsList.filter(c => c && c.userId === currentUser?.id).length
             },
             { id: 'flyers', label: 'Flyer Studio', icon: Cake },
+            { id: 'dp-frame-link', label: 'DP Frame Studio', icon: Camera, externalHash: '#dp-frame' },
             { id: 'projects', label: 'Projects & Promotions', icon: Sparkles, badge: projectsList.length },
             { id: 'calendar', label: 'Chapter Calendar', icon: Calendar, badge: calendarList.length }
           ].map(item => {
@@ -2702,7 +2714,14 @@ END:VCARD`;
             return (
               <button
                 key={item.id}
-                onClick={() => { setActiveTab(item.id); setMobileSidebarOpen(false); }}
+                onClick={() => {
+                  if (item.externalHash) {
+                    window.open(`${window.location.origin}/${item.externalHash}`, '_blank', 'noopener,noreferrer');
+                    return;
+                  }
+                  setActiveTab(item.id);
+                  setMobileSidebarOpen(false);
+                }}
                 className={`sidebar-nav-item ${isActive ? 'active' : ''}`}
                 style={{
                   display: 'flex',
@@ -3072,6 +3091,41 @@ END:VCARD`;
                 </span>
               </button>
               <button
+                onClick={() => { setActiveTab('dp-frames'); setMobileSidebarOpen(false); }}
+                className="sidebar-nav-item"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '10px 13px',
+                  borderRadius: '11px',
+                  border: activeTab === 'dp-frames' ? '1px solid rgba(251, 191, 36, 0.45)' : '1px solid transparent',
+                  borderLeft: activeTab === 'dp-frames' ? '3px solid #fbbf24' : '3px solid transparent',
+                  background: activeTab === 'dp-frames' ? 'rgba(245, 158, 11, 0.18)' : 'transparent',
+                  color: activeTab === 'dp-frames' ? '#fef08a' : '#cbd5e1',
+                  fontWeight: activeTab === 'dp-frames' ? '700' : '500',
+                  fontSize: '0.84rem',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  marginBottom: '4px'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <Camera size={17} color={activeTab === 'dp-frames' ? '#fbbf24' : '#94a3b8'} />
+                  <span>DP Frames Manager</span>
+                </div>
+                <span style={{
+                  background: activeTab === 'dp-frames' ? '#fbbf24' : 'rgba(255, 255, 255, 0.1)',
+                  color: activeTab === 'dp-frames' ? '#06122c' : '#cbd5e1',
+                  fontSize: '0.68rem',
+                  fontWeight: '800',
+                  padding: '2px 8px',
+                  borderRadius: '999px'
+                }}>
+                  {dpFramesList.length || 1}
+                </span>
+              </button>
+              <button
                 onClick={() => { setActiveTab('member-types'); setMobileSidebarOpen(false); }}
                 className="sidebar-nav-item"
                 style={{
@@ -3199,6 +3253,7 @@ END:VCARD`;
                 {activeTab === 'product-approvals' && 'Product & Service Approvals Queue'}
                 {activeTab === 'documents' && 'Member Documents & Resources Vault'}
                 {activeTab === 'chapters' && 'Tirupati LOs & Presidents Management'}
+                {activeTab === 'dp-frames' && 'DP Frame Studio Manager (Super Admin)'}
                 {activeTab === 'member-types' && 'Member Types & Inner Portfolios Setup'}
               </h1>
               <div style={{ fontSize: '0.73rem', color: '#64748b', fontWeight: '500', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -6347,6 +6402,15 @@ END:VCARD`;
                 setActiveTab('users');
                 showToast(`Switched into ${getChapterNameById(cid, chaptersList)}`);
               }}
+              showToast={showToast}
+            />
+          )}
+
+          {activeTab === 'dp-frames' && isSuperAdmin && (
+            <SuperAdminDpFramesTab
+              frames={dpFramesList}
+              currentUser={currentUser}
+              onFramesChange={(next) => setDpFramesList(next)}
               showToast={showToast}
             />
           )}

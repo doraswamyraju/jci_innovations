@@ -374,6 +374,7 @@ const DEFAULT_STORE = {
   },
   calendarEvents: [],
   projects: [],
+  dpFrames: [],
   notifications: [],
   deviceTokens: {},
   smtpConfig: null
@@ -415,6 +416,7 @@ function readStore() {
         : DEFAULT_STORE.dogFeeders,
       calendarEvents: mergedCalendar,
       projects: Array.isArray(parsed.projects) ? parsed.projects : [],
+      dpFrames: Array.isArray(parsed.dpFrames) ? parsed.dpFrames : [],
       notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
       deviceTokens:
         parsed.deviceTokens && typeof parsed.deviceTokens === 'object' ? parsed.deviceTokens : {},
@@ -3468,6 +3470,97 @@ function sanitizeAssetForViewer(asset, viewerId = '', viewerRole = '', viewerCha
         suggestedLocations: nextDf.suggestedLocations,
         settings: nextDf.settings
       });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  // DP Frame Studio API (/api/dp-frames) — Public view/download, Super Admin ONLY management
+  if (req.method === 'GET' && reqPath === '/api/dp-frames') {
+    const store = readStore();
+    const urlObj = new URL(req.url || '/', 'http://localhost');
+    const viewerRole = String(urlObj.searchParams.get('viewerRole') || '').toLowerCase();
+    const isSuper = viewerRole === 'super_admin';
+    const raw = Array.isArray(store.dpFrames) ? store.dpFrames : [];
+    const sorted = [...raw].sort((a, b) => (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0));
+    const frames = isSuper ? sorted : sorted.filter((f) => f && f.active !== false);
+    return sendJson(res, 200, { ok: true, frames });
+  }
+
+  if (req.method === 'POST' && reqPath === '/api/dp-frames') {
+    try {
+      const payload = await readJsonBody(req, 15 * 1024 * 1024);
+      const store = readStore();
+      const action = String(payload.action || 'save').trim();
+      const existing = Array.isArray(store.dpFrames) ? [...store.dpFrames] : [];
+      const nowIso = new Date().toISOString();
+
+      // Lightweight public download counter
+      if (action === 'track_download' && payload.frameId) {
+        const nextFrames = existing.map((f) =>
+          f && f.id === payload.frameId
+            ? { ...f, downloadsCount: (Number(f.downloadsCount) || 0) + 1 }
+            : f
+        );
+        writeStore({ ...store, dpFrames: nextFrames });
+        return sendJson(res, 200, { ok: true });
+      }
+
+      // All management actions are strictly Super Admin only
+      const viewerRole = String(payload.viewerRole || '').toLowerCase();
+      if (viewerRole !== 'super_admin') {
+        return sendJson(res, 403, { ok: false, error: 'Only Super Admin can upload, edit, reorder, or delete DP frames.' });
+      }
+
+      let nextFrames = existing;
+      if (action === 'save' && payload.frame) {
+        const incoming = payload.frame;
+        const frameId = incoming.id || `frame-${Date.now()}`;
+        const prevIdx = existing.findIndex((f) => f && f.id === frameId);
+        const prev = prevIdx >= 0 ? existing[prevIdx] : null;
+        if (!prev && !incoming.imageUrl) {
+          return sendJson(res, 400, { ok: false, error: 'Frame PNG image is required.' });
+        }
+        const record = {
+          ...(prev || {}),
+          id: frameId,
+          title: String(incoming.title || 'JCI DP Frame').trim(),
+          campaignTag: String(incoming.campaignTag || 'Jaycee Pride').trim(),
+          shape: incoming.shape === 'square' ? 'square' : 'circle',
+          scope: String(incoming.scope || 'ALL_TIRUPATI_LOS').trim(),
+          imageUrl: incoming.imageUrl || prev?.imageUrl || '',
+          allowLoName: incoming.allowLoName !== false,
+          allowUserText: incoming.allowUserText !== false,
+          loNameTopPct: Number.isFinite(Number(incoming.loNameTopPct)) ? Number(incoming.loNameTopPct) : 17.5,
+          infoBottomPct: Number.isFinite(Number(incoming.infoBottomPct)) ? Number(incoming.infoBottomPct) : 21.5,
+          active: incoming.active !== false,
+          sortOrder: prev ? (Number(prev.sortOrder) || 0) : (existing.length + 1) * 10,
+          downloadsCount: Number(prev?.downloadsCount) || 0,
+          updatedAt: nowIso,
+          createdAt: prev?.createdAt || nowIso
+        };
+        nextFrames = prevIdx >= 0
+          ? existing.map((f, i) => (i === prevIdx ? record : f))
+          : [...existing, record];
+      } else if (action === 'toggle_active' && payload.frameId) {
+        nextFrames = existing.map((f) =>
+          f && f.id === payload.frameId ? { ...f, active: f.active === false, updatedAt: nowIso } : f
+        );
+      } else if (action === 'reorder' && Array.isArray(payload.orderedIds)) {
+        const orderMap = new Map(payload.orderedIds.map((id, i) => [id, (i + 1) * 10]));
+        nextFrames = existing.map((f) =>
+          f && orderMap.has(f.id) ? { ...f, sortOrder: orderMap.get(f.id) } : f
+        );
+      } else if (action === 'delete' && payload.frameId) {
+        nextFrames = existing.filter((f) => f && f.id !== payload.frameId);
+      } else {
+        return sendJson(res, 400, { ok: false, error: 'Invalid DP frame action.' });
+      }
+
+      nextFrames.sort((a, b) => (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0));
+      writeStore({ ...store, dpFrames: nextFrames });
+      broadcastLeadEvent('dp_frames_updated', { action });
+      return sendJson(res, 200, { ok: true, frames: nextFrames });
     } catch (err) {
       return sendJson(res, 400, { ok: false, error: err.message });
     }

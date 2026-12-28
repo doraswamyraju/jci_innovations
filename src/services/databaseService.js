@@ -546,6 +546,24 @@ export const DatabaseService = {
     });
   },
 
+  // DP FRAME STUDIO (Public DP creator + Super Admin frame manager)
+  getDpFrames: async (viewer = null) => {
+    const params = new URLSearchParams();
+    if (viewer?.role) params.set('viewerRole', viewer.role);
+    const qs = params.toString();
+    return apiGet(`/api/dp-frames${qs ? `?${qs}` : ''}`);
+  },
+  manageDpFrame: async (payload, viewer = null) => {
+    return apiPost('/api/dp-frames', {
+      viewerId: viewer?.id || '',
+      viewerRole: viewer?.role || '',
+      ...payload
+    });
+  },
+  trackDpFrameDownload: async (frameId) => {
+    return apiPost('/api/dp-frames', { action: 'track_download', frameId });
+  },
+
   // DOG FEEDERS FOR TIRUPATI — PERMANENT COMMUNITY PROJECT
   getDogFeeders: async (viewer = null) => {
     const params = new URLSearchParams();

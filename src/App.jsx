@@ -22,6 +22,7 @@ import AccountSetupPage from './components/AccountSetupPage';
 import ContactExchangePage from './components/ContactExchangePage';
 import PermanentProjectsSection from './components/PermanentProjectsSection';
 import DogFeedersPage from './components/DogFeedersPage';
+import DpFrameMakerPage from './components/DpFrameMakerPage';
 
 import JayceeRegistrationModal from './components/JayceeRegistrationModal';
 import AdminApprovalQueueModal from './components/AdminApprovalQueueModal';
@@ -96,6 +97,24 @@ function parseHashRoute() {
   }
   if (hashPath === '#projects/dog-feeders' || hashPath === '#/projects/dog-feeders' || hashPath === '#dog-feeders' || hashPath === '#/dog-feeders') {
     return { view: 'dog-feeders', profileId: null, productSlug: null, query: {} };
+  }
+  if (
+    hashPath === '#dp-frame' ||
+    hashPath === '#/dp-frame' ||
+    hashPath === '#dp-frames' ||
+    hashPath === '#/dp-frames' ||
+    hashPath === '#frames' ||
+    hashPath === '#/frames'
+  ) {
+    return {
+      view: 'dp-frame',
+      profileId: null,
+      productSlug: null,
+      query: {
+        frame: params.get('frame') || '',
+        lo: params.get('lo') || ''
+      }
+    };
   }
   if (hashPath.startsWith('#exchange/') || hashPath.startsWith('#/exchange/')) {
     const memberId = decodeURIComponent(hashPath.replace(/^#\/?exchange\//, '').split('/')[0] || '');
@@ -697,6 +716,13 @@ export default function App() {
       ) : routeState.view === 'dog-feeders' ? (
         <DogFeedersPage
           siteSettings={siteSettings}
+          onBackHome={() => handleNavigatePage('home')}
+        />
+      ) : routeState.view === 'dp-frame' ? (
+        <DpFrameMakerPage
+          currentUser={authenticatedUser}
+          initialFrameId={routeState.query?.frame || ''}
+          initialLo={routeState.query?.lo || ''}
           onBackHome={() => handleNavigatePage('home')}
         />
       ) : routeState.view === 'exchange' ? (
