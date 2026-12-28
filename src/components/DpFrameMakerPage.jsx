@@ -275,7 +275,7 @@ export default function DpFrameMakerPage({
         showUserInfo: showUserInfo && activeFrame?.allowUserText !== false,
         infoBottomPct,
         infoStyle,
-        clipToCircle: false // Keep full square 1080x1080 for crisp WhatsApp/FB/IG upload
+        clipToCircle: (activeFrame?.shape || 'circle') === 'circle'
       });
       out.toBlob((blob) => resolve(blob), 'image/png', 1);
     });
@@ -292,7 +292,10 @@ export default function DpFrameMakerPage({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    const slug = (activeFrame?.title || 'jci-dp').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const slug = (activeFrame?.title || 'jci-dp')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'jci-dp';
     a.download = `${slug}-1080x1080.png`;
     document.body.appendChild(a);
     a.click();
@@ -343,7 +346,7 @@ export default function DpFrameMakerPage({
         style={{
           background: 'linear-gradient(135deg, #06122c 0%, #0b1f44 50%, #005696 100%)',
           color: '#ffffff',
-          padding: '126px 0 36px'
+          padding: '168px 0 44px'
         }}
       >
         <div className="container">

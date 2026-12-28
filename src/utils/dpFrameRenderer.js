@@ -124,16 +124,26 @@ export function renderFramedDpToCanvas(canvas, {
     ctx.clip();
   }
 
-  // Layer 1: Clean light backdrop behind photo
-  const bgGrad = ctx.createLinearGradient(0, 0, size, size);
-  bgGrad.addColorStop(0, '#eef4fb');
-  bgGrad.addColorStop(1, '#dbeafe');
-  ctx.fillStyle = bgGrad;
+  // Layer 1: Clean backdrop behind photo
+  if (photoImg) {
+    ctx.fillStyle = '#ffffff';
+  } else {
+    const bgGrad = ctx.createLinearGradient(0, 0, size, size);
+    bgGrad.addColorStop(0, '#eef4fb');
+    bgGrad.addColorStop(1, '#dbeafe');
+    ctx.fillStyle = bgGrad;
+  }
   ctx.fillRect(0, 0, size, size);
 
-  // Layer 2: User uploaded photo (with zoom, pan, rotate)
+  // Layer 2: User uploaded photo (with zoom, pan, rotate — clipped inside frame shape)
   if (photoImg) {
     ctx.save();
+    if (shape === 'circle') {
+      ctx.beginPath();
+      ctx.arc(size / 2, size / 2, size * 0.495, 0, Math.PI * 2);
+      ctx.closePath();
+      ctx.clip();
+    }
     ctx.translate(size / 2 + offsetX * size * 0.4, size / 2 + offsetY * size * 0.4);
     ctx.rotate((rotationDeg * Math.PI) / 180);
     const iw = photoImg.naturalWidth || photoImg.width;
